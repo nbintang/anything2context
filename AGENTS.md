@@ -44,7 +44,7 @@ TypeScript (strict), Node.js LTS, **pnpm** workspaces, Vite + React (SPA) untuk 
 
 ## Status
 
-Fase aktif: **0 — Setup**, lalu **MVP** (lihat `06-roadmap.md`).
+Fase aktif: **MVP**. Fase 0 selesai (lihat `docs/06-roadmap.md`).
 
 ## Keputusan yang masih terbuka
 

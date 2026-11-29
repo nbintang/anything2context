@@ -4,7 +4,7 @@ _Keep your context, for you and your AI agents._
 
 Manage context and skills for AI coding agents as plain Markdown files you own. Contextant is designed to keep one local source and export it to formats such as `AGENTS.md`, `CLAUDE.md`, and Cursor rules.
 
-Contextant is in Phase 0. The workspace and CLI scaffold are ready for MVP development. See the [roadmap](docs/06-roadmap.md).
+Contextant is in MVP development. The CLI currently supports help and version output. See the [roadmap](docs/06-roadmap.md).
 
 ## Development
 

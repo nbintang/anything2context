@@ -20,7 +20,7 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 - [x] `git init`, pnpm workspace, `tsconfig.base.json`
 - [x] Oxlint, Prettier, Vitest, Changesets terpasang
 - [x] Skrip root: `lint`, `format`, `typecheck`, `test`, `build`
-- [ ] CI GitHub Actions berjalan hijau
+- [x] CI GitHub Actions berjalan hijau
 - [x] Package awal: `core`, `adapters`, `contextant`
 - [x] README awal dan `AGENTS.md` di root repo
 
