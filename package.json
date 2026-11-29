@@ -1,0 +1,24 @@
+{
+  "name": "contextant-workspace",
+  "private": true,
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": "^26.13.0"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "format": "prettier --write .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.1.0",
+    "@types/node": "^26.6.11",
+    "oxlint": "^1.95.0",
+    "prettier": "^3.10.1",
+    "tsup": "^9.0.0",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

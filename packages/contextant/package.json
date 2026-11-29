@@ -1,0 +1,27 @@
+{
+  "name": "contextant",
+  "version": "0.0.0",
+  "description": "Manage context and skills for AI coding agents as plain Markdown files you own.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nbintang/contextant.git",
+    "directory": "packages/contextant"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^26.13.0"
+  },
+  "bin": {
+    "contextant": "dist/cli.js",
+    "ctxt": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsup",
+    "prepack": "pnpm run build"
+  }
+}
