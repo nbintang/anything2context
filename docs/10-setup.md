@@ -46,7 +46,7 @@ pnpm add --filter @contextant/adapters @contextant/core --workspace
 
 ## 4. Gabungkan UI ke workspace (saat fase v0.2 tiba)
 
-Scaffold React, Vite, dan Tailwind di `packages/ui` memakai lockfile sendiri. Untuk menjalankannya secara mandiri, masuk ke `packages/ui` lalu jalankan `pnpm install --ignore-workspace --frozen-lockfile` dan `pnpm dev`.
+Scaffold React, Vite, Tailwind, dan shadcn/ui di `packages/ui` memakai lockfile sendiri. Komponen shadcn/ui tersedia di `src/components/ui` dengan preset Base UI Nova. Untuk menjalankan UI, masuk ke `packages/ui` lalu jalankan `pnpm install --ignore-workspace --frozen-lockfile` dan `pnpm dev`.
 
 Saat v0.2 dimulai, hapus pengecualian `packages/ui` di `pnpm-workspace.yaml` beserta lockfile UI agar pnpm memakai lockfile root. Setelah itu jalankan dari root:
 
@@ -55,11 +55,10 @@ pnpm install
 pnpm --filter ./packages/ui dev      # http://localhost:5173
 ```
 
-shadcn/ui, router, data, editor:
+Router, data, editor:
 
 ```bash
 cd packages/ui
-pnpm dlx shadcn@latest init
 pnpm add @tanstack/react-router @tanstack/react-query
 pnpm add @blocknote/core @blocknote/react @blocknote/mantine   # atau Tiptap
 ```
