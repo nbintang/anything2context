@@ -20,7 +20,7 @@ Keputusan: **TypeScript di semua lapisan, satu monorepo, runtime Node.** Core di
 
 | Lapisan | Pilihan |
 |---|---|
-| Core | `unified`/`remark`, `gray-matter`, `zod` |
+| Core | `yaml` dan `zod` untuk frontmatter. `unified`/`remark` jika perlu transformasi Markdown. |
 | CLI | `commander` atau `citty`, `@clack/prompts` |
 | Server | **Hono**, API tipis yang memanggil `core` dan menyajikan build UI |
 | MCP | SDK MCP resmi untuk TypeScript (stdio dan Streamable HTTP) |

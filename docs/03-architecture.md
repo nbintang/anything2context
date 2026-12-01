@@ -54,6 +54,8 @@ interface StorageAdapter {
 2. Gabungkan; layer bawah menimpa kunci/bagian yang sama.
 3. Hasilnya `ResolvedContext` yang diberikan ke adapter ekspor, lint, dan MCP.
 
+Di MVP, `resolveProjectContext(documents)` menerima dokumen hasil `parseContext` dengan `scope: project`. Hasilnya menyimpan urutan input, Markdown, dan `visibility` tiap dokumen. ID ganda dan scope lain menghasilkan error. Layer kosong menghasilkan daftar kosong.
+
 ## Sinkron dua arah
 
 - Simpan hash isi terakhir yang diekspor per target.

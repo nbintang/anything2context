@@ -32,11 +32,7 @@ Gunakan `pnpm format` untuk merapikan file workspace. GitHub Actions menjalankan
 
 Workspace berisi `@contextant/core`, `@contextant/adapters`, dan `contextant`. Hanya `contextant` yang disiapkan untuk publikasi ke npm.
 
-Saat mulai mengerjakan parsing di `core`, pasang dependensinya:
-
-```bash
-pnpm add --filter @contextant/core zod gray-matter unified remark-parse remark-stringify
-```
+Parser konteks di `core` menggunakan `yaml` untuk membaca frontmatter dan `zod` untuk memvalidasinya. Tes parser bisa dijalankan dengan `pnpm test packages/core/test/parse-context.test.ts`.
 
 Saat adapter pertama mengimpor `core`, hubungkan package lewat workspace:
 

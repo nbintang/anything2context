@@ -26,9 +26,9 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 
 ## Checklist MVP
 
-- [ ] `core`: parsing markdown + frontmatter, validasi `zod`
-- [ ] `core`: model dokumen dan resolusi satu layer (project)
-- [ ] `core`: secret scanner dasar
+- [x] `core`: parsing markdown + frontmatter, validasi `zod`
+- [x] `core`: model dokumen dan resolusi satu layer (project)
+- [x] `core`: secret scanner dasar
 - [ ] Adapter ekspor: `AGENTS.md`
 - [ ] Adapter ekspor: `CLAUDE.md`
 - [ ] Adapter ekspor: Cursor (`.cursor/rules/*.mdc`)

@@ -51,3 +51,5 @@ Setiap modul punya fase rilis di `06-roadmap.md`. Kerjakan sesuai fase aktif.
 - Secret scanner sebelum push/ekspor.
 - Flag `visibility: private | shared | public` per file.
 - Enkripsi sisi klien opsional (mis. age atau passphrase) untuk storage pihak ketiga.
+
+`scanSecrets(markdown)` di `@contextant/core` memindai teks sumber, termasuk frontmatter. Scanner mendeteksi header private key, token GitHub, OpenAI, dan Anthropic dengan prefiks yang dikenali, serta nilai kredensial literal pada satu baris. Hasilnya berisi aturan, nomor baris, dan kolom mulai dari 1. Untuk alur push atau ekspor, caller perlu memeriksa temuan sebelum menulis atau mengirim file.

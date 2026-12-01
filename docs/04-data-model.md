@@ -50,6 +50,7 @@ updated_at: 2026-11-30
 ## Aturan
 
 - Validasi frontmatter dengan `zod`. File tidak valid ditandai, bukan dibuang.
+- `parseContext` di `@contextant/core` menerima teks Markdown dengan frontmatter YAML untuk `type: context` dan `schema_version: 1`. Hasilnya bertipe `ContextDocument` dan berisi `frontmatter` tervalidasi serta `body` Markdown utuh. Input yang tidak valid menghasilkan error.
 - `visibility: private` tidak boleh ikut ke push publik atau ekspor bersama tanpa konfirmasi.
 - Perubahan format harus menaikkan `schema_version` dan menyertakan migrator.
 
