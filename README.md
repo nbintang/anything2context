@@ -1,6 +1,6 @@
 # Contextant
 
-_Keep your context, for you and your AI agents._
+_Keep your context, for you and your AI agents endlessly._
 
 Manage context and skills for AI coding agents as plain Markdown files you own. Contextant is designed to keep one local source and export it to formats such as `AGENTS.md`, `CLAUDE.md`, and Cursor rules.
 
