@@ -28,10 +28,10 @@
 
 ```ts
 interface ExportAdapter {
-  id: string;                       // "agents-md", "claude", "cursor", ...
+  id: string; // "agents-md", "claude", "cursor", ...
   targetPaths(project: Project): string[];
   render(resolved: ResolvedContext): FileOutput[];
-  parseBack?(files: FileInput[]): ContextPatch;  // untuk sinkron dua arah
+  parseBack?(files: FileInput[]): ContextPatch; // untuk sinkron dua arah
 }
 ```
 
@@ -39,7 +39,7 @@ interface ExportAdapter {
 
 ```ts
 interface StorageAdapter {
-  id: string;                       // "local", "git", "s3", "webdav"
+  id: string; // "local", "git", "s3", "webdav"
   read(path: string): Promise<Uint8Array>;
   write(path: string, data: Uint8Array): Promise<void>;
   list(prefix: string): Promise<string[]>;

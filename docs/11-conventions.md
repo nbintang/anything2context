@@ -9,7 +9,7 @@ Aturan kerja harian untuk manusia dan agent.
 - Ekspor lewat `index.ts` tiap package. Jangan mengimpor file internal package lain.
 - Impor antar package memakai nama workspace (`@contextant/core`), bukan path relatif.
 - Satu file satu tanggung jawab. Pecah file yang terlalu panjang.
-- Komentar menjelaskan *kenapa*, bukan *apa*.
+- Komentar menjelaskan _kenapa_, bukan _apa_.
 
 ## Lint dan format
 

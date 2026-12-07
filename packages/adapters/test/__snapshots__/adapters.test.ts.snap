@@ -1,0 +1,43 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`agents-md adapter > renders AGENTS.md with all document bodies 1`] = `
+"# Context
+
+# Demo
+
+Use pnpm test.
+
+---
+
+## Rules
+
+No any types.
+"
+`;
+
+exports[`claude-md adapter > renders CLAUDE.md 1`] = `
+"# Context
+
+# Demo
+
+Use pnpm test.
+
+---
+
+## Rules
+
+No any types.
+"
+`;
+
+exports[`cursor adapter > renders one .mdc rule per document with kebab-case ids 1`] = `
+"---
+description: Contextant exported context
+alwaysApply: true
+---
+
+# Demo
+
+Use pnpm test.
+"
+`;

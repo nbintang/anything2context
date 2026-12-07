@@ -29,12 +29,12 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 - [x] `core`: parsing markdown + frontmatter, validasi `zod`
 - [x] `core`: model dokumen dan resolusi satu layer (project)
 - [x] `core`: secret scanner dasar
-- [ ] Adapter ekspor: `AGENTS.md`
-- [ ] Adapter ekspor: `CLAUDE.md`
-- [ ] Adapter ekspor: Cursor (`.cursor/rules/*.mdc`)
-- [ ] CLI: `init`, `export`
-- [ ] Tampilkan diff sebelum menimpa file
-- [ ] Snapshot test untuk tiap adapter
+- [x] Adapter ekspor: `AGENTS.md`
+- [x] Adapter ekspor: `CLAUDE.md`
+- [x] Adapter ekspor: Cursor (`.cursor/rules/*.mdc`)
+- [x] CLI: `init`, `export`
+- [x] Tampilkan diff sebelum menimpa file
+- [x] Snapshot test untuk tiap adapter
 - [ ] Rilis `0.1.0` ke npm (`npx contextant init` jalan)
 
 ## v0.2 — UI

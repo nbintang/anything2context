@@ -23,5 +23,9 @@
     "typecheck": "tsc --noEmit",
     "build": "tsup",
     "prepack": "pnpm run build"
+  },
+  "devDependencies": {
+    "@contextant/adapters": "workspace:*",
+    "@contextant/core": "workspace:*"
   }
 }

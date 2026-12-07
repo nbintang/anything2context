@@ -4,12 +4,12 @@
 
 Ruang ini sudah ramai. Detail dari pencarian awal, cek ulang sebelum dijadikan acuan.
 
-| Proyek | Sifat | Bedanya dengan Contextant |
-|---|---|---|
-| Contexter | Server MCP hosted dan closed-source, konteks bersama lintas ChatGPT/Claude/Telegram | Contextant open source, self-hosted, berbasis file milik pengguna |
-| dreamcontext | Konteks lokal markdown/JSON dengan hooks dan web UI, mendukung Claude Code dan Codex | Contextant fokus pada ekspor lintas banyak agent, layering, skills manager, lint |
-| context.md, awesome-context-engine | Penyeragaman file konteks dan optimasi token | Contextant menambah editor visual, skills, dan MCP |
-| Ruler / rulesync | Sinkronisasi aturan ke banyak agent (belum diverifikasi) | Contextant menambah UI, skills, dan lint |
+| Proyek                             | Sifat                                                                                | Bedanya dengan Contextant                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Contexter                          | Server MCP hosted dan closed-source, konteks bersama lintas ChatGPT/Claude/Telegram  | Contextant open source, self-hosted, berbasis file milik pengguna                |
+| dreamcontext                       | Konteks lokal markdown/JSON dengan hooks dan web UI, mendukung Claude Code dan Codex | Contextant fokus pada ekspor lintas banyak agent, layering, skills manager, lint |
+| context.md, awesome-context-engine | Penyeragaman file konteks dan optimasi token                                         | Contextant menambah editor visual, skills, dan MCP                               |
+| Ruler / rulesync                   | Sinkronisasi aturan ke banyak agent (belum diverifikasi)                             | Contextant menambah UI, skills, dan lint                                         |
 
 ## Pembeda utama
 
@@ -22,15 +22,15 @@ Ruang ini sudah ramai. Detail dari pencarian awal, cek ulang sebelum dijadikan a
 
 ## Risiko dan mitigasi
 
-| Risiko | Mitigasi |
-|---|---|
-| Format agent terus berubah | Adapter ekspor modular, mudah diperbarui komunitas |
-| Kebocoran secret di konteks | Secret scanner + flag `visibility` + enkripsi opsional |
-| Pesaing sudah ada | Fokus pada pembeda di atas |
-| Nama mirip Contexter | README menegaskan open source dan self-hosted; cek merek dan domain |
-| Scope terlalu luas | Kerjakan MVP dulu, sisanya bertahap |
-| Konflik saat sync | Git merge dulu, CRDT belakangan jika perlu |
-| Token counter tidak akurat antar model | Beri label "perkiraan" |
+| Risiko                                 | Mitigasi                                                            |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| Format agent terus berubah             | Adapter ekspor modular, mudah diperbarui komunitas                  |
+| Kebocoran secret di konteks            | Secret scanner + flag `visibility` + enkripsi opsional              |
+| Pesaing sudah ada                      | Fokus pada pembeda di atas                                          |
+| Nama mirip Contexter                   | README menegaskan open source dan self-hosted; cek merek dan domain |
+| Scope terlalu luas                     | Kerjakan MVP dulu, sisanya bertahap                                 |
+| Konflik saat sync                      | Git merge dulu, CRDT belakangan jika perlu                          |
+| Token counter tidak akurat antar model | Beri label "perkiraan"                                              |
 
 ## Pertanyaan terbuka
 
