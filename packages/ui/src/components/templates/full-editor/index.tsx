@@ -1,0 +1,153 @@
+"use client";
+
+import {
+  Link,
+  RichTextEditor,
+  TwitterEmbed,
+  YouTubeEmbed,
+} from "@/components/editor";
+import type { RichTextEditorVariant } from "@/components/editor";
+import { Callout } from "@/components/extensions/callout";
+import { CodeBlock } from "@/components/extensions/code-block";
+import {
+  ImagePlaceholder,
+  ResizableImage,
+} from "@/components/extensions/image-placeholder";
+import { Markdown } from "@/components/extensions/markdown";
+import { Mention } from "@/components/extensions/mention";
+import type { MentionItem } from "@/components/extensions/mention";
+import { Mermaid } from "@/components/extensions/mermaid";
+import { PasteCleanup } from "@/components/extensions/paste-cleanup";
+import { Table } from "@/components/extensions/table";
+import { TableHoverOverlay } from "@/components/extensions/table/table-hover-overlay";
+import { CharacterCount } from "@tiptap/extension-character-count";
+import { Color } from "@tiptap/extension-color";
+import { Highlight } from "@tiptap/extension-highlight";
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { Subscript } from "@tiptap/extension-subscript";
+import { Superscript } from "@tiptap/extension-superscript";
+import { TaskItem } from "@tiptap/extension-task-item";
+import { TaskList } from "@tiptap/extension-task-list";
+import { TextAlign } from "@tiptap/extension-text-align";
+import { TextStyle } from "@tiptap/extension-text-style";
+import { Underline } from "@tiptap/extension-underline";
+import { useEditor } from "@tiptap/react";
+import type {
+  Content,
+  Editor,
+  EditorOptions,
+  JSONContent,
+} from "@tiptap/react";
+import { StarterKit } from "@tiptap/starter-kit";
+import { Suspense } from "react";
+
+import { cn } from "@/lib/utils";
+
+import { FullEditorToolbar } from "./toolbar";
+
+import "@/components/editor/style.css";
+import "@/components/extensions/callout/style.css";
+import "@/components/extensions/code-block/style.css";
+import "@/components/extensions/image-placeholder/style.css";
+import "@/components/extensions/mention/style.css";
+import "@/components/extensions/table/style.css";
+
+export interface FullEditorProps {
+  className?: string;
+  content?: Content;
+  contentType?: EditorOptions["contentType"];
+  editorProps?: EditorOptions["editorProps"];
+  markdownFilename?: string;
+  onChange?: (content: JSONContent, editor: Editor) => void;
+  placeholder?: string;
+  searchUsers?: (query: string) => MentionItem[] | Promise<MentionItem[]>;
+  variant?: RichTextEditorVariant;
+}
+
+const FullEditorInner = ({
+  className,
+  content,
+  contentType,
+  editorProps,
+  markdownFilename = "document.md",
+  onChange,
+  placeholder = "Start typing...",
+  searchUsers = () => [],
+  variant = "default",
+}: FullEditorProps) => {
+  const markdownSource = contentType === "markdown";
+  const editor = useEditor({
+    content,
+    contentType,
+    editorProps,
+    extensions: [
+      StarterKit.configure({
+        codeBlock: false,
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
+        link: false,
+        underline: false,
+      }),
+      Link,
+      Underline,
+      Highlight.configure({ multicolor: !markdownSource }),
+      ...(markdownSource
+        ? [TaskList, TaskItem.configure({ nested: true })]
+        : [
+            TextStyle,
+            Color.configure({ types: ["textStyle"] }),
+            Subscript,
+            Superscript,
+            TwitterEmbed,
+            YouTubeEmbed,
+            TextAlign.configure({ types: ["heading", "paragraph"] }),
+          ]),
+      Placeholder.configure({ placeholder }),
+      CharacterCount,
+      CodeBlock,
+      Callout,
+      Mermaid,
+      Table.configure({ resizable: true }),
+      ResizableImage,
+      ImagePlaceholder,
+      Markdown.configure({ pasteMarkdown: true, markedOptions: { gfm: true } }),
+      PasteCleanup,
+      Mention.configure({
+        debounce: 0,
+        heading: "People",
+        items: searchUsers,
+      }),
+    ],
+    immediatelyRender: false,
+    onUpdate: ({ editor: current, transaction }) => {
+      // Keep the source intact when plugins normalize the document on mount or selection.
+      if (markdownSource && (!current.isInitialized || !transaction.docChanged))
+        return;
+      onChange?.(current.getJSON(), current);
+    },
+    shouldRerenderOnTransaction: false,
+  });
+
+  return (
+    <div className={cn("relative", className)}>
+      <RichTextEditor editor={editor} variant={variant}>
+        <FullEditorToolbar
+          editor={editor}
+          markdownFilename={markdownFilename}
+          markdownSource={markdownSource}
+        />
+        <RichTextEditor.BubbleMenu editor={editor} />
+        <RichTextEditor.Content className="px-2 [&_.ProseMirror]:min-h-[27rem]" />
+        <RichTextEditor.Footer showWordCount />
+      </RichTextEditor>
+      <TableHoverOverlay editor={editor} />
+    </div>
+  );
+};
+
+// Tiptap's useEditor reads Math.random(), which Next.js `cacheComponents`
+// rejects during prerender unless the component sits under a Suspense boundary.
+export const FullEditor = (props: FullEditorProps) => (
+  <Suspense fallback={null}>
+    <FullEditorInner {...props} />
+  </Suspense>
+);

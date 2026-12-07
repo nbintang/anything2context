@@ -1,6 +1,9 @@
 packages:
   - "packages/*"
-  - "!packages/ui"
+
+overrides:
+  # KaTeX 0.18.11 contains breaking changes and was deprecated.
+  "mermaid>katex": 0.18.10
 
 allowBuilds:
   esbuild: true

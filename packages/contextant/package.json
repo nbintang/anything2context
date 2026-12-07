@@ -1,6 +1,6 @@
 {
   "name": "contextant",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "description": "Manage context and skills for AI coding agents as plain Markdown files you own.",
   "license": "MIT",
   "repository": {
@@ -17,15 +17,19 @@
     "ctxt": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsup",
-    "prepack": "pnpm run build"
+    "prepack": "pnpm --filter contextant... run build && node copy-licenses.mjs"
   },
   "devDependencies": {
     "@contextant/adapters": "workspace:*",
-    "@contextant/core": "workspace:*"
+    "@contextant/core": "workspace:*",
+    "@contextant/server": "workspace:*",
+    "@contextant/storage": "workspace:*",
+    "@contextant/ui": "workspace:*"
   }
 }

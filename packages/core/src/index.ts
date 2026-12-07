@@ -1,5 +1,5 @@
 export type { ContextDocument } from "./document/context-document.js";
-export { parseContext } from "./document/parse-context.js";
+export { parseContext, readContextSource } from "./document/parse-context.js";
 export { renderDiff } from "./diff/render-diff.js";
 export {
   resolveProjectContext,

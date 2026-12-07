@@ -1,5 +1,8 @@
 #!/usr/bin/env node
+import { startUiServer } from "@contextant/server";
+import { access } from "node:fs/promises";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import manifest from "../../package.json" with { type: "json" };
 import type { Io } from "./io.js";
 import { runInit } from "./init.js";
@@ -10,9 +13,11 @@ const USAGE = `Usage: contextant <command> [options]
 Commands:
   init      Buat .contextant/context.md dan daftarkan di .gitignore
   export    Kompilasi konteks ke AGENTS.md, CLAUDE.md, .cursor/rules/*.mdc
+  ui        Jalankan editor konteks di browser lokal
 
 Options:
   --dir <path>       Direktori root proyek (default: cwd)
+  --port <number>    Port server ui (default: 3210)
   --targets <ids>    Adapter export, koma-separated: agents-md,claude-md,cursor
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
   --help             Tampilkan bantuan ini
@@ -22,6 +27,7 @@ Options:
 function parseArgs(args: string[]): {
   command?: string;
   dir?: string;
+  port?: string;
   targets?: string[];
   assumeYes: boolean;
   help: boolean;
@@ -30,6 +36,7 @@ function parseArgs(args: string[]): {
   const result = {
     command: undefined as string | undefined,
     dir: undefined as string | undefined,
+    port: undefined as string | undefined,
     targets: undefined as string[] | undefined,
     assumeYes: false,
     help: false,
@@ -43,6 +50,8 @@ function parseArgs(args: string[]): {
     else if (
       arg === "--dir" ||
       arg.startsWith("--dir=") ||
+      arg === "--port" ||
+      arg.startsWith("--port=") ||
       arg === "--targets" ||
       arg.startsWith("--targets=")
     ) {
@@ -53,6 +62,7 @@ function parseArgs(args: string[]): {
         throw new Error(`Nilai diperlukan untuk ${option}`);
       }
       if (option === "--dir") result.dir = value;
+      else if (option === "--port") result.port = value;
       else {
         result.targets = value
           .split(",")
@@ -101,6 +111,10 @@ async function main(argv: string[], io: Io): Promise<number> {
     io.stdout(USAGE);
     return args.help ? 0 : 1;
   }
+  if (args.port !== undefined && args.command !== "ui") {
+    io.stderr("--port hanya berlaku untuk perintah ui.\n");
+    return 1;
+  }
 
   switch (args.command) {
     case "init":
@@ -111,6 +125,27 @@ async function main(argv: string[], io: Io): Promise<number> {
         targets: args.targets,
         assumeYes: args.assumeYes,
       });
+    case "ui": {
+      const option = args.port ?? "3210";
+      const port = Number(option);
+      if (!/^\d+$/.test(option) || port > 65535) {
+        io.stderr("Port harus berupa bilangan bulat antara 0 dan 65535.\n");
+        return 1;
+      }
+      const uiRoot = new URL("./ui/", import.meta.url);
+      await access(new URL("index.html", uiRoot)).catch(() => {
+        throw new Error(
+          "Aset UI tidak tersedia. Jalankan pnpm build dari checkout repo atau instal ulang Contextant.",
+        );
+      });
+      const actualPort = await startUiServer(
+        args.dir ?? process.cwd(),
+        fileURLToPath(uiRoot),
+        port,
+      );
+      io.stdout(`Contextant tersedia di http://127.0.0.1:${actualPort}\n`);
+      return 0;
+    }
     default:
       io.stderr(`Perintah tidak dikenal: ${args.command}\n`);
       io.stderr(USAGE);

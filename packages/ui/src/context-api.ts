@@ -1,0 +1,20 @@
+export interface ContextSource {
+  body: string;
+  revision: string;
+}
+
+export async function contextRequest<T>(
+  url: string,
+  options?: RequestInit,
+): Promise<T> {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const data: { error?: string } | null = await response
+      .json()
+      .catch(() => null);
+    throw new Error(
+      data?.error ?? `Permintaan gagal (HTTP ${response.status}).`,
+    );
+  }
+  return response.json() as Promise<T>;
+}

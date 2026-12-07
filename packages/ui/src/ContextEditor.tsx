@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import { Braces, Eye, ListChecks, Save } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { FullEditor } from "@/components/templates/full-editor";
+import { ContextForm } from "./ContextForm";
+import { contextRequest, type ContextSource } from "./context-api";
+
+export function ContextEditor({
+  path,
+  onDirtyChange,
+}: {
+  path: string;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
+  const url = `/api/context?${new URLSearchParams({ path })}`;
+  const [source, setSource] = useState<ContextSource>();
+  const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState<"visual" | "markdown" | "form">("visual");
+  const [load, setLoad] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [review, setReview] = useState<{ diff: string; body: string }>();
+  const dirty = source !== undefined && draft !== source.body;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    contextRequest<ContextSource>(url, { signal: controller.signal })
+      .then((document) => {
+        if (controller.signal.aborted) return;
+        setSource(document);
+        setDraft(document.body);
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setError(error.message);
+      });
+    return () => controller.abort();
+  }, [url, load]);
+
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+
+  function reload() {
+    setSource(undefined);
+    setError("");
+    setNotice("");
+    setLoad((count) => count + 1);
+  }
+
+  async function submit(method: "POST" | "PUT", body: string) {
+    if (!source) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const options = {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "If-Match": source.revision,
+      },
+      body: JSON.stringify({ body }),
+    };
+    try {
+      if (method === "POST") {
+        const { diff } = await contextRequest<{ diff: string }>(url, options);
+        setReview({ body, diff });
+      } else {
+        const { revision } = await contextRequest<{ revision: string }>(
+          url,
+          options,
+        );
+        setSource({ body, revision });
+        setNotice("Tersimpan di disk.");
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Permintaan gagal.");
+    } finally {
+      if (method === "PUT") setReview(undefined);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="min-w-0" aria-label="Editor konteks">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="mb-1 break-all font-mono text-xs text-muted-foreground">
+            .contextant/{path}
+          </p>
+          <h1 className="break-all text-3xl font-semibold tracking-tight">
+            {path.split("/").at(-1)}
+          </h1>
+        </div>
+        {source && (
+          <div className="flex flex-wrap items-center gap-2">
+            {dirty && (
+              <Button variant="ghost" disabled={busy} onClick={reload}>
+                Buang draf
+              </Button>
+            )}
+            <Button
+              disabled={!dirty || busy}
+              onClick={() => void submit("POST", draft)}
+            >
+              <Save data-icon="inline-start" />
+              Tinjau & simpan
+            </Button>
+          </div>
+        )}
+      </header>
+
+      {error && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{error}</AlertDescription>
+          {!dirty && (
+            <Button variant="outline" onClick={reload}>
+              Muat ulang
+            </Button>
+          )}
+        </Alert>
+      )}
+      {!source && !error && <p role="status">Memuat dokumen…</p>}
+      {source && (
+        <>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <ToggleGroup
+              aria-label="Mode editor"
+              className="border bg-muted p-1"
+              size="sm"
+              spacing={1}
+              value={[mode]}
+              onValueChange={([next]) => {
+                if (next === "visual" || next === "markdown" || next === "form")
+                  setMode(next);
+              }}
+            >
+              <ToggleGroupItem value="visual">
+                <Eye data-icon="inline-start" /> Visual
+              </ToggleGroupItem>
+              <ToggleGroupItem value="markdown">
+                <Braces data-icon="inline-start" /> Markdown
+              </ToggleGroupItem>
+              <ToggleGroupItem value="form">
+                <ListChecks data-icon="inline-start" /> Form
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <p className="text-sm text-muted-foreground" role="status">
+              {dirty ? "Draf belum disimpan" : notice}
+            </p>
+          </div>
+          {mode === "form" ? (
+            <ContextForm body={draft} onChange={setDraft} />
+          ) : mode === "markdown" ? (
+            <Field>
+              <FieldLabel className="sr-only" htmlFor="markdown">
+                Isi Markdown
+              </FieldLabel>
+              <Textarea
+                id="markdown"
+                className="min-h-[29rem] bg-card p-5 font-mono text-sm"
+                spellCheck={false}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+            </Field>
+          ) : (
+            <FullEditor
+              content={draft}
+              contentType="markdown"
+              editorProps={{
+                attributes: {
+                  "aria-label": "Editor visual",
+                  "aria-multiline": "true",
+                  role: "textbox",
+                },
+              }}
+              markdownFilename={path.split("/").at(-1)}
+              onChange={(_, editor) => setDraft(editor.getMarkdown())}
+              placeholder="Tulis konteks proyek…"
+              variant="subtle"
+            />
+          )}
+        </>
+      )}
+
+      <AlertDialog
+        open={review !== undefined}
+        onOpenChange={(open) => {
+          if (!open && !busy) setReview(undefined);
+        }}
+      >
+        <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Tinjau perubahan</AlertDialogTitle>
+            <AlertDialogDescription>
+              Perubahan ini akan disimpan ke .contextant/{path}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <pre
+            tabIndex={0}
+            aria-label="Diff Markdown"
+            className="max-h-[55vh] overflow-auto rounded-lg border bg-muted p-4 font-mono text-xs leading-relaxed"
+          >
+            {review?.diff}
+          </pre>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy || !review}
+              onClick={() => {
+                if (review) void submit("PUT", review.body);
+              }}
+            >
+              {busy ? "Menyimpan…" : "Simpan ke disk"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}

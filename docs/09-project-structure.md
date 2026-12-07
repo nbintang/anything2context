@@ -115,4 +115,4 @@ Dibuat oleh `contextant init` di komputer pengguna. Detail di `04-data-model.md`
 
 ## Mulai kecil
 
-Workspace Phase 0 berisi `core`, `adapters`, dan `contextant`. Scaffold `packages/ui` sudah tersedia sebagai proyek mandiri dengan lockfile sendiri. Gabungkan ke workspace saat fase v0.2. Buat `server`, `mcp`, dan `storage` sesuai roadmap.
+Workspace memakai satu lockfile untuk `core`, `adapters`, `storage`, `server`, `ui`, dan `contextant`. Server menyajikan build UI dan mengakses file sumber lewat storage lokal.

@@ -35,15 +35,15 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 - [x] CLI: `init`, `export`
 - [x] Tampilkan diff sebelum menimpa file
 - [x] Snapshot test untuk tiap adapter
-- [ ] Rilis `0.1.0` ke npm (`npx contextant init` jalan)
+- [x] Rilis `0.1.0` ke npm (`npx contextant init` jalan)
 
 ## v0.2 — UI
 
-- [ ] `server` (Hono): API baca/tulis konteks, menyajikan build UI
-- [ ] `ui`: Vite + React + Tailwind + shadcn/ui
-- [ ] Editor (BlockNote atau Tiptap) dengan toggle markdown
-- [ ] Form khusus: tech stack, konvensi, larangan, perintah build/test
-- [ ] CLI: `contextant ui`
+- [x] `server` (Hono): API baca/tulis konteks, menyajikan build UI
+- [x] `ui`: Vite + React + Tailwind + shadcn/ui
+- [x] Editor Tiptap dengan toggle Markdown
+- [x] Form khusus: tech stack, konvensi, larangan, perintah build/test
+- [x] CLI: `contextant ui`
 
 ## Setelah itu
 

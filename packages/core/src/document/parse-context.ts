@@ -2,7 +2,10 @@ import { parse } from "yaml";
 import { contextFrontmatterSchema } from "../schema/context-frontmatter.js";
 import type { ContextDocument } from "./context-document.js";
 
-export function parseContext(markdown: string): ContextDocument {
+export function readContextSource(markdown: string): {
+  document: ContextDocument;
+  prefix: string;
+} {
   const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
   if (!opening)
     throw new Error("Missing opening YAML frontmatter delimiter (---)");
@@ -19,7 +22,17 @@ export function parseContext(markdown: string): ContextDocument {
   });
 
   return {
-    frontmatter: contextFrontmatterSchema.parse(metadata),
-    body: afterOpening.slice(closing.index + closing[0].length),
+    prefix: markdown.slice(
+      0,
+      opening[0].length + closing.index + closing[0].length,
+    ),
+    document: {
+      frontmatter: contextFrontmatterSchema.parse(metadata),
+      body: afterOpening.slice(closing.index + closing[0].length),
+    },
   };
+}
+
+export function parseContext(markdown: string): ContextDocument {
+  return readContextSource(markdown).document;
 }

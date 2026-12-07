@@ -36,6 +36,13 @@ it("prints usage with --help", () => {
 
   expect(result.status).toBe(0);
   expect(result.stdout).toMatch(/^Usage: contextant/);
+  expect(result.stdout).toMatch(/^  ui\s/m);
+});
+
+it.each(["abc", "65536", "1.5"])("rejects invalid UI port %s", (port) => {
+  const result = runCli(["ui", "--port", port]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Port harus berupa bilangan bulat");
 });
 
 it("prints usage and fails with no args", () => {

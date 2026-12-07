@@ -40,32 +40,20 @@ Saat adapter pertama mengimpor `core`, hubungkan package lewat workspace:
 pnpm add --filter @contextant/adapters @contextant/core --workspace
 ```
 
-## 4. Gabungkan UI ke workspace (saat fase v0.2 tiba)
+## 4. UI lokal
 
-Scaffold React, Vite, Tailwind, dan shadcn/ui di `packages/ui` memakai lockfile sendiri. Komponen shadcn/ui tersedia di `src/components/ui` dengan preset Base UI Nova. Untuk menjalankan UI, masuk ke `packages/ui` lalu jalankan `pnpm install --ignore-workspace --frozen-lockfile` dan `pnpm dev`.
-
-Saat v0.2 dimulai, hapus pengecualian `packages/ui` di `pnpm-workspace.yaml` beserta lockfile UI agar pnpm memakai lockfile root. Setelah itu jalankan dari root:
+UI Vite + React memakai Tailwind dan komponen shadcn/ui Base Nova. Jalankan dari root workspace:
 
 ```bash
-pnpm install
-pnpm --filter ./packages/ui dev      # http://localhost:5173
+pnpm install --frozen-lockfile
+pnpm ui --dir "<path-proyek>"
 ```
 
-Router, data, editor:
+`pnpm ui` membangun paket lalu menjalankan `contextant ui`. Buka URL yang dicetak, biasanya `http://127.0.0.1:3210`, lalu pilih file di `.contextant/`. Gunakan `--port` untuk mengganti port. Jalankan tes browser dengan `pnpm exec playwright install chromium`, lalu `pnpm test:ui` setelah build.
 
-```bash
-cd packages/ui
-pnpm add @tanstack/react-router @tanstack/react-query
-pnpm add @blocknote/core @blocknote/react @blocknote/mantine   # atau Tiptap
-```
+## 5. Server lokal
 
-Urutan: Vite → Tailwind → shadcn → editor → router/query (saat halaman sudah lebih dari satu).
-
-## 5. Server (saat fase UI/server tiba)
-
-```bash
-pnpm add --filter @contextant/server hono
-```
+Hono menyajikan build UI dan API dari alamat loopback yang sama. API memakai revisi file untuk mencegah penimpaan perubahan yang dibuat setelah dokumen dibuka.
 
 ## 6. MCP (saat fase MCP tiba)
 
