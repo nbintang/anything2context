@@ -1,5 +1,15 @@
 #!/usr/bin/env node
 import { startUiServer } from "@contextant/server";
+import {
+  resolveContextHome,
+  loadWorkspace,
+  registeredProjects,
+  registerProject,
+  migrate,
+} from "@contextant/storage";
+import { renderContextMarkdown } from "@contextant/core";
+import { validateExport } from "@contextant/storage";
+import { join } from "node:path";
 import { access } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -11,12 +21,23 @@ import { runExport } from "./export.js";
 const USAGE = `Usage: contextant <command> [options]
 
 Commands:
-  init      Buat .contextant/context.md dan daftarkan di .gitignore
+  setup     Initialize global configuration
+  init      Initialize project (.contextant/); --global aliases setup
+  status    Inspect scopes, settings, sources and diagnostics
+  resolve   Show resolved context; --global or --project-only
+  lint      Validate context and report conflicts
+  skills    List skills and activation (--global supported)
+  projects  List registered projects; --dir registers a project
+  migrate   Preview legacy migration; --yes copies without deleting originals
   export    Kompilasi konteks ke AGENTS.md, CLAUDE.md, .cursor/rules/*.mdc
   ui        Jalankan editor konteks di browser lokal
 
 Options:
-  --dir <path>       Direktori root proyek (default: cwd)
+  --home <path>      Direktori sumber (default: ~/.contextant)
+  --dir <path>       Project root or export destination
+  --global          Global scope only
+  --project-only    Exclude inherited global context
+  --include-private Explicitly include private context in export
   --port <number>    Port server ui (default: 3210)
   --targets <ids>    Adapter export, koma-separated: agents-md,claude-md,cursor
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
@@ -27,27 +48,40 @@ Options:
 function parseArgs(args: string[]): {
   command?: string;
   dir?: string;
+  home?: string;
   port?: string;
   targets?: string[];
   assumeYes: boolean;
   help: boolean;
   version: boolean;
+  global: boolean;
+  projectOnly: boolean;
+  includePrivate: boolean;
 } {
   const result = {
     command: undefined as string | undefined,
     dir: undefined as string | undefined,
+    home: undefined as string | undefined,
     port: undefined as string | undefined,
     targets: undefined as string[] | undefined,
     assumeYes: false,
     help: false,
     version: false,
+    global: false,
+    projectOnly: false,
+    includePrivate: false,
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--help" || arg === "-h") result.help = true;
     else if (arg === "--version" || arg === "-v") result.version = true;
     else if (arg === "--yes" || arg === "-y") result.assumeYes = true;
+    else if (arg === "--global") result.global = true;
+    else if (arg === "--project-only") result.projectOnly = true;
+    else if (arg === "--include-private") result.includePrivate = true;
     else if (
+      arg === "--home" ||
+      arg.startsWith("--home=") ||
       arg === "--dir" ||
       arg.startsWith("--dir=") ||
       arg === "--port" ||
@@ -62,6 +96,7 @@ function parseArgs(args: string[]): {
         throw new Error(`Nilai diperlukan untuk ${option}`);
       }
       if (option === "--dir") result.dir = value;
+      else if (option === "--home") result.home = value;
       else if (option === "--port") result.port = value;
       else {
         result.targets = value
@@ -115,15 +150,74 @@ async function main(argv: string[], io: Io): Promise<number> {
     io.stderr("--port hanya berlaku untuk perintah ui.\n");
     return 1;
   }
+  if (args.global && args.projectOnly)
+    throw new Error("--global and --project-only are mutually exclusive");
 
   switch (args.command) {
+    case "setup":
+      return runInit(io, { ...args, global: true });
     case "init":
-      return runInit(io, { dir: args.dir, assumeYes: args.assumeYes });
+      return runInit(io, args);
+    case "projects": {
+      const home = resolveContextHome(args.home);
+      if (args.dir) await registerProject(home, args.dir);
+      io.stdout(JSON.stringify(await registeredProjects(home), null, 2) + "\n");
+      return 0;
+    }
+    case "migrate": {
+      const home =
+        args.global || !args.dir
+          ? resolveContextHome(args.home)
+          : join(args.dir, ".contextant");
+      io.stdout(
+        JSON.stringify(await migrate(home, args.assumeYes), null, 2) + "\n",
+      );
+      return 0;
+    }
+    case "status":
+    case "resolve":
+    case "lint":
+    case "skills": {
+      const workspace = await loadWorkspace(args);
+      if (args.command === "lint") validateExport(workspace);
+      if (args.command === "resolve")
+        io.stdout(
+          renderContextMarkdown(workspace.resolution) +
+            "\n" +
+            JSON.stringify(
+              {
+                entries: workspace.resolution.entries.map(
+                  ({ source, scope }) => ({ source, scope }),
+                ),
+                diagnostics: workspace.resolution.diagnostics,
+                settings: workspace.resolution.settings,
+              },
+              null,
+              2,
+            ) +
+            "\n",
+        );
+      else
+        io.stdout(
+          JSON.stringify(
+            args.command === "skills" ? workspace.skills : workspace,
+            null,
+            2,
+          ) + "\n",
+        );
+      return args.command === "lint" && workspace.resolution.diagnostics.length
+        ? 1
+        : 0;
+    }
     case "export":
       return runExport(io, {
+        home: args.home,
         dir: args.dir,
         targets: args.targets,
         assumeYes: args.assumeYes,
+        global: args.global,
+        projectOnly: args.projectOnly,
+        includePrivate: args.includePrivate,
       });
     case "ui": {
       const option = args.port ?? "3210";
@@ -139,7 +233,7 @@ async function main(argv: string[], io: Io): Promise<number> {
         );
       });
       const actualPort = await startUiServer(
-        args.dir ?? process.cwd(),
+        resolveContextHome(args.home),
         fileURLToPath(uiRoot),
         port,
       );

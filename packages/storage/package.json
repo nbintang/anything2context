@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@contextant/core": "workspace:*"
+    "@contextant/core": "workspace:*",
+    "fflate": "^0.8.4"
   }
 }

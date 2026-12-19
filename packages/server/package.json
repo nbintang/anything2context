@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@contextant/adapters": "workspace:*",
     "@contextant/core": "workspace:*",
     "@contextant/storage": "workspace:*",
     "@hono/node-server": "^2.1.11",

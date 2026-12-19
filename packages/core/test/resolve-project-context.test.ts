@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { parseContext, resolveProjectContext } from "../src/index.js";
+import {
+  parseContext,
+  resolveGlobalContext,
+  resolveProjectContext,
+} from "../src/index.js";
 
 const projectMarkdown = `---
 id: overview
@@ -46,4 +50,27 @@ it("rejects duplicate document IDs", () => {
 
 it("resolves an empty project layer", () => {
   expect(resolveProjectContext([])).toEqual({ documents: [] });
+});
+
+it("resolves global documents in order and preserves their visibility", () => {
+  const first = parseContext(
+    projectMarkdown.replace("scope: project", "scope: global"),
+  );
+  const second = parseContext(
+    projectMarkdown
+      .replace("scope: project", "scope: global")
+      .replace("id: overview", "id: second")
+      .replace("visibility: private", "visibility: shared"),
+  );
+  expect(resolveGlobalContext([second, first]).documents).toEqual([
+    second,
+    first,
+  ]);
+  expect(() => resolveGlobalContext([first, first])).toThrow(
+    /duplicate document IDs/,
+  );
+  expect(() => resolveGlobalContext([parseContext(projectMarkdown)])).toThrow(
+    /global scope/,
+  );
+  expect(resolveGlobalContext([])).toEqual({ documents: [] });
 });

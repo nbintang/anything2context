@@ -22,11 +22,13 @@ import { contextRequest, type ContextSource } from "./context-api";
 export function ContextEditor({
   path,
   onDirtyChange,
+  project,
 }: {
   path: string;
   onDirtyChange: (dirty: boolean) => void;
+  project?: string;
 }) {
-  const url = `/api/context?${new URLSearchParams({ path })}`;
+  const url = `/api/context?${new URLSearchParams({ path, ...(project ? { project } : {}) })}`;
   const [source, setSource] = useState<ContextSource>();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<"visual" | "markdown" | "form">("visual");

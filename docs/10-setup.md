@@ -46,10 +46,12 @@ UI Vite + React memakai Tailwind dan komponen shadcn/ui Base Nova. Jalankan dari
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm ui --dir "<path-proyek>"
+pnpm --filter contextant... run build
+node packages/contextant/dist/cli.js setup
+pnpm ui
 ```
 
-`pnpm ui` membangun paket lalu menjalankan `contextant ui`. Buka URL yang dicetak, biasanya `http://127.0.0.1:3210`, lalu pilih file di `.contextant/`. Gunakan `--port` untuk mengganti port. Jalankan tes browser dengan `pnpm exec playwright install chromium`, lalu `pnpm test:ui` setelah build.
+`pnpm ui` membangun paket lalu menjalankan `contextant ui`. Buka URL yang dicetak, biasanya `http://127.0.0.1:3210`, lalu pilih file di `~/.contextant/`. Sumber ini sama untuk checkout lokal, npx, dan instalasi npm global. Gunakan `--home <path>` untuk sumber alternatif dan `--port` untuk mengganti port. `--dir` memilih proyek atau tujuan ekspor. `contextant init` membuat konfigurasi proyek; setup global terpisah lewat `contextant setup`. Jalankan tes browser dengan `pnpm exec playwright install chromium`, lalu `pnpm test:ui` setelah build.
 
 ## 5. Server lokal
 
@@ -64,7 +66,7 @@ pnpm add --filter @contextant/mcp @modelcontextprotocol/sdk
 ## 7. Cara pengguna memasang (rencana distribusi)
 
 ```bash
-npx contextant init      # buat ~/.contextant
+npx contextant setup     # buat ~/.contextant
 npx contextant ui        # buka UI di localhost
 npm i -g contextant      # instal global; perintah: contextant atau ctxt
 ```

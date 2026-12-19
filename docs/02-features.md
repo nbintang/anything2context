@@ -1,55 +1,186 @@
 # 02 — Features
 
-Setiap modul punya fase rilis di `06-roadmap.md`. Kerjakan sesuai fase aktif.
+Contextant dirancang sebagai *open-source context engineering platform* untuk mengembangkan, memelihara, memvalidasi, mendistribusikan, dan mengevaluasi konteks lintas AI agent (*Bring your own AI. Own your context. Use any agent*). Seluruh fitur inti berjalan secara *local-first* tanpa mewajibkan API key atau layanan cloud terpusat; kemampuan AI bersifat opsional dengan pendekatan BYOK/BYOM.
 
-## A. Context Manager (inti)
+Setiap modul punya fase rilis di `06-roadmap.md`. Refaktor hybrid yang diminta pengguna menambahkan Global + Project, discovery, resolusi bersumber, skills lokal, dan UI multi-proyek. Scope Workspace/Folder/Task, registry daring, MCP, serta modul lanjutan (Maintenance, Swarm, Evaluation, dan Context Intelligence) masuk dalam rencana pengembangan bertahap.
 
-- Editor WYSIWYG dengan toggle ke raw markdown.
+---
+
+## Siklus Hidup Konteks dan Pembagian Modul
+
+Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize → Validate → Distribute → Evaluate → Maintain**.
+
+| Modul | Tanggung Jawab Utama |
+|---|---|
+| **Context Manager** | Menyimpan, menyusun, me-layer, dan mengelola versi konteks |
+| **Context Distribution (Export & Sync)** | Mengompilasi, menyinkronkan, dan membagikan konteks ke berbagai agent |
+| **Skills Manager** | Mengelola library, validasi, dan aktivasi skill lintas scope |
+| **Context Quality & Maintenance** | Memvalidasi konsistensi, mendeteksi drift, mengelola budget, dan mengevaluasi konteks |
+| **Context Intelligence** | Mengembangkan dan meningkatkan kualitas konteks menggunakan AI (opsional) |
+| **AI Provider Manager** | Mengelola koneksi, kredensial, dan privasi ke berbagai provider model AI |
+| **Swarm Context Management** | Mengatur konteks berbasis peran, isolasi, handoff, dan snapshot multi-agent |
+| **Model Routing** | Menentukan model dan profil konteks berdasarkan kebijakan tugas |
+
+---
+
+## A. Context Manager (Inti)
+
+### Pembuatan dan Struktur Konteks
+- Editor WYSIWYG dengan toggle ke raw Markdown (dilengkapi tombol aksi cepat enhancement di toolbar dan menu klik kanan saat teks diseleksi).
 - Form khusus untuk bagian umum: tech stack, konvensi, larangan, perintah build/test.
 - Layering: **Global → Workspace → Project → Folder → Task**. Layer lebih bawah menimpa layer atas (seperti CSS).
 - Template bawaan (mis. pola Memory Bank: `projectbrief`, `activeContext`, `progress`).
+- **Context Builder Wizard (P0):** onboarding interaktif untuk proyek baru (pertanyaan terarah mengenai tujuan, bahasa pemrograman, arsitektur, database, message broker, strategi testing, deployment, dan konvensi) yang digabungkan dengan hasil repository scanner untuk menghasilkan draft konteks siap tinjau.
+- **Context Snippets & Reusable Blocks (P0):** blok konteks modular dengan metadata `id`, `name`, `version`, dan `tags` yang dapat direferensikan lintas proyek melalui `includes` (mis. `golang-error-handling@1.0.0`), lengkap dengan notifikasi ketersediaan versi terbaru.
+- **Context Import Assistant (P1):** deteksi dan impor otomatis dari `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/`, `.github/copilot-instructions.md`, `README.md`, `CONTRIBUTING.md`, dan Architecture Decision Records (ADR). Hasil impor dikelompokkan menjadi *unique*, *duplicate*, *conflicting*, *suggested global rules*, dan *suggested project rules* untuk dipilih pengguna sebelum disimpan.
 
-**Kriteria selesai:** pengguna bisa membuat konteks tanpa menulis markdown sama sekali, lalu melihat hasil gabungan layer-nya.
+### Profil, Versi, dan Relasi Konteks
+- **Context Profiles (P0):** profil konteks per jenis pekerjaan (*Development*, *Debugging*, *Code Review*, *Testing*, *Refactoring*, *Deployment*, *Documentation*) yang dapat diaktifkan tanpa mengubah instruksi utama (mis. `ctxt profile use debugging`).
+- **Context Version History & Rollback (P1):** pencatatan versi beserta sumber perubahan (*User*, *Agent Proposal*, *Repository Scan*, *Import*), author, alasan perubahan, perbandingan antar-versi (*compare*), pembuatan snapshot, serta pemulihan penuh atau per blok konteks (memanfaatkan Git jika tersedia atau snapshot lokal).
+- **Context Expiration & Review Reminder (P1):** dukungan metadata `createdAt`, `expiresAt`, dan `reviewInterval` untuk menandai instruksi sementara (seperti aturan migrasi, sprint, debugging, atau task) agar ditinjau ulang saat masa berlakunya habis.
+- **Context Dependency Graph & Impact Analysis (P2):** visualisasi hubungan ketergantungan antar-konteks sehingga pengguna dapat melihat jumlah proyek, blok konteks, dan profil aktif yang terdampak sebelum perubahan diterapkan.
+
+**Kriteria selesai:** pengguna bisa membuat, mengimpor, dan mengelola konteks terstruktur tanpa wajib menulis Markdown secara manual, lalu melihat hasil gabungan layer, profil, dan riwayat versinya dengan jelas.
+
+---
 
 ## B. Export dan Sync
 
 - Kompilasi ke `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/*.mdc`, `GEMINI.md`, `.github/copilot-instructions.md`.
 - Sinkron dua arah: edit manual di file hasil ekspor terbaca balik.
+- **Selective Sync:** menentukan konteks tertentu saja yang disinkronkan per proyek.
+- **Context Lockfile:** mengunci versi blok konteks dan skills yang digunakan agar hasil ekspor deterministik.
 - Ekspor sebagai database: JSON/JSONL, SQLite, `.zip`.
 - Tampilkan diff sebelum menimpa file yang sudah ada.
 
 **Kriteria selesai:** satu perubahan di sumber menghasilkan file yang benar untuk semua target terpilih, dan round-trip tidak merusak isi.
+
+---
 
 ## C. Skills Manager
 
 - Library skills dengan tag, versi, dan dependensi.
 - Validasi format `SKILL.md` (frontmatter `name` dan `description`).
 - Install dari registry komunitas (repo GitHub berisi indeks, bisa banyak sumber).
-- Aturan aktivasi agar skill hanya dimuat saat relevan.
+- Aturan aktivasi agar skill hanya dimuat saat relevan (berdasarkan scope, profil, atau peran agent).
 
-## D. Model Routing (terinspirasi 9router)
+---
+
+## D. Kualitas, Pemeliharaan, dan Evaluasi Konteks
+
+### Validasi, Drift, dan Kesehatan Konteks
+- **Context Drift Detection (P0):** deteksi deterministik (tanpa membutuhkan LLM) saat dokumentasi konteks berbeda dengan kondisi aktual repository berdasarkan `package.json`, `go.mod`, `pom.xml`, `Dockerfile`, `docker-compose.yml`, lockfile, struktur direktori, konfigurasi CI/CD, dan Git diff. Menampilkan status (*Valid*, *Outdated*, *Conflict*, *Missing*, *Invalid*) dengan tindakan *Review Changes*, *Suggest Update*, *Ignore*, dan *Mark as Intentional*.
+- **Lint Konteks:** mendeteksi instruksi duplikat, kontradiksi, referensi rusak (*broken references*), dan konteks terlalu panjang.
+- **Context Health Dashboard (P1):** indikator kesehatan per proyek dengan formula skor transparan yang menggabungkan hasil linter, drift detection, validasi referensi, deteksi secret, estimasi token, dan waktu peninjauan terakhir.
+- **Repo Scanner & Usulan Agent:** scan repository untuk membuat draft konteks awal (stack, struktur folder, perintah test) serta mekanisme usulan update dari agent setelah sesi yang disetujui pengguna seperti pull request.
+
+### Simulasi dan Manajemen Token
+- **Token Counter & Context Budget Manager (P1):** estimasi token per file per model (perkiraan, disertai disclaimer), pengaturan batas `maxTokens`, dan prioritas blok (`required`, `high`, `medium`, `low`). Ketika budget terlampaui, sistem memberi rekomendasi (hapus duplikat, nonaktifkan konteks tak relevan, pindahkan dokumentasi panjang ke referensi, buat versi ringkas untuk ditinjau, atau gunakan MCP *on-demand*) tanpa pernah menghapus instruksi wajib (`required`) secara otomatis.
+- **Context Playground (P1):** simulator resolusi konteks berdasarkan parameter *Project*, *Agent*, *Profile*, *Working directory*, *Task*, dan *Token budget*. Menampilkan konteks yang *Included/Excluded*, alasan aktivasi, aturan yang mengalami override, estimasi konsumsi token, dan preview final. Hasil merupakan simulasi resolusi Contextant; konteks aktual yang dibaca agent bergantung pada integrasi/telemetry agent.
+
+### Evaluasi Konteks
+- **Context Unit Testing (P1):** pengujian deklaratif untuk memverifikasi hasil *Context Resolution Engine* lewat `ctxt test` (`includes`, `excludes`, `maxTokens`, `secretsAllowed`). Pengujian memvalidasi konfigurasi resolusi konteks, bukan menjamin kepatuhan model AI.
+- **Context A/B Testing (P3):** membandingkan dua versi konteks pada kumpulan task evaluasi yang sama (rata-rata input token, *passing tasks*, pelanggaran konvensi, estimasi biaya) untuk tahap lanjutan.
+
+---
+
+## E. Context Intelligence (AI Enhancement — Opsional, BYOK/BYOM)
+
+Modul opsional untuk mengembangkan dan meningkatkan kualitas konteks menggunakan model AI pilihan pengguna sendiri (*Bring Your Own Model / Bring Your Own Key*).
+
+### Enhancement dan Mode Operasi
+- **AI Context Enhancement (P0):** memperbaiki dan menyusun ulang konteks sambil memisahkan secara eksplisit fakta yang berasal dari pengguna dengan *Suggested Additional Guidelines* yang memerlukan persetujuan agar AI tidak mengarang fakta arsitektur proyek.
+- **Enhance Modes:** `Enhance` (tingkatkan kejelasan), `Refine` (perbaiki kalimat tanpa ubah makna), `Expand` (kembangkan instruksi sederhana), `Compress` (kurangi token), `Restructure` (rapikan hierarki), `Generate` (draft dari repository), `Translate`, `Analyze` (analisis kelemahan), `Deduplicate`, `Resolve Conflicts`, `Update` (sesuaikan dengan perubahan repo), dan `Custom`.
+- **Cakupan Enhancement:** *selected text*, *current section*, *current context file*, *multiple context files*, *entire project context*, *global context*, dan *resolved context* sebagai preview.
+- **Diff Preview & Approval (P0):** setiap hasil enhancement ditampilkan dalam format diff dengan aksi *Accept All*, *Reject All*, *Accept Individual Changes*, *Regenerate*, *Edit Suggestion*, *Compare with Another Model* (P2), dan *Save as New Version*.
+- **Custom AI Instructions & Templates (P1):** aturan enhancement kustom yang dapat disimpan, dibagikan, dan digunakan ulang layaknya skills (template bawaan: *Senior Software Engineer*, *Concise Context*, *Enterprise Project*, *Startup MVP*, *Security Focused*, *Token Optimized*, *Swarm Ready*).
+- **AI-Powered Swarm Context (P2):** usulan pemecahan master context berukuran besar menjadi konteks teroptimasi per peran agent sambil menjaga instruksi wajib dan shared contracts.
+
+### AI Provider Manager (BYOK/BYOM)
+- **Abstraksi Provider (P0):** core Contextant menggunakan interface `AIProvider` (`id`, `name`, `testConnection`, `listModels`, `generate`, `stream`, `getCapabilities`) agar tidak bergantung langsung pada SDK tertentu.
+- **Target Integrasi Provider:** prioritas utama pada **OpenAI-compatible endpoint** (P0), diikuti adapter untuk OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, Ollama (lokal), LM Studio (lokal), vLLM (self-hosted), 9Router, dan Custom Provider.
+- **Konfigurasi Hybrid:**
+  - Global (`~/.contextant/ai/providers.yaml`): definisi provider, `baseUrl`, `apiKeyRef`, model default, parameter opsional (`temperature`, `maxOutputTokens`, `timeout`, `streaming`), serta aksi *Test Connection* dan *Fetch Models*.
+  - Project (`.contextant/ai.yaml`): mereferensikan provider global (`inheritGlobal`), kebijakan enhancement (`preserveMeaning`, `requireApproval`, `allowNewSuggestions`, `language`), dan kebijakan privasi proyek.
+
+### AI Privacy Controls
+- Empat mode privasi: **AI Disabled** (seluruh fungsi dasar berjalan tanpa AI), **Local Only** (hanya model lokal), **Ask Before Sending** (persetujuan sebelum kirim ke provider eksternal), dan **Trusted Providers** (hanya provider yang disetujui).
+- **Pre-flight Review:** sebelum request dikirim, tampilkan provider tujuan, model, file yang dikirim, estimasi token, estimasi biaya (jika tersedia), hasil secret scanning, dan informasi yang dikecualikan.
+- Larangan fallback otomatis dari model lokal ke cloud tanpa persetujuan eksplisit pengguna.
+
+**Kriteria selesai:** pengguna dapat menghubungkan provider lokal maupun cloud lewat satu pengaturan, melakukan enhancement dengan pre-flight secret check dan diff preview, serta tetap menggunakan seluruh fungsi dasar Contextant saat AI dinonaktifkan.
+
+---
+
+## F. Swarm Context Management (Multi-Agent)
+
+Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara eksekusi agent dan kontrol akses filesystem tetap ditangani oleh runtime agent masing-masing.
+
+- **Context Handoff (P0):** membuat ringkasan terstruktur (*Objective*, *Completed*, *Current Status*, *Modified Files*, *Decisions*, *Known Issues*, *Next Steps*) berdasarkan Git diff, metadata task, dan ringkasan agent yang disetujui pengguna untuk melanjutkan pekerjaan lintas agent (mis. Claude Code → Codex → Gemini CLI), ekspor Markdown, atau disimpan sebagai task context tanpa merekam seluruh percakapan secara otomatis.
+- **Agent Role-Based Context (P2):** pemetaan konteks dan skills per peran (mis. *Architect*, *Backend*, *Frontend*, *QA*, *DevOps*) agar setiap agent hanya menerima konteks yang relevan dengan tanggung jawabnya.
+- **Shared Context Board (P2):** papan informasi bersama lintas agent (*API contracts*, *database schema*, keputusan teknis, dependensi, *known issues*, progres, *blockers*, *acceptance criteria*) lengkap dengan pemilik (*owner*), status review, dan pelacakan sumber.
+- **Agent Context Isolation (P2):** area konteks terisolasi per agent agar perubahan sementara tidak langsung menimpa konteks utama; perubahan masuk melalui mekanisme *Update Proposal → Review (Approved / Rejected / Keep Private)*.
+- **Context Snapshot untuk Parallel Agents (P2):** snapshot versi konteks tetap untuk sesi multi-agent paralel dan Git worktree, disertai notifikasi jika konteks utama berubah saat agent masih berjalan (*stale snapshot*).
+
+---
+
+## G. Model Routing (Opsional, Terinspirasi 9router)
 
 - Aturan: jenis tugas → model + profil konteks.
 - Pelacakan token dan biaya.
-- Catatan: boleh dipisah menjadi modul/proyek sendiri.
+- Catatan: prioritas berada di bawah Context Intelligence dan boleh dipisah menjadi modul atau proyek tersendiri.
 
-## E. Kualitas Konteks
+---
 
-- Token counter per file per model (perkiraan, beri disclaimer).
-- Lint: instruksi duplikat, kontradiksi, konteks terlalu panjang.
-- Usulan update dari agent setelah sesi, disetujui pengguna seperti pull request.
-- Scan repo untuk membuat draft konteks awal (stack, struktur folder, perintah test).
+## H. Integrasi, Web UI, dan Developer Tools
 
-## F. Integrasi
+### Integrasi Utama
+- **MCP Server:** stdio untuk lokal, HTTP + token untuk remote agar agent menarik konteks secara dinamis (*on-demand*).
+- **CLI (`contextant` dengan alias `ctxt`):** `init | pull | push | export | lint | test | profile | handoff`.
+- **Web UI Lokal:** dapat di-host sendiri dengan struktur navigasi terpadu:
+  - **General:** Overview, Global Context, Skills Library, Templates & Reusable Blocks.
+  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context Editor, Profiles, Skills, Rules, Context Health, History, Integrations, Settings).
+  - **Intelligence:** Enhance Context, Context Playground, Context Health, Enhancement History.
+  - **Collaboration (Swarm):** Agent Roles, Context Handoff, Shared Context Board, Snapshots.
+  - **Review Center:** Drift, Conflicts, Update Proposals.
+  - **Settings:** AI Providers, Agent Integrations, Privacy & Security, Storage.
 
-- **MCP server**: stdio untuk lokal, HTTP + token untuk remote. Agent menarik konteks secara dinamis.
-- **CLI**: `contextant` dengan alias `ctxt`: `init | pull | push | export | lint`.
-- **Web UI** lokal, bisa di-host sendiri.
+### Developer Tools Pendukung
+- **Navigasi & Pencarian:** *Context Search* (pencarian instruksi lintas proyek) dan *Context Command Palette* (`Ctrl + K`).
+- **Workflow & Git:** *Context Branching* (eksperimen tanpa mengubah versi utama), *Worktree Context* (konteks terpisah per Git worktree), *Context Watcher* (deteksi perubahan file lokal), *Git Hooks* (validasi pre-commit), dan *CI/CD Integration*.
+- **Tata Kelola & Produktivitas:** *Context Favorites*, *Bulk Edit* lintas proyek, *Context Ownership*, *Context Changelog*, *Context Archive*, dan *Context Provenance* (pelacakan asal instruksi, pembuat, dan alasan perubahan).
 
-## G. Keamanan
+---
 
-- Secret scanner sebelum push/ekspor.
-- Flag `visibility: private | shared | public` per file.
-- Enkripsi sisi klien opsional (mis. age atau passphrase) untuk storage pihak ketiga.
+## I. Keamanan
 
-`scanSecrets(markdown)` di `@contextant/core` memindai teks sumber, termasuk frontmatter. Scanner mendeteksi header private key, token GitHub, OpenAI, dan Anthropic dengan prefiks yang dikenali, serta nilai kredensial literal pada satu baris. Hasilnya berisi aturan, nomor baris, dan kolom mulai dari 1. Untuk alur push atau ekspor, caller perlu memeriksa temuan sebelum menulis atau mengirim file.
+- Secret scanner dijalankan sebelum push, ekspor, maupun pengiriman request ke provider AI.
+- Flag `visibility: private | shared | public` per file (konteks `private` dapat dikecualikan otomatis dari ekspor dan request AI).
+- Enkripsi sisi klien opsional (mis. `age` atau passphrase) untuk storage pihak ketiga.
+- Penyimpanan API key AI melalui OS keychain atau environment variable; konfigurasi proyek tidak boleh mengalihkan kredensial global ke endpoint lain secara otomatis.
+
+`scanSecrets(markdown)` di `@contextant/core` memindai teks sumber, termasuk frontmatter. Scanner mendeteksi header private key, token GitHub, OpenAI, dan Anthropic dengan prefiks yang dikenali, serta nilai kredensial literal pada satu baris. Hasilnya berisi aturan, nomor baris, dan kolom mulai dari 1. Untuk alur push, ekspor, atau enhancement AI, caller perlu memeriksa temuan sebelum menulis atau mengirim file.
+
+---
+
+## Ringkasan Prioritas Pengembangan Lanjutan
+
+Lima kapabilitas pembeda utama setelah fondasi hybrid: **Context Drift Detection**, **Context Handoff**, **Context Profiles**, **Context Unit Testing**, dan **Swarm Context Management**, diperkuat oleh **Context Intelligence (BYOK/BYOM)**.
+
+| Prioritas | Core Lifecycle & Swarm | Context Intelligence (AI) |
+|---|---|---|
+| **P0** | Context Drift Detection, Context Handoff, Context Profiles, Reusable Context Blocks, Context Builder Wizard | AI Provider Abstraction, OpenAI-compatible Endpoint, BYOK/BYOM, Local Model Support, Enhance Selected Text & Document, Diff Preview & Approval, Pre-request Secret Scanning |
+| **P1** | Context Import Assistant, Context Health Dashboard, Context Playground, Version History & Rollback, Context Budget Manager, Context Unit Testing, Context Expiration | Custom Enhancement Prompts/Templates, Multiple Provider Config, Enhancement History, Token & Cost Estimation, Repository-aware Enhancement |
+| **P2** | Agent Role-Based Context, Shared Context Board, Context Dependency Graph, Agent Context Isolation, Parallel Agent Snapshots | AI Model Comparison, AI Context Compression, Swarm Context Generation, Automatic Drift Suggestions |
+| **P3** | Context A/B Testing | — |
+
+---
+
+## Status Hybrid yang Sudah Diimplementasikan
+
+- Setup global dan init proyek idempotent; home dapat diganti lewat environment atau CLI.
+- Resolusi Global + Project, settings rekursif, merge Markdown eksplisit, diagnostik dan sumber dokumen.
+- Discovery dan aktivasi skills dua scope, override nama dan pin versi eksak; instalasi dependensi belum tersedia.
+- Ekspor lima adapter, scanner sumber, private opt-in, managed Markdown, pemeriksaan stale output dan symlink.
+- Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan konfirmasi ekspor proyek.
+- Migrasi preview/copy yang mempertahankan sumber lama. Detail dan batasan di `12-hybrid-refactor.md`.

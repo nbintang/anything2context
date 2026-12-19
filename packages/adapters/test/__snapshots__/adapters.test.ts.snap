@@ -41,3 +41,43 @@ alwaysApply: true
 Use pnpm test.
 "
 `;
+
+exports[`renders Gemini and Copilot targets 1`] = `
+[
+  {
+    "content": "# Context
+
+# Demo
+
+Use pnpm test.
+
+---
+
+## Rules
+
+No any types.
+",
+    "path": "GEMINI.md",
+  },
+]
+`;
+
+exports[`renders Gemini and Copilot targets 2`] = `
+[
+  {
+    "content": "# Context
+
+# Demo
+
+Use pnpm test.
+
+---
+
+## Rules
+
+No any types.
+",
+    "path": ".github/copilot-instructions.md",
+  },
+]
+`;

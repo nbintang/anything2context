@@ -48,3 +48,20 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 ## Setelah itu
 
 Urutan: layering penuh + Git → MCP → skills → lint. Model routing dikerjakan terakhir, atau dipisah jadi proyek sendiri.
+
+## Refaktor hybrid — implementasi saat ini
+
+Refaktor ini dikerjakan atas instruksi eksplisit pengguna setelah implementasi global-only. Bagian awal v0.3 dan discovery skills lokal maju bersama fondasi hybrid; ini tidak menyatakan semua fase berikutnya selesai.
+
+- [x] Global setup, project init, environment override dan discovery parent terdekat
+- [x] Global + Project resolution, settings merge, provenance, explicit override, conflict/duplicate diagnostics
+- [x] Project registry dan satu UI multi-proyek dengan preview resolusi/settings/export
+- [x] Global/project skills discovery, explicit activation/deactivation dan exact version pins
+- [x] Ekspor Gemini dan Copilot selain tiga target lama
+- [x] Private opt-in, preserved authored Markdown, path/link guards dan migration preview/copy
+- [ ] Workspace, Folder dan Task layers
+- [ ] Versioning Git dan sinkronisasi dua arah
+- [ ] MCP server
+- [ ] Registry networking dan dependency installation untuk skills
+- [ ] UI khusus templates/registry dan visualisasi inheritance berbentuk graf
+- [ ] Deteksi kontradiksi bahasa alami lengkap

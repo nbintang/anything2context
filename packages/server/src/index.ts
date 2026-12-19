@@ -1,16 +1,38 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { renderDiff } from "@contextant/core";
-import { ContextStoreError, createContextStore } from "@contextant/storage";
+import {
+  ContextStoreError,
+  createContextStore,
+  registeredProjects,
+  registerProject,
+  loadWorkspace,
+  discoverProject,
+  safePath,
+  resolveContextHome,
+  exists,
+} from "@contextant/storage";
+import { join } from "node:path";
+import { readFile, copyFile, constants } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { exportAdapters, renderTargets } from "@contextant/adapters";
+import { parseConfiguration, scanSecrets } from "@contextant/core";
+import {
+  planExport,
+  applyExport,
+  validateExport,
+  writeFileAtomic,
+  type ExportChange,
+} from "@contextant/storage";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 export function startUiServer(
-  projectRoot: string,
+  contextHome: string,
   uiRoot: string,
   port: number,
 ) {
-  const app = createApp(projectRoot, uiRoot);
+  const app = createApp(contextHome, uiRoot);
   return new Promise<number>((resolve, reject) => {
     const server = serve(
       { fetch: app.fetch, hostname: "127.0.0.1", port },
@@ -40,8 +62,32 @@ function preview(before: string, after: string): string {
   return renderDiff(before, after) || "Perubahan akhir baris";
 }
 
-export function createApp(projectRoot: string, uiRoot: string) {
-  const store = createContextStore(projectRoot);
+export function createApp(contextHome: string, uiRoot: string) {
+  contextHome = resolveContextHome(contextHome);
+  const stores = new Map<string, ReturnType<typeof createContextStore>>();
+  const previews = new Map<
+    string,
+    { project: string; plan: ExportChange[]; expires: number }
+  >();
+  let settingsWrite: Promise<unknown> = Promise.resolve();
+  async function selection(c: Context) {
+    const project = c.req.query("project");
+    if (project && !(await registeredProjects(contextHome)).includes(project))
+      throw new ContextStoreError(404, "Unknown registered project");
+    if (project && (await discoverProject(project, contextHome)) !== project)
+      throw new ContextStoreError(
+        404,
+        "Registered project is no longer initialized",
+      );
+    return project;
+  }
+  async function getStore(c: Context) {
+    const project = await selection(c);
+    const root = project ? join(project, ".contextant") : contextHome;
+    await safePath(root);
+    if (!stores.has(root)) stores.set(root, createContextStore(root));
+    return stores.get(root)!;
+  }
   const app = new Hono();
 
   app.use("*", async (c, next) => {
@@ -78,9 +124,133 @@ export function createApp(projectRoot: string, uiRoot: string) {
     return c.json({ error: "Operasi file gagal." }, 500);
   });
 
-  app.get("/api/contexts", async (c) => c.json({ files: await store.list() }));
+  app.get("/api/projects", async (c) =>
+    c.json({ projects: await registeredProjects(contextHome) }),
+  );
+  app.post("/api/projects", async (c) => {
+    const data: unknown = await c.req.json();
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("path" in data) ||
+      typeof data.path !== "string"
+    )
+      return c.json({ error: "Project path required" }, 400);
+    await registerProject(contextHome, data.path);
+    return c.json({ projects: await registeredProjects(contextHome) });
+  });
+  app.get("/api/resolved", async (c) => {
+    const project = await selection(c);
+    return c.json(
+      await loadWorkspace({
+        home: contextHome,
+        dir: project,
+        global: !project,
+      }),
+    );
+  });
+  app.get("/api/settings", async (c) => {
+    const project = await selection(c);
+    const root = project ? join(project, ".contextant") : contextHome;
+    const path = await safePath(root, join(root, "config.yaml"));
+    return c.json({
+      source: (await exists(path))
+        ? await readFile(path, "utf8")
+        : "schema_version: 1\n",
+      path,
+    });
+  });
+  app.put("/api/settings", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const project = await selection(c);
+    const root = project ? join(project, ".contextant") : contextHome;
+    const data: unknown = await c.req.json();
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("source" in data) ||
+      typeof data.source !== "string" ||
+      !("before" in data) ||
+      typeof data.before !== "string"
+    )
+      return c.json({ error: "Source and previous revision required" }, 400);
+    const source = data.source,
+      before = data.before;
+    parseConfiguration(source);
+    if (scanSecrets(source).length)
+      return c.json({ error: "Secrets are not allowed in configuration" }, 422);
+    const operation = settingsWrite.then(async () => {
+      const path = await safePath(root, join(root, "config.yaml"));
+      const current = (await exists(path))
+        ? await readFile(path, "utf8")
+        : "schema_version: 1\n";
+      if (current !== before)
+        throw new ContextStoreError(
+          412,
+          "Configuration changed; reload before saving",
+        );
+      if (await exists(path)) {
+        await safePath(root, `${path}.bak`);
+        await copyFile(path, `${path}.bak`, constants.COPYFILE_EXCL).catch(
+          (error) => {
+            if (error.code !== "EEXIST") throw error;
+          },
+        );
+      }
+      await writeFileAtomic(path, source);
+    });
+    settingsWrite = operation.catch(() => undefined);
+    await operation;
+    return c.json({ source });
+  });
+  app.post("/api/export", async (c) => {
+    const project = await selection(c);
+    if (!project)
+      return c.json(
+        {
+          error:
+            "Select a registered project; use CLI for explicit global export",
+        },
+        400,
+      );
+    const workspace = await loadWorkspace({ home: contextHome, dir: project });
+    const resolved = validateExport(
+      workspace,
+      c.req.query("includePrivate") === "true",
+    );
+    const targets = workspace.targets.length
+      ? workspace.targets
+      : exportAdapters.map((adapter) => adapter.id);
+    if (
+      targets.some((id) => !exportAdapters.some((adapter) => adapter.id === id))
+    )
+      return c.json({ error: "Unknown export target" }, 422);
+    const plan = await planExport(project, renderTargets(resolved, targets));
+    for (const [token, preview] of previews)
+      if (preview.expires < Date.now()) previews.delete(token);
+    if (previews.size >= 100)
+      return c.json({ error: "Too many pending previews" }, 429);
+    const token = randomUUID();
+    previews.set(token, { project, plan, expires: Date.now() + 5 * 60_000 });
+    return c.json({
+      token,
+      changes: plan.map(({ path, diff }) => ({ path, diff })),
+    });
+  });
+  app.put("/api/export", async (c) => {
+    const project = await selection(c);
+    const token = c.req.header("if-match") ?? "";
+    const preview = previews.get(token);
+    if (!preview || preview.project !== project || preview.expires < Date.now())
+      return c.json({ error: "Preview expired; review export again" }, 412);
+    previews.delete(token);
+    await applyExport(preview.project, preview.plan);
+    return c.json({ written: preview.plan.length });
+  });
+  app.get("/api/contexts", async (c) =>
+    c.json({ files: await (await getStore(c)).list() }),
+  );
   app.get("/api/context", async (c) => {
-    const { body, revision } = await store.read(getPath(c));
+    const { body, revision } = await (await getStore(c)).read(getPath(c));
     c.header("ETag", revision);
     return c.json({ body, revision });
   });
@@ -98,6 +268,7 @@ export function createApp(projectRoot: string, uiRoot: string) {
     const revision = c.req.header("if-match");
     if (!revision) return c.json({ error: "Header If-Match diperlukan." }, 428);
     const path = getPath(c);
+    const store = await getStore(c);
     const data: unknown = await c.req.json().catch(() => null);
     if (
       !data ||

@@ -7,14 +7,27 @@ export interface ResolvedContext {
 export function resolveProjectContext(
   documents: readonly ContextDocument[],
 ): ResolvedContext {
+  return resolveSingleLayer(documents, "project");
+}
+
+export function resolveGlobalContext(
+  documents: readonly ContextDocument[],
+): ResolvedContext {
+  return resolveSingleLayer(documents, "global");
+}
+
+function resolveSingleLayer(
+  documents: readonly ContextDocument[],
+  scope: "global" | "project",
+): ResolvedContext {
   const ids = new Set<string>();
 
   for (const { frontmatter } of documents) {
-    if (frontmatter.scope !== "project") {
-      throw new Error("Project context requires documents with project scope");
+    if (frontmatter.scope !== scope) {
+      throw new Error(`Context requires documents with ${scope} scope`);
     }
     if (ids.has(frontmatter.id)) {
-      throw new Error("Project context contains duplicate document IDs");
+      throw new Error("Context contains duplicate document IDs");
     }
     ids.add(frontmatter.id);
   }

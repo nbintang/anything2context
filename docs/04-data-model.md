@@ -1,67 +1,72 @@
 # 04 — Data Model
 
-## Struktur folder
+## Canonical directories
 
-```
+```text
 ~/.contextant/
 ├── config.yaml
-├── global/
-│   ├── preferences.md
-│   └── style.md
-├── skills/
-│   └── nama-skill/
-│       └── SKILL.md
-├── projects/
-│   └── nama-project/
-│       ├── context.md
-│       ├── architecture.md
-│       └── modules/
-└── .index.sqlite        # cache, bisa dibuat ulang
+├── context/preferences.md
+├── skills/<name>/SKILL.md
+├── templates/
+├── registries.yaml
+├── projects.yaml
+└── cache/
+
+<project>/.contextant/
+├── config.yaml
+├── context/project.md
+├── skills/<name>/SKILL.md
+├── rules/
+└── .gitignore
 ```
 
-Konteks per-repo juga boleh disimpan di folder `.contextant/` di dalam repo.
+Global setup is independent of project initialization. `--home`, then `CONTEXTANT_HOME`, then the platform home directory determine global storage. Project discovery selects the nearest parent containing project `.contextant/`, excluding recognized global homes. `context/` is the canonical document directory; `rules/` is reserved and not loaded yet. Cache is separate and disposable. No database is required.
 
-## Frontmatter standar
+## Configuration
+
+All generated YAML configuration carries `schema_version: 1`. Unknown configuration fields are preserved during raw editing. The resolver consumes:
+
+```yaml
+schema_version: 1
+inherit_global: true
+targets: [agents-md, claude-md, cursor]
+settings:
+  editor: { indent: 2 }
+  agent_global_targets: []
+skills:
+  review: { enabled: true, version: 1.0.0 }
+```
+
+Settings merge recursively; arrays/scalars replace previous values. Skill activation merges by name with project priority. Pins compare exact skill version metadata; dependency metadata is preserved but dependencies are not installed automatically. Skills are inactive by default and are not automatically injected into exports.
+
+`projects.yaml` contains `schema_version: 1` and an array of absolute project roots in `projects`. Registration validates each new root and deduplicates entries. `registries.yaml` contains `schema_version: 1` and an initially empty `registries` array. Registry networking is not implemented.
+
+## Markdown frontmatter
 
 ```yaml
 ---
-id: ctx-001
-type: context # context | skill | rule | template
-scope: project # global | workspace | project | folder | task
-tags: [backend, nestjs]
-visibility: private # private | shared | public
+id: style
+type: context
+scope: project
+visibility: shared
 schema_version: 1
-updated_at: 2026-11-30
+updated_at: 2026-12-19
+merge: replace
 ---
 ```
 
-## Field
+`id`, `type`, `scope`, `visibility`, `schema_version` and `updated_at` are required for context documents. Optional tags and unknown metadata remain intact. The parser accepts `type: context`; rule/template parsing remains future work. Scope enum retains global/workspace/project/folder/task, while the active loader resolves Global and Project only.
 
-| Field            | Wajib                     | Keterangan                                         |
-| ---------------- | ------------------------- | -------------------------------------------------- |
-| `id`             | ya                        | Unik dan stabil, tidak berubah saat file dipindah  |
-| `type`           | ya                        | `context`, `skill`, `rule`, atau `template`        |
-| `scope`          | ya untuk `context`/`rule` | Menentukan posisi di layering                      |
-| `tags`           | tidak                     | Untuk filter dan pencarian                         |
-| `visibility`     | ya                        | Mengendalikan apa yang boleh di-push atau diekspor |
-| `schema_version` | ya                        | Dipakai migrator                                   |
-| `updated_at`     | ya                        | Tanggal ISO                                        |
+A project document matching a global ID must specify `merge: replace` or `append`; otherwise resolution reports a conflict. `merge` is an optional convention using the existing extensible v1 frontmatter. Existing v1 documents remain valid. No destructive schema conversion is required. Replace records the overridden source; append preserves separate source entries. Markdown is never interpreted as structured configuration.
 
-## Aturan
-
-- Validasi frontmatter dengan `zod`. File tidak valid ditandai, bukan dibuang.
-- `parseContext` di `@contextant/core` menerima teks Markdown dengan frontmatter YAML untuk `type: context` dan `schema_version: 1`. Hasilnya bertipe `ContextDocument` dan berisi `frontmatter` tervalidasi serta `body` Markdown utuh. Input yang tidak valid menghasilkan error.
-- `visibility: private` tidak boleh ikut ke push publik atau ekspor bersama tanpa konfirmasi.
-- Perubahan format harus menaikkan `schema_version` dan menyertakan migrator.
+Global preferences start private; project examples start shared. Export excludes private content unless explicitly authorized, regardless of `--yes`. Secret findings block export even if the source document would otherwise be excluded.
 
 ## Skills
 
-Ikuti format `SKILL.md` dengan frontmatter `name` dan `description`. Aturan aktivasi disimpan sebagai field tambahan opsional (mis. `activate_on`), dan aplikasi tidak boleh merusak field yang tidak dikenalnya.
+`SKILL.md` requires `name` and `description`; optional version, dependencies and unknown metadata are retained. Global and project skills are discovered separately. Project names override global names. Duplicate names within a scope are errors. Skill content is untrusted and is never executed by Contextant.
 
-## Ekspor database
+## Legacy layouts and migration
 
-| Format     | Isi                                             |
-| ---------- | ----------------------------------------------- |
-| JSON/JSONL | Satu record per file: frontmatter + body + path |
-| SQLite     | Tabel `documents`, `tags`, `links`              |
-| `.zip`     | Salinan folder lengkap, bisa di-import ulang    |
+When canonical `context/` has no Markdown, the loader reads root `*.md` and legacy `global/**/*.md`. Setup preserves these sources and avoids creating a competing example. Migration previews and copies legacy Markdown into `context/` without altering bytes, IDs, scope or originals. Originals act as retained backups. Existing identical destinations are skipped; conflicting destinations fail before copies start. Canonical context takes precedence after migration.
+
+Use `migrate --global` or `migrate --dir <project>` to preview; add `--yes` to copy. Skills are not moved or deleted. Keep private files, credentials, local settings, backups and caches outside versioned context or under ignored paths.

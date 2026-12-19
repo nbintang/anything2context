@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { readContextSource } from "@contextant/core";
 import { findMarkdownFiles, writeFileAtomic } from "./files.js";
+import { resolveContextHome } from "./context-home.js";
 
 const maxFileBytes = 512 * 1024;
 const ignoredDirectories = new Set(["node_modules", "dist", "build"]);
@@ -31,8 +32,8 @@ function makeRevision(source: string): string {
   return `"${createHash("sha256").update(source).digest("hex")}"`;
 }
 
-export function createContextStore(projectRoot: string) {
-  const root = resolve(projectRoot, ".contextant");
+export function createContextStore(home?: string) {
+  const root = resolveContextHome(home);
   let lastWrite: Promise<unknown> = Promise.resolve();
 
   async function checkRoot() {

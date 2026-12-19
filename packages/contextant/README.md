@@ -1,15 +1,23 @@
 # Contextant
 
-Keep AI coding agent instructions in Markdown and export them locally.
-
-From your project's directory, using Node.js 26.13 or later in the 26.x line:
+Manage personal and project AI coding context as local Markdown files. Install once, customize per project, export to multiple agents.
 
 ```sh
-npx contextant init
-npx contextant ui
-npx contextant export
+npm install -g contextant
+ctxt setup
+cd my-project
+ctxt init
+ctxt resolve
+ctxt export
+ctxt ui
 ```
 
-Run `contextant ui` and open the printed loopback URL to edit files in `.contextant/`. Use `--dir` for a different project or `--port` to change the listener. Export previews changes to `AGENTS.md`, `CLAUDE.md`, and `.cursor/rules/*.mdc`. Enter `y` to write the files. Use `--targets agents-md` to export one format or `--yes` to skip confirmation.
+`setup` initializes global configuration in `~/.contextant/`; `init` creates a versionable project `.contextant/`. Global context is inherited unless the project disables it. `--home` or `CONTEXTANT_HOME` overrides the global location. Discovery finds the nearest project from nested directories.
 
-[Source and documentation](https://github.com/nbintang/contextant)
+`export` shows a diff before writing. Private documents are excluded unless `--include-private` is explicitly provided. User-authored Markdown outside managed markers is preserved. Supported targets: AGENTS.md, CLAUDE.md, Cursor, GEMINI.md, and Copilot. Global export requires `--global --dir <explicit-destination>`.
+
+`status`, `resolve --global`, `resolve --project-only`, `lint`, `skills`, and `projects` inspect the current workspace. Global and project skills coexist but remain inactive until enabled in configuration. Local UI supports project selection, source inspection, settings review, and project export preview.
+
+Legacy Markdown remains readable. `migrate --global` or `migrate --dir <project>` previews copying old documents into `context/`; `--yes` applies copies while retaining originals. Configuration uses `schema_version: 1`.
+
+[Full usage, migration, architecture and limitations](https://github.com/nbintang/contextant#readme).

@@ -102,15 +102,15 @@ contextant → cli / server / mcp / ui → adapters, storage → core
 
 ## Struktur data pengguna (terpisah dari repo)
 
-Dibuat oleh `contextant init` di komputer pengguna. Detail di `04-data-model.md`.
+Dibuat oleh `contextant setup` di komputer pengguna. `contextant init` membuat `.contextant/` proyek secara terpisah. Detail di `04-data-model.md`.
 
 ```
 ~/.contextant/
 ├── config.yaml
-├── global/
+├── context/
 ├── skills/
-├── projects/
-└── .index.sqlite       # cache, bisa dibuat ulang
+├── projects.yaml
+└── cache/              # terpisah dari sumber kanonis
 ```
 
 ## Mulai kecil

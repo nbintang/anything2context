@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
+import { initialize, registerProject } from "@contextant/storage";
 
 const host = "http://127.0.0.1:3210";
 const endpoint = `${host}/api/context?path=context.md`;
@@ -35,10 +36,82 @@ beforeEach(async () => {
   await mkdir(join(ui, "assets"), { recursive: true });
   await writeFile(join(ui, "index.html"), "<main>Contextant</main>");
   await writeFile(join(ui, "assets", "app.js"), "console.log('Contextant')");
-  app = createApp(project, ui);
+  app = createApp(contextRoot, ui);
 });
 
 afterEach(() => rm(project, { recursive: true, force: true }));
+
+it("serves multiple registered projects with isolated context, settings and export consent", async () => {
+  const home = join(project, "home");
+  const first = join(project, "first");
+  const second = join(project, "second");
+  await initialize(home, "global");
+  for (const root of [first, second]) {
+    await initialize(join(root, ".contextant"), "project");
+    await registerProject(home, root);
+  }
+  const hybrid = createApp(home, join(project, "ui"));
+  const query = new URLSearchParams({ project: first });
+  const get = (route: string) =>
+    hybrid.request(`${host}/api/${route}?${query}`);
+  expect(
+    (
+      await hybrid.request(
+        `${host}/api/context?project=unknown&path=context.md`,
+      )
+    ).status,
+  ).toBe(404);
+  expect((await (await get("contexts")).json()).files).toEqual([
+    "context/project.md",
+  ]);
+  const workspace = await (await get("resolved")).json();
+  expect(
+    workspace.resolution.entries.map((e: { scope: string }) => e.scope),
+  ).toEqual(["global", "project"]);
+  const settings = await (await get("settings")).json();
+  const update = () =>
+    hybrid.request(`${host}/api/settings?${query}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Origin: host },
+      body: JSON.stringify({
+        before: settings.source,
+        source: "schema_version: 1\ninherit_global: false\n",
+      }),
+    });
+  expect((await update()).status).toBe(200);
+  expect((await update()).status).toBe(412);
+  expect(
+    await readFile(join(second, ".contextant", "config.yaml"), "utf8"),
+  ).toContain("inherit_global: true");
+  const response = await hybrid.request(`${host}/api/export?${query}`, {
+    method: "POST",
+    headers: { Origin: host },
+  });
+  expect(response.status).toBe(200);
+  const preview = await response.json();
+  expect(JSON.stringify(preview)).not.toContain("personal preferences");
+  await expect(readFile(join(first, "AGENTS.md"))).rejects.toThrow();
+  expect(
+    (
+      await hybrid.request(`${host}/api/export?${query}`, {
+        method: "PUT",
+        headers: { Origin: host, "If-Match": preview.token },
+      })
+    ).status,
+  ).toBe(200);
+  expect(await readFile(join(first, "AGENTS.md"), "utf8")).toContain(
+    "Project Context",
+  );
+  expect(
+    (
+      await hybrid.request(`${host}/api/export?${query}`, {
+        method: "PUT",
+        headers: { Origin: host, "If-Match": preview.token },
+      })
+    ).status,
+  ).toBe(412);
+  await expect(readFile(join(second, "AGENTS.md"))).rejects.toThrow();
+});
 
 function change(
   method: "POST" | "PUT",
@@ -57,7 +130,7 @@ function change(
   });
 }
 
-it("serves the frontend and lists only project context files", async () => {
+it("serves the frontend and lists only files inside the context home", async () => {
   const page = await app.request(host);
   expect(await page.text()).toContain("<main>Contextant</main>");
   expect(page.headers.get("content-security-policy")).toContain(

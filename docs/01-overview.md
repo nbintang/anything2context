@@ -13,6 +13,8 @@
 
 Konteks AI coding adalah file milik pengguna, bisa dibawa ke model, tool, dan perangkat mana pun.
 
+Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.contextant/` yang terversi. Instal sekali, kelola secara global, lalu sesuaikan per proyek. Global dan Project digabung oleh resolver bersama dengan provenance, override eksplisit, dan perlindungan konteks privat. File agent adalah hasil ekspor, bukan sumber utama Contextant.
+
 ## Prinsip
 
 | Prinsip           | Artinya                                                |

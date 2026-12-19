@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
   const folder = join(project, ".contextant");
   const path = join(folder, "context.md");
   const prefix =
-    "---\nid: demo\ntype: context\nscope: project\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-07\n---\n";
+    "---\nid: demo\ntype: context\nscope: global\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-07\n---\n";
   const original = prefix + "# Original heading\n\n**Bold text**\n";
   await mkdir(folder);
   await writeFile(path, original);
@@ -33,13 +33,15 @@ test("edits in both modes and only writes after diff confirmation", async ({
   const entry = fileURLToPath(
     new URL("../../contextant/dist/cli.js", import.meta.url),
   );
-  const child = spawn(
-    process.execPath,
-    [entry, "ui", "--dir", project, "--port", "0"],
-    {
-      stdio: ["ignore", "pipe", "inherit"],
+  const child = spawn(process.execPath, [entry, "ui", "--port", "0"], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      ...process.env,
+      CONTEXTANT_HOME: folder,
+      HOME: project,
+      USERPROFILE: project,
     },
-  );
+  });
   const lines = createInterface({ input: child.stdout });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -57,6 +59,71 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(
       page.getByRole("heading", { name: "Original heading" }),
     ).toBeVisible({ timeout: 10_000 });
+    const registered = join(project, "registered");
+    const init = spawnSync(
+      process.execPath,
+      [entry, "init", "--home", folder, "--dir", registered],
+      { encoding: "utf8" },
+    );
+    expect(init.status, init.stderr).toBe(0);
+    await page.getByRole("textbox", { name: "Path proyek" }).fill(registered);
+    await page.getByRole("button", { name: "Daftarkan", exact: true }).click();
+    await expect(
+      page.getByRole("combobox", { name: "Scope konteks" }),
+    ).toContainText(registered);
+    await page
+      .getByRole("combobox", { name: "Scope konteks" })
+      .selectOption(registered);
+    await expect(
+      page.getByRole("heading", { name: "Project Context", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit konfigurasi", exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: "Konfigurasi YAML" })
+      .fill("schema_version: 1\ninherit_global: false\ntargets: [agents-md]\n");
+    await expect(
+      page.getByRole("combobox", { name: "Scope konteks" }),
+    ).toBeDisabled();
+    await page
+      .getByRole("button", { name: "Tinjau konfigurasi", exact: true })
+      .click();
+    await expect(page.getByLabel("Tinjauan konfigurasi")).toContainText(
+      "+inherit_global: false",
+    );
+    await page
+      .getByRole("button", { name: "Konfirmasi konfigurasi", exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole("region", { name: "Pengaturan dan ekspor" })
+        .getByRole("status"),
+    ).toContainText("Konfigurasi tersimpan.");
+    await page
+      .getByRole("button", { name: "Tinjau ekspor", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Konfirmasi ekspor", exact: true }),
+    ).toBeVisible();
+    await expect(readFile(join(registered, "AGENTS.md"))).rejects.toThrow();
+    await page
+      .getByRole("button", { name: "Konfirmasi ekspor", exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole("region", { name: "Pengaturan dan ekspor" })
+        .getByRole("status"),
+    ).toContainText("Ekspor tersimpan.");
+    expect(await readFile(join(registered, "AGENTS.md"), "utf8")).toContain(
+      "Project Context",
+    );
+    await page
+      .getByRole("combobox", { name: "Scope konteks" })
+      .selectOption("");
+    await expect(
+      page.getByRole("heading", { name: "Original heading" }),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Heading 6" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Callout" })).toBeVisible();
     await expect(
