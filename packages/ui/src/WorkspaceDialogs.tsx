@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { FolderOpen } from "lucide-react";
+import { FileArchive, FolderOpen } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +92,100 @@ interface Directories {
   directory: string;
   parent: string;
   children: string[];
+}
+
+export function ImportProjectDialog({
+  close,
+  imported,
+}: {
+  close: () => void;
+  imported: (record: ProjectRecord) => void;
+}) {
+  const [archive, setArchive] = useState<File>();
+  const [name, setName] = useState("");
+  const { busy, error, run, setError } = useOperation();
+
+  return (
+    <FormDialog
+      title="Import Project"
+      description="Open a Markdown ZIP as a new local Contextant project."
+      close={close}
+      busy={busy}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || !archive || !name.trim()) return;
+          void run(async () => {
+            const record = await contextRequest<ProjectRecord>(
+              api("projects/import", "", { name: name.trim() }),
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/zip" },
+                body: archive,
+              },
+            );
+            imported(record);
+          });
+        }}
+      >
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="project-import-file">
+              <FileArchive aria-hidden="true" className="size-4 text-primary" />
+              Project ZIP
+            </FieldLabel>
+            <Input
+              id="project-import-file"
+              type="file"
+              accept=".zip,application/zip"
+              disabled={busy}
+              required
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                setArchive(file);
+                setName(
+                  file?.name
+                    .replace(/(?:-context)?\.zip$/i, "")
+                    .slice(0, 120) ?? "",
+                );
+                setError("");
+              }}
+            />
+            <FieldDescription>
+              Use the ZIP downloaded from a project's Export settings.
+            </FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="project-import-name">Project name</FieldLabel>
+            <Input
+              id="project-import-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={busy}
+              maxLength={120}
+              required
+            />
+          </Field>
+          {error && <InlineError>{error}</InlineError>}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={close}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !archive || !name.trim()}>
+              {busy && <Spinner data-icon="inline-start" />}
+              {busy ? "Importing…" : "Import and open"}
+            </Button>
+          </DialogFooter>
+        </FieldGroup>
+      </form>
+    </FormDialog>
+  );
 }
 
 export function AddProjectDialog({

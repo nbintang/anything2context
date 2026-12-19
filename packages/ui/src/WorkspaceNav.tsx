@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Ellipsis,
   FileText,
+  FileArchive,
   Folder,
   FolderOpen,
   Globe2,
@@ -13,12 +14,11 @@ import {
   LayoutDashboard,
   ListChecks,
   Pencil,
-  Plug,
   Plus,
   RefreshCw,
   Settings2,
   Trash2,
-  Upload,
+  Download,
   SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,6 @@ const projectPages = [
   ["profiles", "Profiles", SlidersHorizontal],
   ["skills", "Skills", Boxes],
   ["rules", "Rules", ListChecks],
-  ["integrations", "Integrations", Plug],
   ["settings", "Settings", Settings2],
 ] as const;
 
@@ -119,9 +118,15 @@ export function ProjectMenu({
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!record.available}
-            onClick={() => navigate({ id: record.id, page: "export" })}
+            onClick={() =>
+              navigate({
+                id: record.id,
+                page: "settings",
+                settingsTab: "export",
+              })
+            }
           >
-            <Upload /> Export Context
+            <Download /> Export Markdown
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -147,6 +152,7 @@ export function WorkspaceNav(
     expanded: string[];
     toggle: (id: string) => void;
     add: () => void;
+    importProject: () => void;
     reload: () => void;
   },
 ) {
@@ -162,6 +168,43 @@ export function WorkspaceNav(
     setOpenMobile(false);
     props.add();
   }
+  function projectOptions(compact: boolean) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={compact ? "Add a project" : "Add Project"}
+          render={
+            compact ? (
+              <SidebarGroupAction />
+            ) : (
+              <SidebarMenuButton tooltip="Add Project" />
+            )
+          }
+        >
+          <Plus aria-hidden="true" />
+          {!compact && <span>Add Project</span>}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align={compact ? "end" : "start"}
+          className="min-w-48"
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={add}>
+              <FolderOpen /> Add local project
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setOpenMobile(false);
+                props.importProject();
+              }}
+            >
+              <FileArchive /> Import ZIP
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   function link(
     id: string,
     page: Page,
@@ -172,8 +215,7 @@ export function WorkspaceNav(
     const active =
       id === location.id &&
       (location.page === page ||
-        (page === "context" &&
-          (location.page === "resolved" || location.page === "export")));
+        (page === "context" && location.page === "resolved"));
     return (
       <SidebarMenuItem key={page}>
         <SidebarMenuButton
@@ -234,13 +276,7 @@ export function WorkspaceNav(
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel>Projects</SidebarGroupLabel>
-            <SidebarGroupAction
-              aria-label="Add a project"
-              title="Add a project"
-              onClick={add}
-            >
-              <Plus />
-            </SidebarGroupAction>
+            {projectOptions(true)}
             <SidebarGroupContent>
               {!collapsed && records.length >= 6 && (
                 <Input
@@ -329,26 +365,14 @@ export function WorkspaceNav(
                     </SidebarMenuItem>
                   );
                 })}
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    tooltip="Add Project"
-                    aria-label="Add Project"
-                    onClick={add}
-                  >
-                    <Plus />
-                    <span>Add Project</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                <SidebarMenuItem>{projectOptions(false)}</SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </nav>
       </SidebarContent>
       <SidebarFooter className="gap-2 border-t border-sidebar-border pt-2">
-        <SidebarMenu>
-          {link("", "settings", "Settings", Settings2)}
-          {link("", "integrations", "Agent Integrations", Plug)}
-        </SidebarMenu>
+        <SidebarMenu>{link("", "settings", "Settings", Settings2)}</SidebarMenu>
         {!collapsed && (
           <div className="px-2 pb-1">
             <Badge variant="outline">

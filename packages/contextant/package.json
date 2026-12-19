@@ -27,7 +27,6 @@
     "prepack": "pnpm --filter contextant... run build && node copy-licenses.mjs"
   },
   "devDependencies": {
-    "@contextant/adapters": "workspace:*",
     "@contextant/core": "workspace:*",
     "@contextant/server": "workspace:*",
     "@contextant/storage": "workspace:*",

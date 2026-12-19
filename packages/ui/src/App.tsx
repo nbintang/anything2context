@@ -24,9 +24,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ContextWorkspace } from "./ContextWorkspace";
-import { ExportWorkspace, SettingsWorkspace } from "./Management";
+import { SettingsWorkspace } from "./SettingsWorkspace";
 import {
   AddProjectDialog,
+  ImportProjectDialog,
   InlineError,
   NewDocumentDialog,
   ProjectActionDialog,
@@ -40,7 +41,6 @@ import {
   ResolvedContextView,
   Retry,
   SkillsPage,
-  Targets,
   TemplateLibrary,
   WorkspaceOverview,
   type WorkspaceData,
@@ -60,14 +60,12 @@ import {
 } from "./workspace";
 
 const overview: Location = { id: "", page: "overview" };
-const editorPages = new Set(["context", "resolved", "export", "rules"]);
+const editorPages = new Set(["context", "resolved", "rules"]);
 const dataPages = new Set([
   "context",
   "resolved",
-  "export",
   "skills",
   "rules",
-  "integrations",
   "overview",
 ]);
 
@@ -83,7 +81,7 @@ function loadExpanded(): string[] {
 }
 
 type WorkspaceDialog =
-  | { type: "add" | "document" }
+  | { type: "add" | "import" | "document" }
   | { type: "project"; record: ProjectRecord; action: ProjectAction };
 
 export default function App() {
@@ -241,6 +239,7 @@ export default function App() {
     if (
       next.id === location.id &&
       next.page === location.page &&
+      next.settingsTab === location.settingsTab &&
       (next.file === location.file || next.file === undefined)
     )
       return;
@@ -250,6 +249,22 @@ export default function App() {
   }
   function add() {
     guard(() => setDialog({ type: "add" }));
+  }
+  function importProject() {
+    guard(() => setDialog({ type: "import" }));
+  }
+  function showNewProject(record: ProjectRecord, imported = false) {
+    setRecords((current) => [...current, record]);
+    setDialog(undefined);
+    reloadView();
+    void open(
+      { id: record.id, page: imported ? "context" : "overview" },
+      record,
+    );
+    toast.add({
+      title: imported ? "Project imported" : "Project registered",
+      type: "success",
+    });
   }
   function newDocument() {
     guard(() => setDialog({ type: "document" }));
@@ -323,13 +338,16 @@ export default function App() {
     if (location.page === "settings")
       return (
         <SettingsWorkspace
-          key={location.id}
+          key={location.id + ":" + (location.settingsTab ?? "general")}
           id={location.id}
+          projectName={record?.name}
+          initialSection={location.settingsTab}
           refresh={viewRefresh}
           theme={dark}
           setTheme={setDark}
           setDirty={setDirty}
           draftHandle={draft}
+          guard={guard}
           onSaved={reloadView}
         />
       );
@@ -348,14 +366,13 @@ export default function App() {
         <Tabs
           value={location.page}
           onValueChange={(page) => {
-            if (page === "context" || page === "resolved" || page === "export")
+            if (page === "context" || page === "resolved")
               navigate({ ...location, page });
           }}
         >
           <TabsList variant="line" aria-label="Context views">
             <TabsTrigger value="context">Editor</TabsTrigger>
             <TabsTrigger value="resolved">Resolved Context</TabsTrigger>
-            {location.id && <TabsTrigger value="export">Export</TabsTrigger>}
           </TabsList>
           <TabsContent value="context" className="pt-2">
             {location.page === "context" && fileView()}
@@ -368,17 +385,6 @@ export default function App() {
                 waitForScope()
               ))}
           </TabsContent>
-          {location.id && (
-            <TabsContent value="export" className="pt-2">
-              {location.page === "export" && (
-                <ExportWorkspace
-                  key={location.id + ":" + viewRefresh}
-                  id={location.id}
-                  targets={scope.data?.targets ?? []}
-                />
-              )}
-            </TabsContent>
-          )}
         </Tabs>
       );
     if (record && location.page === "overview")
@@ -402,24 +408,7 @@ export default function App() {
           goSettings={() => navigate({ ...location, page: "settings" })}
         />
       );
-    return (
-      <section className="flex flex-col gap-4">
-        <Targets targets={scope.data.targets} fallback={Boolean(location.id)} />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate({ ...location, page: "settings" })}
-          >
-            Edit Agent Targets
-          </Button>
-          {location.id && (
-            <Button onClick={() => navigate({ ...location, page: "export" })}>
-              Export Context
-            </Button>
-          )}
-        </div>
-      </section>
-    );
+    return null;
   }
 
   function waitForScope() {
@@ -444,16 +433,14 @@ export default function App() {
     location.page === "overview"
       ? record
         ? "Manage context, profiles, and exports for this project."
-        : "Manage local projects, context documents, and agent integrations."
+        : "Manage local projects, context documents, and skills."
       : location.page === "context"
         ? location.id
           ? "Edit instructions owned by this project."
           : "Edit instructions shared across projects that inherit global context."
         : location.page === "resolved"
           ? "Inspect the generated context and trace which sources contributed."
-          : location.page === "export"
-            ? "Review generated agent files before writing to disk."
-            : undefined;
+          : undefined;
 
   function projectChanged(updated?: ProjectRecord) {
     if (!dialog || dialog.type !== "project") return;
@@ -512,6 +499,7 @@ export default function App() {
             )
           }
           add={add}
+          importProject={importProject}
           reload={reloadRegistry}
         />
         <SidebarInset className="min-w-0 overflow-hidden">
@@ -596,13 +584,13 @@ export default function App() {
         {dialog?.type === "add" && (
           <AddProjectDialog
             close={() => setDialog(undefined)}
-            added={(created) => {
-              setRecords((current) => [...current, created]);
-              setDialog(undefined);
-              reloadView();
-              void open({ id: created.id, page: "overview" }, created);
-              toast.add({ title: "Project registered", type: "success" });
-            }}
+            added={showNewProject}
+          />
+        )}
+        {dialog?.type === "import" && (
+          <ImportProjectDialog
+            close={() => setDialog(undefined)}
+            imported={(record) => showNewProject(record, true)}
           />
         )}
         {dialog?.type === "project" && (

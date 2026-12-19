@@ -9,7 +9,7 @@ import {
   migrate, buildHandoff, discoverProject,
 } from "@contextant/storage";
 import { contextProfiles, renderContextMarkdown } from "@contextant/core";
-import { validateExport } from "@contextant/storage";
+import { validateWorkspace } from "@contextant/storage";
 import { join } from "node:path";
 import { access } from "node:fs/promises";
 import { createInterface } from "node:readline";
@@ -31,18 +31,18 @@ Commands:
   skills    List skills and activation (--global supported)
   projects  List registered projects; --dir registers a project
   migrate   Preview legacy migration; --yes copies without deleting originals
-  export    Kompilasi konteks ke AGENTS.md, CLAUDE.md, .cursor/rules/*.mdc
+  export    Save project Markdown as a ZIP archive
   handoff   Print offline Markdown handoff (--objective and --summary accept approved text)
   ui        Jalankan editor konteks di browser lokal
 
 Options:
   --home <path>      Direktori sumber (default: ~/.contextant)
-  --dir <path>       Project root or export destination
+  --dir <path>       Project root
+  --output <zip>     Destination for the export archive
   --global          Global scope only
   --project-only    Exclude inherited global context
   --include-private Explicitly include private context in export
   --port <number>    Port server ui (default: 3210)
-  --targets <ids>    Adapter export, koma-separated: agents-md,claude-md,cursor
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
   --help             Tampilkan bantuan ini
   --version          Tampilkan versi
@@ -55,7 +55,7 @@ function parseArgs(args: string[]): {
   dir?: string;
   home?: string;
   port?: string;
-  targets?: string[];
+  output?: string;
   profile?: string;
   useProfile?: string;
   assumeYes: boolean;
@@ -74,7 +74,7 @@ function parseArgs(args: string[]): {
     dir: undefined as string | undefined,
     home: undefined as string | undefined,
     port: undefined as string | undefined,
-    targets: undefined as string[] | undefined,
+    output: undefined as string | undefined,
     assumeYes: false,
     help: false,
     version: false,
@@ -106,8 +106,8 @@ function parseArgs(args: string[]): {
       arg.startsWith("--dir=") ||
       arg === "--port" ||
       arg.startsWith("--port=") ||
-      arg === "--targets" ||
-      arg.startsWith("--targets=")
+      arg === "--output" ||
+      arg.startsWith("--output=")
     ) {
       const equals = arg.indexOf("=");
       const option = equals === -1 ? arg : arg.slice(0, equals);
@@ -118,15 +118,7 @@ function parseArgs(args: string[]): {
       if (option === "--dir") result.dir = value;
       else if (option === "--home") result.home = value;
       else if (option === "--port") result.port = value;
-      else {
-        result.targets = value
-          .split(",")
-          .map((id) => id.trim())
-          .filter(Boolean);
-        if (result.targets.length === 0) {
-          throw new Error(`Nilai diperlukan untuk ${option}`);
-        }
-      }
+      else result.output = value;
     } else if (!arg.startsWith("-") && !result.command) {
       result.command = arg;
     } else {
@@ -166,6 +158,8 @@ async function main(argv: string[], io: Io): Promise<number> {
     io.stdout(USAGE);
     return args.help ? 0 : 1;
   }
+  if (args.output !== undefined && args.command !== "export")
+    throw new Error("--output is only available for export.");
   if (args.port !== undefined && args.command !== "ui") {
     io.stderr("--port hanya berlaku untuk perintah ui.\n");
     return 1;
@@ -210,7 +204,7 @@ async function main(argv: string[], io: Io): Promise<number> {
     case "lint":
     case "skills": {
       const workspace = await loadWorkspace(args);
-      if (args.command === "lint") validateExport(workspace);
+      if (args.command === "lint") validateWorkspace(workspace);
       if (args.command === "resolve")
         io.stdout(
           renderContextMarkdown(workspace.resolution) +
@@ -241,16 +235,9 @@ async function main(argv: string[], io: Io): Promise<number> {
         : 0;
     }
     case "export":
-      return runExport(io, {
-        home: args.home,
-        dir: args.dir,
-        targets: args.targets,
-        assumeYes: args.assumeYes,
-        global: args.global,
-        projectOnly: args.projectOnly,
-        profile: args.profile,
-        includePrivate: args.includePrivate,
-      });
+      if (args.global || args.projectOnly || args.profile || args.assumeYes)
+        throw new Error("Export takes a project, an optional --output, and an optional --include-private flag.");
+      return runExport(io, args);
     case "ui": {
       const option = args.port ?? "3210";
       const port = Number(option);

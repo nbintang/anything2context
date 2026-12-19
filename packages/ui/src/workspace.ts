@@ -11,39 +11,29 @@ export type Page =
   | "overview"
   | "context"
   | "resolved"
-  | "export"
   | "profiles"
   | "skills"
   | "rules"
-  | "integrations"
   | "settings"
   | "templates";
 export interface Location {
   id: string;
   page: Page;
   file?: string;
+  settingsTab?: "export";
 }
 export type ProjectAction = "rename" | "relocate" | "remove";
 export interface DraftHandle {
   review: (saved: () => void) => void;
   discard: () => void;
 }
-export const agentNames: Record<string, string> = {
-  "agents-md": "Codex / AGENTS.md",
-  "claude-md": "Claude Code",
-  cursor: "Cursor Rules",
-  gemini: "Gemini CLI",
-  copilot: "GitHub Copilot",
-};
 export const pageNames: Record<Page, string> = {
   overview: "Overview",
   context: "Context Editor",
   resolved: "Resolved Context",
-  export: "Export",
   profiles: "Profiles",
   skills: "Skills",
   rules: "Rules",
-  integrations: "Agent Integrations",
   settings: "Settings",
   templates: "Templates & Blocks",
 };

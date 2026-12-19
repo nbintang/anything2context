@@ -8,10 +8,16 @@ async function request(
   route: string,
   signal: AbortSignal,
   payload?: unknown,
+  projectKey?: string,
 ) {
-  const key = provider.credentialEnv && process.env[provider.credentialEnv];
+  const key =
+    projectKey ??
+    (provider.credentialEnv && process.env[provider.credentialEnv]);
   if (provider.credentialEnv && !key)
-    throw new ContextStoreError(422, "Missing provider credential.");
+    throw new ContextStoreError(
+      422,
+      `Missing provider credentials. Add an API key in project Settings → AI Providers. Set ${provider.credentialEnv} only if you use environment credentials.`,
+    );
   const response = await fetch(provider.endpoint.replace(/\/$/, "") + route, {
     signal,
     redirect: "error",
@@ -19,6 +25,10 @@ async function request(
     headers: {
       ...(key ? { authorization: "Bearer " + key } : {}),
       ...(payload ? { "content-type": "application/json" } : {}),
+      // Keep local 9Router prompt transformations out of the approved request.
+      ...(provider.local && route === "/chat/completions"
+        ? { "x-9router-token-saver": "off" }
+        : {}),
     },
     body: payload ? JSON.stringify(payload) : undefined,
   }).catch(() => {
@@ -42,7 +52,7 @@ async function request(
         ? "Provider rate limit." + retry
         : [401, 403].includes(response.status)
           ? "Invalid provider credentials."
-          : "Provider request failed.",
+          : `Provider request failed (HTTP ${response.status}).`,
     );
   }
   const reader = response.body.getReader();
@@ -101,14 +111,21 @@ async function request(
 export async function discoverModels(
   provider: Provider,
   signal: AbortSignal,
+  projectKey?: string,
 ): Promise<string[]> {
-  const result = await request(provider, "/models", signal).catch((error) => {
+  const result = await request(
+    provider,
+    "/models",
+    signal,
+    undefined,
+    projectKey,
+  ).catch((error) => {
     if (
       !signal.aborted &&
       error instanceof ContextStoreError &&
       error.message === "Provider transport failed."
     )
-      return request(provider, "/models", signal);
+      return request(provider, "/models", signal, undefined, projectKey);
     throw error;
   });
   if (
@@ -130,8 +147,15 @@ export async function generateProposal(
     messages: { role: string; content: string }[];
   },
   signal: AbortSignal,
+  projectKey?: string,
 ) {
-  const result = await request(provider, "/chat/completions", signal, payload);
+  const result = await request(
+    provider,
+    "/chat/completions",
+    signal,
+    payload,
+    projectKey,
+  );
   const proposal = result?.choices?.[0]?.message?.content;
   if (typeof proposal !== "string" || !proposal.trim())
     throw new ContextStoreError(422, "Invalid proposal.");

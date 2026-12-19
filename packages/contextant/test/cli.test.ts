@@ -4,11 +4,11 @@ import {
   readFileSync,
   existsSync,
   mkdirSync,
-  rmdirSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { archiveText } from "../../storage/test/archive-fixture.js";
 import { fileURLToPath } from "node:url";
 import { beforeEach, expect, it } from "vitest";
 import manifest from "../package.json" with { type: "json" };
@@ -122,173 +122,103 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   expect(runCli(["resolve", "--project-only"], nested).stdout).not.toContain(
     "Global Context",
   );
-  expect(runCli(["export", "--yes"], nested).status).toBe(0);
-  expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).not.toContain(
-    "personal preferences",
-  );
+  expect(runCli(["export"], nested).status).toBe(0);
+  expect(
+    Object.keys(
+      archiveText(readFileSync(join(nested, basename(dir) + "-context.zip"))),
+    ),
+  ).toEqual([".contextant/context/project.md"]);
+  expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
   expect(existsSync(join(nested, "AGENTS.md"))).toBe(false);
   expect(runCli(["projects"], nested).stdout).toContain(
     dir.replaceAll("\\", "\\\\"),
   );
-  expect(runCli(["export", "--global", "--yes"], nested).status).toBe(1);
+  expect(runCli(["export", "--global"], nested).status).toBe(1);
 });
 
-it("export writes AGENTS.md, CLAUDE.md and cursor rules with --yes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "contextant-export-"));
-  mkdirSync(join(userHome, ".contextant", "global"), { recursive: true });
+it("exports project Markdown to an explicit ZIP, never overwrites, and leaves agent files alone", () => {
+  const root = mkdtempSync(join(tmpdir(), "contextant-export-"));
+  const output = join(userHome, "project.zip");
+  expect(runCli(["init"], root).status).toBe(0);
+  writeFileSync(join(root, "AGENTS.md"), "# Existing instructions\n");
+  writeFileSync(join(root, "README.md"), "# README\n");
+  const large =
+    "# Detailed notes\n" + "Project reference data.\n".repeat(10_000);
+  writeFileSync(join(root, "details.md"), large);
   writeFileSync(
-    join(userHome, ".contextant", "global", "context.md"),
-    `---
-id: demo
-type: context
-scope: global
-visibility: private
-schema_version: 1
-updated_at: "2026-12-07"
----
-
-# Demo
-
-Hello agent.
-`,
+    join(root, "personal.md"),
+    "---\nvisibility: private\n---\nPrivate notes\n",
   );
-
-  const result = runCli(["export", "--include-private", "--dir", dir, "--yes"]);
-
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain("AGENTS.md");
-  expect(existsSync(join(dir, "AGENTS.md"))).toBe(true);
-  expect(existsSync(join(dir, "CLAUDE.md"))).toBe(true);
-  expect(existsSync(join(dir, ".cursor", "rules", "demo.mdc"))).toBe(true);
-  expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain(
-    "Hello agent.",
-  );
-});
-
-it("export aborts when secrets are detected", () => {
-  const dir = mkdtempSync(join(tmpdir(), "contextant-secret-"));
-  mkdirSync(join(userHome, ".contextant", "global"), { recursive: true });
-  writeFileSync(
-    join(userHome, ".contextant", "global", "leak.md"),
-    `---
-id: leak
-type: context
-scope: global
-visibility: private
-schema_version: 1
-updated_at: "2026-12-07"
----
-
-api_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"
-`,
-  );
-
-  const result = runCli(["export", "--include-private", "--dir", dir, "--yes"]);
-
-  expect(result.status).toBe(1);
-  expect(result.stderr).toMatch(/Secret terdeteksi/);
-  expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
-});
-
-it("exports the same global source into different projects and ignores unrelated sources", () => {
-  const first = mkdtempSync(join(tmpdir(), "contextant-first-"));
-  const second = mkdtempSync(join(tmpdir(), "contextant-second-"));
-  expect(runCli(["setup"], first).status).toBe(0);
-  // No local project in this global-only case.
-  for (const folder of ["projects/demo", "skills/demo"]) {
-    const source = join(userHome, ".contextant", folder);
-    mkdirSync(source, { recursive: true });
-    writeFileSync(join(source, "notes.md"), "Not a global context document");
-  }
-  expect(runCli(["export", "--include-private", "--yes"], first).status).toBe(
-    0,
-  );
-  expect(runCli(["export", "--include-private", "--yes"], second).status).toBe(
-    0,
-  );
-  expect(readFileSync(join(first, "AGENTS.md"), "utf8")).toBe(
-    readFileSync(join(second, "AGENTS.md"), "utf8"),
-  );
-  expect(existsSync(join(second, ".contextant"))).toBe(false);
-});
-
-it("supports an explicit source home separate from the export destination", () => {
-  const source = mkdtempSync(join(tmpdir(), "contextant-source-"));
-  const destination = mkdtempSync(join(tmpdir(), "contextant-destination-"));
-  expect(runCli(["setup", "--home", source]).status).toBe(0);
   expect(
-    runCli([
-      "export",
-      "--include-private",
-      "--home",
-      source,
-      "--dir",
-      destination,
-      "--yes",
-    ]).status,
+    runCli(["export", "--dir", root, "--output", output], userHome).status,
   ).toBe(0);
-  expect(existsSync(join(source, "context", "preferences.md"))).toBe(true);
-  expect(existsSync(join(destination, "AGENTS.md"))).toBe(true);
-  expect(existsSync(join(source, "AGENTS.md"))).toBe(false);
-  expect(existsSync(join(userHome, ".contextant"))).toBe(false);
+  const bytes = readFileSync(output);
+  const entries = archiveText(bytes);
+  expect(Object.keys(entries).sort()).toEqual([
+    ".contextant/context/project.md",
+    "AGENTS.md",
+    "README.md",
+    "details.md",
+  ]);
+  expect(entries["details.md"]).toBe(large);
+  expect(entries["AGENTS.md"]).toBe("# Existing instructions\n");
+  const repeated = runCli(["export", "--output", output], root);
+  expect(repeated.status).toBe(1);
+  expect(repeated.stderr).toContain("ZIP already exists");
+  expect(readFileSync(output)).toEqual(bytes);
+  expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toBe(
+    "# Existing instructions\n",
+  );
+  expect(existsSync(join(root, "CLAUDE.md"))).toBe(false);
+
+  const privateOutput = join(userHome, "with-private.zip");
+  expect(
+    runCli(["export", "--include-private", "--output", privateOutput], root)
+      .status,
+  ).toBe(0);
+  expect(archiveText(readFileSync(privateOutput))["personal.md"]).toContain(
+    "Private notes",
+  );
 });
 
-it("exports in an existing project and confirms before overwriting", () => {
-  const dir = mkdtempSync(join(tmpdir(), "contextant-existing-"));
-  const agents = join(dir, "AGENTS.md");
-  const old = "# Existing instructions\n";
-  writeFileSync(agents, old);
-  writeFileSync(join(dir, "README.md"), "# README\n");
-  expect(runCli(["setup"], dir).status).toBe(0);
-  const args = ["export", "--include-private", "--targets", "agents-md"];
-
-  const declined = runCli(args, dir, "n\n");
-  expect(declined.stdout).toContain("# Existing instructions");
-  expect(declined.stdout).toContain("[y/N]");
-  expect(declined.status).toBe(1);
-  expect(readFileSync(agents, "utf8")).toBe(old);
-
-  expect(runCli(args, dir, "y\n").status).toBe(0);
-  expect(readFileSync(agents, "utf8")).toContain("# Global Context");
-  expect(readFileSync(join(dir, "README.md"), "utf8")).toBe("# README\n");
-  expect(existsSync(join(dir, "CLAUDE.md"))).toBe(false);
-});
-
-it("can retry export after removing an invalid destination", () => {
-  const dir = mkdtempSync(join(tmpdir(), "contextant-retry-"));
-  const claude = join(dir, "CLAUDE.md");
-  expect(runCli(["setup"], dir).status).toBe(0);
-  mkdirSync(claude);
-  expect(runCli(["export", "--include-private", "--yes"], dir).status).toBe(1);
-  expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
-  rmdirSync(claude);
-  expect(runCli(["export", "--include-private", "--yes"], dir).status).toBe(0);
-  expect(readFileSync(claude, "utf8")).toContain("# Global Context");
-});
-
-it.each([
-  ["--targets"],
-  ["--targets="],
-  ["--targets=,"],
-  ["--dir"],
-  ["--dir="],
-  ["--home"],
-  ["--home="],
-])("rejects %s without a value before writing", (option) => {
-  const dir = mkdtempSync(join(tmpdir(), "contextant-options-"));
-  expect(runCli(["setup"], dir).status).toBe(0);
-  const result = runCli(["export", "--include-private", "--yes", option], dir);
+it("rejects a project with secrets without creating an archive", () => {
+  const dir = mkdtempSync(join(tmpdir(), "contextant-secret-"));
+  expect(runCli(["init"], dir).status).toBe(0);
+  writeFileSync(
+    join(dir, "leak.md"),
+    'api_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
+  );
+  const result = runCli(["export"], dir);
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain("Nilai diperlukan");
-  expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
+  expect(result.stderr).toContain("Possible secret in Markdown: leak.md");
+  expect(result.stderr).not.toContain("sk-proj-");
+  expect(existsSync(join(dir, basename(dir) + "-context.zip"))).toBe(false);
 });
+
+it.each(["--output", "--output=", "--dir", "--dir=", "--home", "--home="])(
+  "requires a value for %s",
+  (option) => {
+    const result = runCli(["export", option], userHome);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Nilai diperlukan");
+  },
+);
+
+it("rejects retired adapter targets", () => {
+  const result = runCli(["export", "--targets", "agents-md"], userHome);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Argumen tidak dikenal: --targets");
+});
+
 it("persists a worktree profile and supports a one-off override", () => {
   const root = join(userHome, "worktree");
   mkdirSync(root);
   expect(runCli(["init"], root).status).toBe(0);
-  expect(runCli(["profile","use","debugging"],root).status).toBe(0);
-  expect(JSON.parse(runCli(["profile"],root).stdout).active).toBe("debugging");
-  expect(JSON.parse(runCli(["profile","--profile","testing"],root).stdout).active).toBe("testing");
-  expect(JSON.parse(runCli(["profile"],root).stdout).active).toBe("debugging");
-  expect(runCli(["profile","use","missing"],root).status).toBe(1);
+  expect(runCli(["profile", "use", "debugging"], root).status).toBe(0);
+  expect(JSON.parse(runCli(["profile"], root).stdout).active).toBe("debugging");
+  expect(
+    JSON.parse(runCli(["profile", "--profile", "testing"], root).stdout).active,
+  ).toBe("testing");
+  expect(JSON.parse(runCli(["profile"], root).stdout).active).toBe("debugging");
+  expect(runCli(["profile", "use", "missing"], root).status).toBe(1);
 });

@@ -31,15 +31,9 @@ Gunakan `pnpm format` untuk merapikan file workspace. GitHub Actions menjalankan
 
 ## 3. Package untuk MVP
 
-Workspace berisi `@contextant/core`, `@contextant/adapters`, dan `contextant`. Hanya `contextant` yang disiapkan untuk publikasi ke npm.
+Workspace berisi `@contextant/core`, `@contextant/storage`, `@contextant/server`, `@contextant/ui`, dan `contextant`. Hanya `contextant` yang disiapkan untuk publikasi ke npm.
 
 Parser konteks di `core` menggunakan `yaml` untuk membaca frontmatter dan `zod` untuk memvalidasinya. Tes parser bisa dijalankan dengan `pnpm test packages/core/test/parse-context.test.ts`.
-
-Saat adapter pertama mengimpor `core`, hubungkan package lewat workspace:
-
-```bash
-pnpm add --filter @contextant/adapters @contextant/core --workspace
-```
 
 ## 4. UI lokal
 

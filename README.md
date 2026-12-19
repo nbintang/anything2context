@@ -2,7 +2,7 @@
 
 _Keep your context, for you and your AI agents endlessly._
 
-Contextant manages local Markdown context for any coding agent. Install once, keep personal defaults globally, customize each project, and export resolved instructions.
+Contextant manages local Markdown context for any coding agent. Keep personal defaults globally, customize each project, and download the project's Markdown as a ZIP.
 
 ## Run locally
 
@@ -55,17 +55,24 @@ Home precedence: `--home <directory>`, `CONTEXTANT_HOME`, then `~/.contextant/`.
 
 ## Resolution and configuration
 
-Global context supplies defaults. Project configuration recursively overrides matching settings; arrays replace arrays. Different document IDs coexist. Matching IDs require project frontmatter `merge: replace` or `merge: append`; ambiguous overrides are reported and block export. Replace keeps the project document; append keeps both entries with independent source attribution. Identical documents are deduplicated. Repeated instruction lines and overlapping headings produce diagnostics. Detection is lexical, not a complete natural-language contradiction detector.
+Open **Settings / General** in the local UI to manage context inheritance and skill activation. Open **AI Providers** in global Settings to register providers and set defaults, or in project Settings to choose a provider, model, and privacy policy. Use **Review changes** to inspect each change before saving. Contextant saves the settings to local YAML and preserves custom keys.
+
+In the project's **Settings / AI Providers**, save the provider selection and enter the API key under **Project API key**. The key takes effect immediately for that project and endpoint. Contextant stores it under `private/` in the Contextant home directory, outside the YAML configuration. Existing global environment references still work for projects without a matching local key.
+
+**Enhance document** opens a preview of the exact messages. Select **Approve and send** to submit the request and **Apply reviewed changes** to save the returned diff. Model listing only checks the provider's `/models` endpoint.
+
+Enhance edits the wording of the selected Markdown or document. When enhancing a document with headings, Contextant sends the editable sections in a single request and reassembles the reply around the original headings. It rejects changes to the heading structure. Review the diff to verify that the proposed wording preserves the original meaning.
+
+For a local 9Router endpoint, Enhance sends `X-9Router-Token-Saver: off` so modes such as Caveman and Ponytail do not rewrite the approved request.
+
+Global context supplies defaults. Project configuration recursively overrides matching settings; arrays replace arrays. Different document IDs coexist. Matching IDs require project frontmatter `merge: replace` or `merge: append`; ambiguous overrides are reported by context lint. Replace keeps the project document; append keeps both entries with independent source attribution. Identical documents are deduplicated. Repeated instruction lines and overlapping headings produce diagnostics. Detection is lexical, not a complete natural-language contradiction detector.
 
 ```yaml
 schema_version: 1
 inherit_global: true
-targets: [agents-md, claude-md, cursor]
 settings:
   editor:
     indent: 2
-  # Declare targets whose agents already load separately exported global files.
-  agent_global_targets: []
 skills:
   review:
     enabled: true
@@ -74,7 +81,7 @@ skills:
 
 Set `inherit_global: false` to disable context/settings inheritance. `resolve` reports source paths, scopes, overridden entries, merged settings, and diagnostics through the shared engine. The CLI and server use the same storage loader and pure core resolver.
 
-Place reusable skills in global `skills/`, or project skills in `.contextant/skills/`. Each needs `SKILL.md` with `name` and `description`. Project names override matching global names. Skills remain inactive unless config explicitly enables them; `enabled: false` deactivates them. Optional version pins compare exact metadata versions. Unknown metadata, versions and dependencies remain intact. Skills are discovered and inspectable; they are not executed or automatically injected into exports. Registry downloads and dependency installation are not implemented.
+Place reusable skills in global `skills/`, or project skills in `.contextant/skills/`. Each needs `SKILL.md` with `name` and `description`. Project names override matching global names. Skills remain inactive unless config explicitly enables them; `enabled: false` deactivates them. Optional version pins compare exact metadata versions. Unknown metadata, versions and dependencies remain intact. Skills are discovered and inspectable. The project download includes their Markdown files, including inactive skills. Registry downloads and dependency installation are not implemented.
 
 ## CLI
 
@@ -91,26 +98,26 @@ ctxt skills --global
 ctxt projects
 ctxt projects --dir /path/to/existing-project
 ctxt export
-ctxt export --project-only
-ctxt export --targets agents-md,gemini,copilot
+ctxt export --dir /path/to/project --output /path/to/project-context.zip
 ctxt export --include-private
-ctxt export --global --dir /explicit/agent/configuration/directory --include-private
 ctxt ui --port 3210
 ```
 
-Export targets: `agents-md` (`AGENTS.md`), `claude-md` (`CLAUDE.md`), `cursor` (`.cursor/rules/*.mdc`), `gemini` (`GEMINI.md`), and `copilot` (`.github/copilot-instructions.md`). Default setup selects the original three. `--dir` chooses an explicit project/export destination; without it, export uses the discovered project root or cwd.
+## Download project Markdown
 
-Export scans source frontmatter and bodies, blocks unresolved conflicts/repeated instructions, and excludes private documents by default. `--include-private` explicitly authorizes including private content in output that may be committed. `--yes` authorizes writing the displayed diff; it does not enable private content. Global export requires `--global` and an explicit destination; no agent home is modified implicitly. Choose only the intended directory, such as `~/.claude` for `CLAUDE.md`; Contextant never takes ownership of the agent directory.
+Open the project's **Settings / Export** and click **Download ZIP**. The archive contains the project's Markdown, including context, rules, skills, README, and docs, with original paths and contents. It includes saved project files across profiles and excludes the separate global library. Downloading leaves the project files untouched.
 
-When agents already load their global files, configure `settings.agent_global_targets` with those adapter IDs or use `--project-only`. Those adapters omit inherited global documents during project export. Global export still renders global documents.
+`ctxt export` saves the same archive as `<project>-context.zip` in the working directory. Use `--dir` to select a project and `--output` to choose a different ZIP path. An existing ZIP is never overwritten.
 
-Markdown exports preserve user-authored text outside `contextant:start` / `contextant:end` markers. Existing unmanaged Cursor rules are refused rather than overwritten. Previewed destinations are checked again before writing. Symlinks/junctions and paths outside the authorized root are rejected. Multi-file exports use a cooperative lock and atomic writes per file; they are not a filesystem transaction against external editors.
+Private Markdown is excluded by default. Select **Include private Markdown** or pass `--include-private` to include files with `visibility: private`. The ZIP excludes link targets, other registered projects nested in the selected directory, private and credential directories, dependencies, caches, and build output. A possible secret in eligible Markdown blocks the download. Archived Markdown must be UTF-8 or UTF-16 with a BOM. The download is capped at 5,000 Markdown files and 64 MiB of source data.
+
+Agent target settings in older YAML are ignored and retained on disk. Existing agent Markdown is included as ordinary source Markdown when otherwise eligible.
+
+To reopen a ZIP in Contextant, select **+ / Import ZIP** in the Projects sidebar, choose the archive, and select **Import and open**. Imports create separate projects in `imported-projects/` under the Contextant home. Contextant preserves the archived Markdown and initializes fresh project settings with global inheritance disabled.
 
 ## One local UI
 
-`ctxt ui` serves a single local interface. Select Global Context or a registered project, register initialized projects, edit Markdown/visual/form content, inspect resolution/source attribution and skills, edit YAML settings after review, and preview/confirm project export. Dirty context/settings prevent scope switching. API requests validate registered project identity. The server binds to `127.0.0.1`, checks host/origin and keeps optimistic concurrency protection.
-
-Global agent-home export is intentionally explicit through the CLI. Templates and registry definitions are file-managed; dedicated library screens are not implemented. Context inspection is currently structured JSON rather than a graphical inheritance tree.
+`ctxt ui` serves a local interface for project selection, context and skill editing, profile settings, and downloads. The server binds to `127.0.0.1`, validates the project identity, checks host and origin, and retains revision checks when editing files.
 
 ## Existing data and migration
 

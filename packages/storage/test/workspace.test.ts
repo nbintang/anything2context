@@ -18,10 +18,8 @@ import {
   registerProject,
   registeredProjects,
   migrate,
-  validateExport,
+  validateWorkspace,
   safePath,
-  planExport,
-  applyExport,
 } from "../src/index.js";
 let root: string, home: string, project: string;
 beforeEach(async () => {
@@ -71,7 +69,7 @@ it("discovers nearest project from nested directories and isolates registered pr
   await initialize(join(nested, ".contextant"), "project");
   expect(await discoverProject(nested, home)).toBe(nested);
 });
-it("inherits global context, permits project-only and disabled inheritance, blocks private leaks", async () => {
+it("inherits global context and permits project-only and disabled inheritance", async () => {
   await initialize(home, "global");
   await initialize(join(project, ".contextant"), "project");
   const workspace = await loadWorkspace({ home, dir: project });
@@ -79,8 +77,7 @@ it("inherits global context, permits project-only and disabled inheritance, bloc
     "global",
     "project",
   ]);
-  expect(validateExport(workspace).documents).toHaveLength(1);
-  expect(validateExport(workspace, true).documents).toHaveLength(2);
+  expect(() => validateWorkspace(workspace)).not.toThrow();
   expect(
     (await loadWorkspace({ home, dir: project, projectOnly: true })).resolution
       .entries,
@@ -106,7 +103,7 @@ it("scans source frontmatter even when private content is excluded", async () =>
     ),
   );
   const workspace = await loadWorkspace({ home, global: true });
-  expect(() => validateExport(workspace)).toThrow(/Secret/);
+  expect(() => validateWorkspace(workspace)).toThrow(/Secret/);
 });
 it("previews and copies legacy sources without changing originals, detects conflicts", async () => {
   const legacy = join(home, "global");
@@ -138,31 +135,13 @@ it("rejects collisions between legacy root and global files before migration wri
   await expect(migrate(home, true)).rejects.toThrow(/conflict/);
   await expect(readFile(join(home, "context", "same.md"))).rejects.toThrow();
 });
-it("rejects traversal and linked paths, preserves authored files, protects stale export previews", async () => {
+it("rejects traversal and linked paths", async () => {
   await expect(safePath(project, join(root, "outside"))).rejects.toThrow();
   await mkdir(home);
   await symlink(home, join(project, "linked"), "junction");
   await expect(
     safePath(project, join(project, "linked", "file")),
   ).rejects.toThrow(/links/);
-  const file = join(project, "AGENTS.md");
-  await writeFile(file, "# User instructions\n");
-  const plan = await planExport(project, [
-    { path: "AGENTS.md", content: "Managed instructions\n" },
-  ]);
-  await applyExport(project, plan);
-  expect(await readFile(file, "utf8")).toContain("# User instructions");
-  expect(
-    await planExport(project, [
-      { path: "AGENTS.md", content: "Managed instructions\n" },
-    ]),
-  ).toEqual([]);
-  const second = await planExport(project, [
-    { path: "AGENTS.md", content: "Updated\n" },
-  ]);
-  await writeFile(file, "External change");
-  await expect(applyExport(project, second)).rejects.toThrow(/changed/);
-  expect(await readFile(file, "utf8")).toBe("External change");
 });
 
 it("expands exact block pins without exposing private library content", async () => {

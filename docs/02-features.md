@@ -13,7 +13,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 | Modul | Tanggung Jawab Utama |
 |---|---|
 | **Context Manager** | Menyimpan, menyusun, me-layer, dan mengelola versi konteks |
-| **Context Distribution (Export & Sync)** | Mengompilasi, menyinkronkan, dan membagikan konteks ke berbagai agent |
+| **Context Distribution (Export & Sync)** | Mengunduh Markdown proyek dan menyiapkan sinkronisasi konteks |
 | **Skills Manager** | Mengelola library, validasi, dan aktivasi skill lintas scope |
 | **Context Quality & Maintenance** | Memvalidasi konsistensi, mendeteksi drift, mengelola budget, dan mengevaluasi konteks |
 | **Context Intelligence** | Mengembangkan dan meningkatkan kualitas konteks menggunakan AI (opsional) |
@@ -46,14 +46,14 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 
 ## B. Export dan Sync
 
-- Kompilasi ke `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/*.mdc`, `GEMINI.md`, `.github/copilot-instructions.md`.
-- Sinkron dua arah: edit manual di file hasil ekspor terbaca balik.
+- **Download ZIP** di Settings proyek mengemas context, rules, skills, README, dan dokumentasi Markdown proyek dengan path asli. CLI `ctxt export` membuat arsip yang sama.
+- Sinkron dua arah masih direncanakan.
 - **Selective Sync:** menentukan konteks tertentu saja yang disinkronkan per proyek.
 - **Context Lockfile:** mengunci versi blok konteks dan skills yang digunakan agar hasil ekspor deterministik.
-- Ekspor sebagai database: JSON/JSONL, SQLite, `.zip`.
-- Tampilkan diff sebelum menimpa file yang sudah ada.
+- JSON/JSONL dan SQLite direncanakan untuk alur sinkron.
+- Unduhan ZIP tidak menulis atau menimpa file sumber. Operasi sinkron yang mengubah file menampilkan diff.
 
-**Kriteria selesai:** satu perubahan di sumber menghasilkan file yang benar untuk semua target terpilih, dan round-trip tidak merusak isi.
+**Kriteria selesai:** ZIP berisi Markdown dari proyek terpilih dengan isi dan path asli. Private Markdown memerlukan persetujuan eksplisit.
 
 ---
 
@@ -139,11 +139,11 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 - **CLI (`contextant` dengan alias `ctxt`):** `init | pull | push | export | lint | test | profile | handoff`.
 - **Web UI Lokal:** dapat di-host sendiri dengan struktur navigasi terpadu:
   - **General:** Overview, Global Context, Skills Library, Templates & Reusable Blocks.
-  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context Editor, Profiles, Skills, Rules, Context Health, History, Integrations, Settings).
+  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context Editor, Profiles, Skills, Rules, Context Health, History, Settings).
   - **Intelligence:** Enhance Context, Context Playground, Context Health, Enhancement History.
   - **Collaboration (Swarm):** Agent Roles, Context Handoff, Shared Context Board, Snapshots.
   - **Review Center:** Drift, Conflicts, Update Proposals.
-  - **Settings:** AI Providers, Agent Integrations, Privacy & Security, Storage.
+  - **Settings:** General, AI Providers, dan unduhan ZIP untuk proyek.
 
 ### Developer Tools Pendukung
 - **Navigasi & Pencarian:** *Context Search* (pencarian instruksi lintas proyek) dan *Context Command Palette* (`Ctrl + K`).
@@ -181,6 +181,6 @@ Lima kapabilitas pembeda utama setelah fondasi hybrid: **Context Drift Detection
 - Setup global dan init proyek idempotent; home dapat diganti lewat environment atau CLI.
 - Resolusi Global + Project, settings rekursif, merge Markdown eksplisit, diagnostik dan sumber dokumen.
 - Discovery dan aktivasi skills dua scope, override nama dan pin versi eksak; instalasi dependensi belum tersedia.
-- Ekspor lima adapter, scanner sumber, private opt-in, managed Markdown, pemeriksaan stale output dan symlink.
-- Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan konfirmasi ekspor proyek.
+- Unduhan ZIP Markdown proyek, pemindaian rahasia, private opt-in, dan pengecualian symlink.
+- Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan unduhan proyek dari Settings.
 - Migrasi preview/copy yang mempertahankan sumber lama. Detail dan batasan di `12-hybrid-refactor.md`.

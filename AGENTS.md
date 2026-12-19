@@ -2,7 +2,7 @@
 
 > Keep your context, for you and your AI agents.
 
-Contextant adalah tool open source untuk mengelola konteks dan skills AI coding agent sebagai file markdown milik pengguna. Satu sumber, diekspor ke banyak format agent (`AGENTS.md`, `CLAUDE.md`, Cursor, Gemini, dll.).
+Contextant adalah tool open source untuk mengelola konteks dan skills AI coding agent sebagai file markdown milik pengguna. File Markdown proyek dapat diunduh sebagai satu ZIP.
 
 Nama proyek adalah Contextant. Detail nama, CLI, dan lisensi MIT ada di `docs/07-branding.md`.
 
@@ -33,8 +33,8 @@ TypeScript (strict), Node.js LTS, **pnpm** workspaces, Vite + React (SPA) untuk 
 1. **File-first.** File markdown/YAML di disk adalah sumber kebenaran. SQLite hanya indeks yang bisa dibangun ulang.
 2. **Tanpa server pusat di jalur utama.** Fitur inti harus jalan sepenuhnya lokal. Cloud hanya opsional.
 3. **Core dulu.** Logika hidup di `packages/core`. CLI, UI, dan MCP hanya lapisan tipis di atasnya.
-4. **Arah ketergantungan satu arah:** `contextant` → `cli/server/mcp/ui` → `adapters/storage` → `core`. `core` tidak boleh mengimpor package lain.
-5. **Adapter ekspor modular.** Tiap target agent adalah adapter terpisah dengan antarmuka yang sama.
+4. **Arah ketergantungan satu arah:** `contextant` → `cli/server/mcp/ui` → `storage` → `core`. `core` tidak boleh mengimpor package lain.
+5. **Ekspor ZIP.** UI dan CLI memakai pengemas Markdown proyek yang sama dan menjaga struktur folder sumber.
 6. **`schema_version` di setiap file** dan sediakan migrator untuk perubahan format.
 7. **Jangan bocorkan rahasia.** Jalankan secret scanner sebelum push atau ekspor, hormati flag `visibility`.
 8. **Jangan menimpa file pengguna tanpa diff dan konfirmasi.**

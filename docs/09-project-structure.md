@@ -29,17 +29,8 @@ contextant/
 │   │   │   └── index.ts
 │   │   └── test/
 │   │
-│   ├── adapters/              # ekspor ke format agent
-│   │   ├── src/
-│   │   │   ├── agents-md.ts
-│   │   │   ├── claude.ts
-│   │   │   ├── cursor.ts
-│   │   │   ├── gemini.ts
-│   │   │   └── index.ts       # registry adapter
-│   │   └── test/              # snapshot per adapter
-│   │
 │   ├── storage/               # backend penyimpanan
-│   │   └── src/               # local.ts, git.ts, s3.ts, webdav.ts
+│   │   └── src/               # file lokal dan arsip ZIP
 │   │
 │   ├── server/                # API tipis (Hono)
 │   │   └── src/
@@ -71,7 +62,6 @@ contextant/
 | Package      | Tugas                                   | Aturan                                                                        |
 | ------------ | --------------------------------------- | ----------------------------------------------------------------------------- |
 | `core`       | Parsing, skema, layering, lint, secrets | Tidak boleh tahu UI, CLI, atau storage. Harus bisa dites tanpa disk sungguhan |
-| `adapters`   | Satu file per target agent              | Menambah target = satu file + satu snapshot test                              |
 | `storage`    | Satu file per backend                   | Semua mengikuti antarmuka `StorageAdapter`                                    |
 | `server`     | Menyajikan UI dan API                   | Hanya memanggil `core`, tanpa logika sendiri                                  |
 | `mcp`        | Mengekspos konteks ke agent             | Lapisan tipis di atas `core`                                                  |
@@ -81,11 +71,11 @@ contextant/
 ## Arah ketergantungan
 
 ```
-contextant → cli / server / mcp / ui → adapters, storage → core
+contextant → cli / server / mcp / ui → storage → core
 ```
 
 - `core` tidak boleh mengimpor dari package lain.
-- `adapters` dan `storage` hanya boleh mengimpor `core`.
+- `storage` hanya boleh mengimpor `core` dari workspace.
 - Tidak ada impor melingkar. Impor antar package lewat nama workspace (`@contextant/core`), bukan path relatif.
 
 ## Penamaan package
@@ -93,7 +83,6 @@ contextant → cli / server / mcp / ui → adapters, storage → core
 | Folder                | Nama workspace         | Dipublikasikan?           |
 | --------------------- | ---------------------- | ------------------------- |
 | `packages/core`       | `@contextant/core`     | tidak (`"private": true`) |
-| `packages/adapters`   | `@contextant/adapters` | tidak                     |
 | `packages/storage`    | `@contextant/storage`  | tidak                     |
 | `packages/server`     | `@contextant/server`   | tidak                     |
 | `packages/mcp`        | `@contextant/mcp`      | tidak                     |
@@ -115,4 +104,4 @@ Dibuat oleh `contextant setup` di komputer pengguna. `contextant init` membuat `
 
 ## Mulai kecil
 
-Workspace memakai satu lockfile untuk `core`, `adapters`, `storage`, `server`, `ui`, dan `contextant`. Server menyajikan build UI dan mengakses file sumber lewat storage lokal.
+Workspace memakai satu lockfile untuk `core`, `storage`, `server`, `ui`, dan `contextant`. Server menyajikan build UI dan mengakses file sumber lewat storage lokal.

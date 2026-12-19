@@ -1,5 +1,5 @@
 import { mkdir, lstat, readFile, writeFile, unlink, copyFile, constants, readdir, realpath } from "node:fs/promises";
-import { basename, join, isAbsolute, resolve, relative, sep, parse } from "node:path";
+import { basename, dirname, join, isAbsolute, resolve, relative, sep, parse } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseYaml, serializeYaml, object, parseConfiguration, scanSecrets } from "@contextant/core";
@@ -8,10 +8,9 @@ import { writeFileAtomic } from "./files.js";
 import { ContextStoreError } from "./context-store.js";
 
 export interface ProjectRecord { id: string; name: string; path: string }
-export interface ProjectRegistration { path: string; name: string; initialize?: boolean; inheritGlobal?: boolean; targets?: string[]; template?: string }
+export interface ProjectRegistration { path: string; name: string; initialize?: boolean; inheritGlobal?: boolean; template?: string }
+export const importedProjectsPath = (home: string) => join(home, "imported-projects");
 
-const defaults = ["agents-md", "claude-md", "cursor"];
-const integrations = new Map([["agents-md", "AGENTS.md"], ["claude-md","CLAUDE.md"],["cursor",".cursor/rules"],["gemini","GEMINI.md"],["copilot",".github/copilot-instructions.md"]]);
 const builtin = new Map([
  ["project-brief.md","# Project brief\n\n## Purpose\n\n## Users\n\n## Build and test\n"],
  ["architecture.md","# Architecture\n\n## Components\n\n## Data flow\n\n## Constraints\n"],
@@ -84,7 +83,8 @@ async function projectRoot(home:string,input:string){
  if(!await exists(selected) || !(await lstat(selected)).isDirectory()) invalid("Directory does not exist. Choose an existing local directory.");
  const root=await realpath(selected);
  const rel=relative(resolve(home),root);
- if(root===parse(root).root || rel==="" || (!isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(join(root,".contextant"))===key(home)) invalid("Select a project directory outside Contextant's global data folder.");
+ const managedImport = key(dirname(root)) === key(importedProjectsPath(home));
+ if(root===parse(root).root || rel==="" || (!managedImport && !isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(join(root,".contextant"))===key(home)) invalid("Select a project directory outside Contextant's global data folder.");
  return root;
 }
 export async function inspectProject(home:string,input:string) {
@@ -94,15 +94,12 @@ export async function inspectProject(home:string,input:string) {
  if(initialized && await discoverProject(path,home)!==path) invalid("This directory contains a global or invalid .contextant folder.");
  const configPath=await safePath(path,join(folder,"config.yaml"));
  const config=parseConfiguration(await exists(configPath)?await readFile(configPath,"utf8"):undefined);
- const agents:string[]=[];
- for(const [id,file] of integrations) if(await exists(await safePath(path,join(path,file)))) agents.push(id);
- return {path,initialized,registered:(await registeredProjects(home)).some(v=>key(v)===key(path)),agents,templates:await listProjectTemplates(home),inheritGlobal:config.inherit_global,targets:initialized?config.targets:defaults};
+ return {path,initialized,registered:(await registeredProjects(home)).some(v=>key(v)===key(path)),templates:await listProjectTemplates(home),inheritGlobal:config.inherit_global};
 }
 export async function addProject(home:string,options:ProjectRegistration, idempotent=false){
  const name=validateName(options.name);
  const inspected=await inspectProject(home,options.path);
  if(!inspected.initialized && !options.initialize) invalid("Initialize Contextant in this directory to register it.");
- if(options.targets && options.targets.some(target=>!integrations.has(target))) invalid("Choose supported agent targets.");
  const body=!inspected.initialized && options.template ? await readProjectTemplate(home,options.template):undefined;
  if(body && scanSecrets(body).length) invalid("The template contains a possible secret. Review it before initializing a shared project.");
  await initialize(home,"global");
@@ -110,7 +107,7 @@ export async function addProject(home:string,options:ProjectRegistration, idempo
    const duplicate=rows.find(row=>key(row.path)===key(inspected.path));
    if(duplicate){if(!idempotent)invalid("This project is already registered.");return {...duplicate,available:true};}
    const folder=join(inspected.path,".contextant");
-   if(!inspected.initialized){ if(await exists(folder))invalid("Project changed. Inspect the directory again."); await initialize(folder,"project",{inheritGlobal:options.inheritGlobal,targets:options.targets,body});}
+   if(!inspected.initialized){ if(await exists(folder))invalid("Project changed. Inspect the directory again."); await initialize(folder,"project",{inheritGlobal:options.inheritGlobal,body});}
    else if(await discoverProject(inspected.path,home)!==inspected.path) invalid("Project moved. Inspect the directory again.");
    const project={id:randomUUID(),name,path:inspected.path}; rows.push(project); return {...project,available:true};
  });

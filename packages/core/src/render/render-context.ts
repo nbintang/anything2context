@@ -4,7 +4,7 @@ const SECTION_SEPARATOR = "\n\n---\n\n";
 
 /**
  * Gabungkan body semua dokumen konteks menjadi satu Markdown.
- * Dipakai adapter yang menulis satu file (AGENTS.md, CLAUDE.md).
+ * Dipakai tampilan resolusi dan perintah resolve.
  */
 export function renderContextMarkdown(resolved: ResolvedContext): string {
   const bodies = resolved.documents

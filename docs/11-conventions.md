@@ -20,7 +20,7 @@ Aturan kerja harian untuk manusia dan agent.
 ## Test
 
 - Vitest untuk unit dan snapshot; Playwright untuk UI.
-- Tiap adapter ekspor punya snapshot test.
+- Uji ekspor memeriksa isi ZIP, isolasi proyek, dan pengecualian private.
 - Tiap perubahan skema punya tes migrasi.
 - Fitur baru tanpa tes tidak dianggap selesai.
 - `core` harus bisa dites tanpa disk sungguhan (pakai storage in-memory).

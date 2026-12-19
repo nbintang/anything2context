@@ -12,7 +12,7 @@ Fase aktif: **v0.3**. MVP dan v0.2 sudah tersedia. Setiap baris berikut adalah t
 | v0.4 | Provider Manager dan enhancement seleksi/dokumen melalui endpoint OpenAI-compatible lokal atau eksternal | BYOK/BYOM, pre-flight, diff dan persetujuan, uji pembatalan, timeout, rate limit, kredensial salah, respons rusak dan revisi stale. |
 | v0.5 | Builder Wizard, template Memory Bank, drift deterministik dan handoff dasar | Fixture scanner lintas stack, lima status drift, review sebelum tulis dan handoff offline. |
 | v0.6 | Lima layer, Import Assistant, Git/snapshot lokal, history, branching dan rollback | Provenance, isolasi worktree, import terklasifikasi dan pemulihan per blok teruji. |
-| v0.7 | Selective sync, push/pull tiga arah, lockfile serta JSON/JSONL, SQLite dan ZIP | Baseline ekspor, output saat ini dan sumber saat ini menghasilkan proposal per blok. Uji round-trip lima adapter dan recovery apply parsial. |
+| v0.7 | Selective sync, push/pull tiga arah, lockfile serta JSON/JSONL dan SQLite | Baseline sinkron menghasilkan proposal per blok. Uji round-trip dan recovery apply parsial. |
 | v0.8 | MCP stdio dan HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, hanya shared/public untuk remote, paritas resolver dan penolakan akses lintas proyek. |
 | v0.9 | Registry skills komunitas, dependensi, pin commit/versi/checksum | Uji replay lockfile, konflik, siklus dan instalasi terputus. |
 | v0.10 | Context tests, Playground, budget, Health Dashboard, Review Center dan alat produktivitas bagian H | Uji paritas CLI/UI, prioritas required, expiry, watcher, bulk edit dan recovery. |
@@ -22,7 +22,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 
 ### Status dan batas keamanan
 
-- Sudah tersedia: resolver Global/Project, lima adapter, editor lokal, registrasi proyek melalui path, discovery skills dan migrasi sumber lama.
+- Sudah tersedia: resolver Global/Project, unduhan dan impor ZIP Markdown proyek, editor lokal, registrasi proyek melalui path, discovery skills dan migrasi sumber lama.
 - Sidebar editor mendukung registrasi dan inisialisasi dari path, pergantian proyek, rename, relokasi, dan penghapusan registrasi. Pilihan aktif disimpan per home berdasarkan ID proyek. Tujuh profil didukung melalui UI dan CLI. Blok reusable memakai pin versi eksak, validasi visibility, dan notifikasi versi pada sidebar proyek. Rilis menunggu verifikasi matriks platform.
 - Windows dan Ubuntu 24.04 (WSL) sudah lulus suite Node 26.14.0 dan skenario editor Playwright. Paket CLI juga berjalan pada Node 26.13.0 di kedua platform. Hasil macOS masih diperlukan untuk menutup gerbang v0.3.
 - Pengembangan v0.4 dan v0.5 berjalan sebelum verifikasi macOS v0.3 atas permintaan pengguna. Editor memiliki preflight AI, persetujuan pengiriman dan diff, riwayat lokal, serta draf Memory Bank dari bukti repositori. CLI menyediakan handoff Markdown offline. Pengujian fixture tidak menggantikan smoke test model nyata atau matriks rilis.
@@ -39,7 +39,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - [x] Oxlint, Prettier, Vitest, Changesets terpasang
 - [x] Skrip root: `lint`, `format`, `typecheck`, `test`, `build`
 - [x] CI GitHub Actions berjalan hijau
-- [x] Package awal: `core`, `adapters`, `contextant`
+- [x] Package awal: `core` dan `contextant`
 - [x] README awal dan `AGENTS.md` di root repo
 
 ## Checklist MVP
@@ -47,12 +47,10 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - [x] `core`: parsing markdown + frontmatter, validasi `zod`
 - [x] `core`: model dokumen dan resolusi satu layer (project)
 - [x] `core`: secret scanner dasar
-- [x] Adapter ekspor: `AGENTS.md`
-- [x] Adapter ekspor: `CLAUDE.md`
-- [x] Adapter ekspor: Cursor (`.cursor/rules/*.mdc`)
+- [x] Unduhan ZIP Markdown dari Settings proyek
 - [x] CLI: `init`, `export`
 - [x] Tampilkan diff sebelum menimpa file
-- [x] Snapshot test untuk tiap adapter
+- [x] Uji isi ZIP, privasi, dan isolasi proyek
 - [x] Rilis `0.1.0` ke npm (`npx contextant init` jalan)
 
 ## v0.2 — UI
@@ -73,9 +71,8 @@ Refaktor ini dikerjakan atas instruksi eksplisit pengguna setelah implementasi g
 
 - [x] Global setup, project init, environment override dan discovery parent terdekat
 - [x] Global + Project resolution, settings merge, provenance, explicit override, conflict/duplicate diagnostics
-- [x] Project registry dan satu UI multi-proyek dengan preview resolusi/settings/export
+- [x] Project registry dan satu UI multi-proyek dengan inspeksi resolusi, settings, dan unduhan ZIP
 - [x] Global/project skills discovery, explicit activation/deactivation dan exact version pins
-- [x] Ekspor Gemini dan Copilot selain tiga target lama
 - [x] Private opt-in, preserved authored Markdown, path/link guards dan migration preview/copy
 - [ ] Workspace, Folder dan Task layers
 - [ ] Versioning Git dan sinkronisasi dua arah

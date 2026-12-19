@@ -159,27 +159,6 @@ export function ContextEditor({
         )}
       </header>
 
-      {projectId && source && !dirty && (
-        <>
-          <BuilderWizard
-            key={"builder" + url + source.revision}
-            url={api("builder", projectId, { path })}
-            revision={source.revision}
-            onDraft={(body) => {
-              setDraft(body);
-              setMode("markdown");
-            }}
-          />
-          <EnhanceDocument
-            key={url + source.revision}
-            projectId={projectId}
-            path={path}
-            revision={source.revision}
-            selection={mode === "markdown" ? selection : undefined}
-            onSaved={reload}
-          />
-        </>
-      )}
       {error && (
         <Alert variant="destructive" className="mb-4">
           <AlertDescription>{error}</AlertDescription>
@@ -299,6 +278,32 @@ export function ContextEditor({
             />
           )}
         </>
+      )}
+
+      {projectId && source && !dirty && (
+        <div
+          role="group"
+          aria-label="Document tools"
+          className="mt-4 flex flex-wrap items-start gap-2 border-t pt-3"
+        >
+          <BuilderWizard
+            key={"builder" + url + source.revision}
+            url={api("builder", projectId, { path })}
+            revision={source.revision}
+            onDraft={(body) => {
+              setDraft(body);
+              setMode("markdown");
+            }}
+          />
+          <EnhanceDocument
+            key={url + source.revision}
+            projectId={projectId}
+            path={path}
+            revision={source.revision}
+            selection={mode === "markdown" ? selection : undefined}
+            onSaved={reload}
+          />
+        </div>
       )}
 
       <AlertDialog

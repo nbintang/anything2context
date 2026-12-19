@@ -24,20 +24,18 @@ Global setup is independent of project initialization. `--home`, then `CONTEXTAN
 
 ## Configuration
 
-All generated YAML configuration carries `schema_version: 1`. Unknown configuration fields are preserved during raw editing. The resolver consumes:
+Configuration files carry `schema_version: 1`. The Settings forms edit supported fields and preserve custom keys. Global AI settings use `~/.contextant/ai/providers.yaml` and project AI settings use `.contextant/ai.yaml`. When a scope already uses `settings.ai` in `config.yaml` and has no dedicated AI file, the form updates the existing configuration in place. Legacy `targets` and `settings.agent_global_targets` settings no longer control export. Existing YAML remains intact. The general resolver consumes:
 
 ```yaml
 schema_version: 1
 inherit_global: true
-targets: [agents-md, claude-md, cursor]
 settings:
   editor: { indent: 2 }
-  agent_global_targets: []
 skills:
   review: { enabled: true, version: 1.0.0 }
 ```
 
-Settings merge recursively; arrays/scalars replace previous values. Skill activation merges by name with project priority. Pins compare exact skill version metadata; dependency metadata is preserved but dependencies are not installed automatically. Skills are inactive by default and are not automatically injected into exports.
+Settings merge recursively; arrays/scalars replace previous values. Skill activation merges by name with project priority. Pins compare exact skill version metadata; dependency metadata is preserved but dependencies are not installed automatically. Skills are inactive by default. ZIP downloads include eligible skill Markdown regardless of activation.
 
 `projects.yaml` contains `schema_version: 1` and an array of absolute project roots in `projects`. Registration validates each new root and deduplicates entries. `registries.yaml` contains `schema_version: 1` and an initially empty `registries` array. Registry networking is not implemented.
 
@@ -59,7 +57,7 @@ merge: replace
 
 A project document matching a global ID must specify `merge: replace` or `append`; otherwise resolution reports a conflict. `merge` is an optional convention using the existing extensible v1 frontmatter. Existing v1 documents remain valid. No destructive schema conversion is required. Replace records the overridden source; append preserves separate source entries. Markdown is never interpreted as structured configuration.
 
-Global preferences start private; project examples start shared. Export excludes private content unless explicitly authorized, regardless of `--yes`. Secret findings block export even if the source document would otherwise be excluded.
+Global preferences start private; project examples start shared. ZIP downloads exclude private Markdown unless explicitly authorized. A secret finding in eligible Markdown blocks the archive. The archive retains original Markdown paths and bytes.
 
 ## Skills
 

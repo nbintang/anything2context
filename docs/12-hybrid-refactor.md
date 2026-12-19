@@ -1,5 +1,7 @@
 # 12 — Hybrid Refactor: Audit and Implementation
 
+> Catatan historis. Ekspor per agent telah digantikan oleh unduhan ZIP Markdown proyek dari Settings dan CLI.
+
 ## Original state
 
 The repository contained core Markdown/YAML parsing, single-layer project/global resolvers, a secret scanner, three export adapters, a bundled CLI, filesystem editor storage, a loopback Hono server, and a React visual/Markdown/form editor. There was no MCP server, skills manager, registry downloader, bidirectional synchronization, database, or hierarchical context engine.

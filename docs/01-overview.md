@@ -13,7 +13,7 @@
 
 Konteks AI coding adalah file milik pengguna, bisa dibawa ke model, tool, dan perangkat mana pun.
 
-Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.contextant/` yang terversi. Instal sekali, kelola secara global, lalu sesuaikan per proyek. Global dan Project digabung oleh resolver bersama dengan provenance, override eksplisit, dan perlindungan konteks privat. File agent adalah hasil ekspor, bukan sumber utama Contextant.
+Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.contextant/` yang terversi. Instal sekali, kelola secara global, lalu sesuaikan per proyek. Global dan Project digabung oleh resolver bersama dengan provenance, override eksplisit, dan perlindungan konteks privat. Ekspor mengemas Markdown proyek sebagai ZIP dengan struktur folder asli.
 
 ## Prinsip
 
@@ -22,7 +22,7 @@ Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.co
 | Open source       | Kode terbuka berlisensi MIT                            |
 | Decentralized     | Tanpa server pusat wajib, self-hosted dan portable     |
 | File-first        | Folder markdown/YAML biasa, tanpa lock-in              |
-| Agent-agnostic    | Satu sumber, banyak target agent                       |
+| Agent-agnostic    | Markdown dapat dibawa ke agent mana pun                       |
 | Ramah pemula      | Editor visual, bukan hanya raw markdown                |
 | Dimiliki pengguna | Konteks milik pengguna, dipakai bersama agent mana pun |
 

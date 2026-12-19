@@ -5,7 +5,6 @@ export type Setting =
 export interface Configuration {
   schema_version: 1;
   inherit_global: boolean;
-  targets: string[];
   settings: Record<string, Setting>;
   skills: Record<string, { enabled: boolean; version?: string }>;
 }
@@ -31,9 +30,6 @@ export function parseConfiguration(source?: string): Configuration {
     typeof data.inherit_global !== "boolean"
   )
     throw new Error("inherit_global must be boolean");
-  const targets = data.targets ?? [];
-  if (!Array.isArray(targets) || targets.some((v) => typeof v !== "string"))
-    throw new Error("targets must be strings");
   const settings = object(data.settings ?? {});
   function validate(value: unknown): void {
     if (
@@ -68,7 +64,6 @@ export function parseConfiguration(source?: string): Configuration {
   return {
     schema_version: 1,
     inherit_global: data.inherit_global !== false,
-    targets: targets as string[],
     settings: settings as Configuration["settings"],
     skills,
   };

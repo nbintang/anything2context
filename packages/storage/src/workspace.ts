@@ -95,7 +95,7 @@ export async function discoverProject(
     current = parent;
   }
 }
-export async function initialize(home: string, scope: "global" | "project", options: {inheritGlobal?: boolean; targets?: string[]; body?: string} = {}) {
+export async function initialize(home: string, scope: "global" | "project", options: {inheritGlobal?: boolean; body?: string; defaultContext?: boolean} = {}) {
   await safePath(home);
   const created: string[] = [];
   for (const folder of [
@@ -108,7 +108,6 @@ export async function initialize(home: string, scope: "global" | "project", opti
     "config.yaml": serializeYaml({
       schema_version: 1,
       inherit_global: options.inheritGlobal ?? true,
-      targets: options.targets ?? ["agents-md", "claude-md", "cursor"],
       settings: {},
       skills: {},
     }),
@@ -126,7 +125,7 @@ export async function initialize(home: string, scope: "global" | "project", opti
     files["projects.yaml"] = serializeYaml({ schema_version: 2, projects: [] });
   }
   // Legacy sources remain authoritative until explicit migration.
-  if ((await legacyFiles(home)).length)
+  if (options.defaultContext === false || (await legacyFiles(home)).length)
     delete files[
       "context/" + (scope === "global" ? "preferences.md" : "project.md")
     ];
@@ -241,9 +240,6 @@ export async function loadWorkspace(
     blocks,
     profile,
     skills,
-    targets: local?.config.targets.length
-      ? local.config.targets
-      : global.config.targets,
   };
 }
 export async function migrate(home: string, apply = false) {
@@ -282,9 +278,8 @@ export async function migrate(home: string, apply = false) {
     }
   return plan;
 }
-export function validateExport(
+export function validateWorkspace(
   workspace: Awaited<ReturnType<typeof loadWorkspace>>,
-  includePrivate = false,
 ) {
   for (const layer of workspace.layers)
     for (const entry of layer.entries) {
@@ -301,16 +296,4 @@ export function validateExport(
     )
   )
     throw new Error("Context conflict: inspect ctxt resolve");
-  const entries = workspace.resolution.entries.filter(
-    (e) => includePrivate || e.document.frontmatter.visibility !== "private",
-  );
-  const allowed = new Set(entries.map((e) => e.source));
-  return {
-    ...workspace.resolution,
-    entries,
-    documents: workspace.resolution.documents.filter((_, index) =>
-      allowed.has(workspace.resolution.entries[index]!.source),
-    ),
-  };
 }
-

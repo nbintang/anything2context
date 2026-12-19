@@ -1,6 +1,6 @@
 # Contextant
 
-Manage personal and project AI coding context as local Markdown files. Install once, customize per project, export to multiple agents.
+Manage personal and project AI coding context as local Markdown files. Customize per project and download your Markdown as a ZIP.
 
 ```sh
 npm install -g contextant
@@ -14,9 +14,9 @@ ctxt ui
 
 `setup` initializes global configuration in `~/.contextant/`; `init` creates a versionable project `.contextant/`. Global context is inherited unless the project disables it. `--home` or `CONTEXTANT_HOME` overrides the global location. Discovery finds the nearest project from nested directories.
 
-`export` shows a diff before writing. Private documents are excluded unless `--include-private` is explicitly provided. User-authored Markdown outside managed markers is preserved. Supported targets: AGENTS.md, CLAUDE.md, Cursor, GEMINI.md, and Copilot. Global export requires `--global --dir <explicit-destination>`.
+`ctxt export` saves the project Markdown as `<project>-context.zip` in the working directory. Use `--dir <project>` or `--output <file.zip>` to choose the source or destination. Private Markdown requires `--include-private`. In the browser, use **Project Settings / Export / Download ZIP**.
 
-`status`, `resolve --global`, `resolve --project-only`, `lint`, `skills`, and `projects` inspect the current workspace. Global and project skills coexist but remain inactive until enabled in configuration. Local UI supports project selection, source inspection, settings review, and project export preview.
+`status`, `resolve --global`, `resolve --project-only`, `lint`, `skills`, and `projects` inspect the current workspace. Global and project skills coexist but remain inactive until enabled in configuration. Local UI supports project selection, source inspection, settings review, and project Markdown downloads.
 
 Legacy Markdown remains readable. `migrate --global` or `migrate --dir <project>` previews copying old documents into `context/`; `--yes` applies copies while retaining originals. Configuration uses `schema_version: 1`.
 

@@ -39,8 +39,34 @@ it("uses the configured HTTPS destination, environment credential and refuses re
     }),
   );
 });
+it("opts out of 9Router token savers only for local enhancement requests", async () => {
+  vi.stubEnv("CONTEXTANT_FIXTURE_KEY", "fixture-value");
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ data: [{ id: "fixture" }] }))
+    .mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: '["proposal"]' } }] }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const local = {
+    ...provider,
+    local: true,
+    endpoint: "http://127.0.0.1:20128/v1",
+  };
+  const signal = new AbortController().signal;
+  await discoverModels(local, signal);
+  await generateProposal(local, payload, signal);
+  expect(fetcher.mock.calls[0]?.[1]?.headers).not.toHaveProperty(
+    "x-9router-token-saver",
+  );
+  expect(fetcher.mock.calls[1]?.[1]?.headers).toHaveProperty(
+    "x-9router-token-saver",
+    "off",
+  );
+});
 it.each([
   [401, "private provider diagnostic", "Invalid provider credentials"],
+  [404, "private provider diagnostic", "Provider request failed (HTTP 404)"],
   [429, "private provider diagnostic", "Retry after 3 seconds"],
   [200, "{}", "Invalid proposal"],
   [200, "invalid-json", "Invalid provider response"],
@@ -62,6 +88,15 @@ it.each([
     ).rejects.toThrow(String(message));
   },
 );
+it("names a missing credential without contacting the provider", async () => {
+  vi.stubEnv("CONTEXTANT_FIXTURE_KEY", "");
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  await expect(
+    generateProposal(provider, payload, new AbortController().signal),
+  ).rejects.toThrow("Set CONTEXTANT_FIXTURE_KEY");
+  expect(fetcher).not.toHaveBeenCalled();
+});
 it("collects bounded streamed text and rejects incomplete streams", async () => {
   vi.stubEnv("CONTEXTANT_FIXTURE_KEY", "fixture-value");
   const part = 'data: {"choices":[{"delta":{"content":"sample"}}]}\n\n';

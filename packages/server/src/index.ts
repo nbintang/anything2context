@@ -2,7 +2,10 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
   contextProfiles,
+  prepareMarkdownEnhancement,
+  assembleEnhancedSections,
   parseProfile,
+  reviewMarkdownEnhancement,
   renderContextMarkdown,
   renderDiff,
   inspectMemoryBank,
@@ -11,7 +14,15 @@ import {
 import {
   ContextStoreError,
   createContextStore,
+  createProjectArchive,
+  importProjectArchive,
+  maxProjectImportBytes,
+  projectArchiveName,
+  writeFileAtomic,
+  createSettingsStore,
   discoverModels,
+  projectAiCredential,
+  validAiKey,
   aiHistory,
   scanRepository,
   type AiEvent,
@@ -35,21 +46,9 @@ import {
   exists,
 } from "@contextant/storage";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { readFile, readdir, copyFile, constants } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { exportAdapters, renderTargets } from "@contextant/adapters";
-import {
-  parseConfiguration,
-  resolveAiSettings,
-  scanSecrets,
-} from "@contextant/core";
-import {
-  planExport,
-  applyExport,
-  validateExport,
-  writeFileAtomic,
-  type ExportChange,
-} from "@contextant/storage";
+import { resolveAiSettings, scanSecrets } from "@contextant/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -91,16 +90,7 @@ function preview(before: string, after: string): string {
 export function createApp(contextHome: string, uiRoot: string) {
   contextHome = resolveContextHome(contextHome);
   const stores = new Map<string, ReturnType<typeof createContextStore>>();
-  const previews = new Map<
-    string,
-    {
-      project: string;
-      plan: ExportChange[];
-      includePrivate: boolean;
-      expires: number;
-    }
-  >();
-  let settingsWrite: Promise<unknown> = Promise.resolve();
+  const settings = createSettingsStore(contextHome);
   async function selection(c: Context) {
     const id = c.req.query("projectId");
     const legacyPath = c.req.query("project");
@@ -292,6 +282,15 @@ export function createApp(contextHome: string, uiRoot: string) {
     await registerProject(contextHome, data.path);
     return c.json({ projects: await registeredProjects(contextHome) });
   });
+  app.post("/api/projects/import", bodyLimit({ maxSize: maxProjectImportBytes }), async (c) => {
+    if (c.req.header("content-type")?.split(";")[0] !== "application/zip")
+      return c.json({ error: "Select a Markdown ZIP archive." }, 415);
+    const name = c.req.query("name");
+    if (!name?.trim())
+      return c.json({ error: "Enter a project name." }, 400);
+    const archive = new Uint8Array(await c.req.arrayBuffer());
+    return c.json(await importProjectArchive(contextHome, name, archive), 201);
+  });
   app.get("/api/profile", async (c) => {
     const dir = await selection(c);
     const workspace = await loadWorkspace({
@@ -356,7 +355,6 @@ export function createApp(contextHome: string, uiRoot: string) {
           skills: data.skills
             .filter((skill) => skill.scope === scope)
             .map((skill) => skill.name),
-          targets: data.targets,
         };
       } catch {
         return null;
@@ -371,31 +369,26 @@ export function createApp(contextHome: string, uiRoot: string) {
     ]);
     return c.json({ global, projects });
   });
-  function configName(root: string, ai: boolean) {
-    return ai
-      ? root === contextHome
-        ? "ai/providers.yaml"
-        : "ai.yaml"
-      : "config.yaml";
-  }
-  async function readSettings(root: string) {
-    const dedicated = await safePath(root, join(root, configName(root, true)));
-    if (await exists(dedicated))
-      return parseConfiguration(await readFile(dedicated, "utf8")).settings;
-    const path = await safePath(root, join(root, "config.yaml"));
-    return parseConfiguration(
-      (await exists(path)) ? await readFile(path, "utf8") : undefined,
-    ).settings;
-  }
   async function aiConfig(project: string) {
     try {
       return resolveAiSettings(
-        await readSettings(contextHome),
-        await readSettings(join(project, ".contextant")),
+        await settings.readAi(contextHome),
+        await settings.readAi(join(project, ".contextant")),
       );
     } catch {
       throw new ContextStoreError(422, "Invalid AI configuration.");
     }
+  }
+  function matchingCredential(
+    ai: ReturnType<typeof resolveAiSettings>,
+    credential: Awaited<ReturnType<typeof projectAiCredential>>,
+  ) {
+    if (
+      credential &&
+      credential.provider === ai.id &&
+      credential.endpoint === ai.provider?.endpoint
+    )
+      return credential;
   }
   const pending = new Map<
     string,
@@ -421,7 +414,12 @@ export function createApp(contextHome: string, uiRoot: string) {
         pending.delete(token);
       }
   }
-  async function prepareAi(c: Context, start?: number, end?: number) {
+  async function prepareAi(
+    c: Context,
+    start?: number,
+    end?: number,
+    mode: AiEvent["mode"] = start === undefined ? "document" : "selection",
+  ) {
     const project = await selection(c);
     const id = c.req.query("projectId");
     if (!project || !id)
@@ -432,6 +430,10 @@ export function createApp(contextHome: string, uiRoot: string) {
         422,
         "AI disabled or provider/model unavailable.",
       );
+    const credential = matchingCredential(
+      ai,
+      await projectAiCredential(contextHome, id),
+    );
     const path = getPath(c);
     const revision = c.req.header("if-match") ?? "";
     const doc = await (await getStore(c)).readVersion(path, revision);
@@ -462,16 +464,16 @@ export function createApp(contextHome: string, uiRoot: string) {
       scanSecrets(content).length
     )
       throw new ContextStoreError(422, "Secret detected.");
+    const editing = prepareMarkdownEnhancement(doc.body, { start: a, end: b }, mode);
     const payload = {
       model: ai.model,
       ...(ai.provider.streaming ? { stream: true } : {}),
       messages: [
         {
           role: "system",
-          content:
-            "Improve clarity of the supplied Markdown. Preserve source facts. Return replacement Markdown only.",
+          content: editing.instruction,
         },
-        { role: "user", content },
+        { role: "user", content: editing.content },
       ],
     };
     return {
@@ -481,11 +483,14 @@ export function createApp(contextHome: string, uiRoot: string) {
       revision,
       start: a,
       end: b,
+      mode,
       ai,
       provider: ai.provider,
+      sections: editing.sections,
+      projectKey: credential?.apiKey,
       body: doc.body,
       payload,
-      binding: JSON.stringify([ai, payload]),
+      binding: JSON.stringify([ai, payload, credential?.revision]),
     };
   }
   app.post("/api/ai/models", async (c) => {
@@ -494,8 +499,15 @@ export function createApp(contextHome: string, uiRoot: string) {
     const ai = await aiConfig(project);
     if (!ai.enabled || !ai.provider)
       return c.json({ error: "AI disabled." }, 422);
+    const id = c.req.query("projectId");
+    const credential =
+      id && matchingCredential(ai, await projectAiCredential(contextHome, id));
     return c.json({
-      models: await discoverModels(ai.provider, AbortSignal.timeout(15000)),
+      models: await discoverModels(
+        ai.provider,
+        AbortSignal.timeout(15000),
+        credential ? credential.apiKey : undefined,
+      ),
       capabilities: {
         modelListing: "verified",
         generation: "unknown",
@@ -517,7 +529,7 @@ export function createApp(contextHome: string, uiRoot: string) {
       input.end === null
     )
       return c.json({ error: "Invalid selection." }, 400);
-    const { project, id, path, revision, start, end, ai, payload, binding } =
+    const { project, id, path, revision, start, end, mode, ai, payload, binding } =
       await prepareAi(c, input.start, input.end);
     const token = randomUUID();
     pending.set(token, {
@@ -533,7 +545,7 @@ export function createApp(contextHome: string, uiRoot: string) {
         projectId: id,
         provider: String(ai.id),
         model: payload.model,
-        mode: input.start === undefined ? "document" : "selection",
+        mode,
         timestamp: Date.now(),
         status: "running",
       },
@@ -549,7 +561,7 @@ export function createApp(contextHome: string, uiRoot: string) {
       endpoint: ai.provider?.endpoint,
       exclusions: [
         "Other documents",
-        ...(input.start !== undefined ? ["Unselected text"] : []),
+        ...(mode === "selection" ? ["Unselected text"] : []),
       ],
       payload,
       estimatedTokens: Math.ceil(JSON.stringify(payload).length / 4),
@@ -574,7 +586,7 @@ export function createApp(contextHome: string, uiRoot: string) {
       pending.delete(token);
       return c.body(null, 204);
     }
-    const p = await prepareAi(c, row.start, row.end);
+    const p = await prepareAi(c, row.start, row.end, row.event.mode);
     if (row.binding !== p.binding || pending.get(token) !== row)
       return c.json({ error: "Review configuration again." }, 412);
     if (c.req.method === "PUT") {
@@ -606,26 +618,36 @@ export function createApp(contextHome: string, uiRoot: string) {
     ]);
     try {
       await record("running");
-      const authorized = await prepareAi(c, row.start, row.end);
+      const authorized = await prepareAi(c, row.start, row.end, row.event.mode);
       if (authorized.binding !== row.binding)
         throw new ContextStoreError(412, "Request changed.");
       signal.throwIfAborted();
       const { text, usage } = await generateProposal(
-        p.provider,
-        p.payload,
+        authorized.provider,
+        authorized.payload,
         signal,
+        authorized.projectKey,
       );
       row.event.usage = usage;
       row.event.costEstimated = false;
-      const current = await prepareAi(c, row.start, row.end);
+      const current = await prepareAi(c, row.start, row.end, row.event.mode);
       if (
         signal.aborted ||
         pending.get(token) !== row ||
         current.binding !== row.binding
       )
         throw new ContextStoreError(412, "Request changed.");
-      const proposal =
-        p.body.slice(0, row.start) + text + p.body.slice(row.end);
+      const replacement = p.sections.length
+        ? assembleEnhancedSections(p.body, p.sections, text)
+        : text;
+      if (replacement === undefined)
+        throw new ContextStoreError(
+          422,
+          "Invalid proposal: the provider did not return one edit per section. Try Enhance selection on a paragraph or choose a different model.",
+        );
+      const review = reviewMarkdownEnhancement(p.body, replacement, row, row.event.mode);
+      if ("error" in review) throw new ContextStoreError(422, review.error);
+      const { proposal } = review;
       if (scanSecrets(proposal).length)
         throw new ContextStoreError(422, "Secret detected in proposal.");
       row.proposal = proposal;
@@ -663,7 +685,12 @@ export function createApp(contextHome: string, uiRoot: string) {
             : "failed",
       );
       if (signal.aborted)
-        throw new ContextStoreError(422, "Request cancelled or timed out.");
+        throw new ContextStoreError(
+          422,
+          signal.reason?.name === "TimeoutError"
+            ? "Provider did not finish within 30 seconds."
+            : "Request cancelled.",
+        );
       throw error;
     }
   });
@@ -735,39 +762,79 @@ export function createApp(contextHome: string, uiRoot: string) {
   });
   app.get("/api/ai/settings", async (c) => {
     const project = await selection(c);
+    const id = c.req.query("projectId");
     try {
       const ai = resolveAiSettings(
-        await readSettings(contextHome),
-        project ? await readSettings(join(project, ".contextant")) : {},
+        await settings.readAi(contextHome),
+        project ? await settings.readAi(join(project, ".contextant")) : {},
       );
+      const credential =
+        project && id ? await projectAiCredential(contextHome, id) : undefined;
       return c.json({
         enabled: ai.enabled,
         requiresApproval: ai.requiresApproval,
         endpoint: ai.provider?.endpoint,
+        providerId: ai.id,
+        hasProjectKey: !!credential,
+        projectKeyActive: !!matchingCredential(ai, credential),
         model: ai.model,
       });
     } catch {
       return c.json({ error: "Invalid AI configuration." }, 422);
     }
   });
-  app.get("/api/settings", async (c) => {
+  app.put("/api/ai/credential", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
     const project = await selection(c);
-    const root = project ? join(project, ".contextant") : contextHome;
-    const path = await safePath(
-      root,
-      join(root, configName(root, c.req.query("section") === "ai")),
-    );
-    return c.json({
-      source: (await exists(path))
-        ? await readFile(path, "utf8")
-        : "schema_version: 1\n",
-      path,
+    const id = c.req.query("projectId");
+    if (!project || !id)
+      return c.json({ error: "Select a registered project." }, 400);
+    const input: unknown = await c.req.json().catch(() => null);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !("apiKey" in input) ||
+      !validAiKey(input.apiKey)
+    )
+      return c.json(
+        { error: "Enter an API key without spaces or line breaks." },
+        400,
+      );
+    const ai = await aiConfig(project);
+    if (
+      typeof ai.id !== "string" ||
+      !ai.provider ||
+      !("provider" in input) ||
+      input.provider !== ai.id ||
+      !("endpoint" in input) ||
+      input.endpoint !== ai.provider.endpoint
+    )
+      return c.json(
+        { error: "Provider changed. Reload settings before saving the API key." },
+        412,
+      );
+    await projectAiCredential(contextHome, id, {
+      provider: ai.id,
+      endpoint: ai.provider.endpoint,
+      apiKey: input.apiKey,
     });
+    return c.json({ saved: true });
+  });
+  app.delete("/api/ai/credential", async (c) => {
+    const project = await selection(c);
+    const id = c.req.query("projectId");
+    if (!project || !id)
+      return c.json({ error: "Select a registered project." }, 400);
+    await projectAiCredential(contextHome, id, "remove");
+    return c.json({ removed: true });
+  });
+  app.get("/api/settings", async (c) => {
+    return c.json(
+      await settings.getRaw(await selection(c), c.req.query("section") === "ai"),
+    );
   });
   app.put("/api/settings", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const project = await selection(c);
-    const root = project ? join(project, ".contextant") : contextHome;
-    const data: unknown = await c.req.json();
+    const data: unknown = await c.req.json().catch(() => null);
     if (
       !data ||
       typeof data !== "object" ||
@@ -777,135 +844,62 @@ export function createApp(contextHome: string, uiRoot: string) {
       typeof data.before !== "string"
     )
       return c.json({ error: "Source and previous revision required" }, 400);
-    const source = data.source,
-      before = data.before;
-    try {
-      const settings = parseConfiguration(source).settings;
-      if (project) resolveAiSettings(await readSettings(contextHome), settings);
-      else resolveAiSettings(settings, {});
-    } catch (error) {
-      throw new ContextStoreError(
-        422,
-        error instanceof Error ? error.message : "Invalid configuration",
-      );
-    }
-    if (scanSecrets(source).length)
-      return c.json({ error: "Secrets are not allowed in configuration" }, 422);
-    const operation = settingsWrite.then(async () => {
-      const path = await safePath(
-        root,
-        join(root, configName(root, c.req.query("section") === "ai")),
-      );
-      const current = (await exists(path))
-        ? await readFile(path, "utf8")
-        : "schema_version: 1\n";
-      if (current !== before)
-        throw new ContextStoreError(
-          412,
-          "Configuration changed; reload before saving",
-        );
-      if (await exists(path)) {
-        await safePath(root, `${path}.bak`);
-        await copyFile(path, `${path}.bak`, constants.COPYFILE_EXCL).catch(
-          (error) => {
-            if (error.code !== "EEXIST") throw error;
-          },
-        );
-      }
-      await writeFileAtomic(path, source);
-    });
-    settingsWrite = operation.catch(() => undefined);
-    await operation;
-    return c.json({ source });
-  });
-  async function getExport(project: string, includePrivate: boolean) {
-    const workspace = await loadWorkspace({ home: contextHome, dir: project });
-    if (workspace.project !== project)
-      throw new ContextStoreError(412, "Project changed; review export again");
-    try {
-      const resolved = validateExport(workspace, includePrivate);
-      const targets = workspace.targets.length
-        ? workspace.targets
-        : exportAdapters.map((adapter) => adapter.id);
-      const output = exportAdapters
-        .filter((adapter) => targets.includes(adapter.id))
-        .flatMap((adapter) =>
-          renderTargets(resolved, [adapter.id]).map((file) => ({
-            ...file,
-            target: adapter.id,
-          })),
-        );
-      if (
-        targets.some(
-          (id) => !exportAdapters.some((adapter) => adapter.id === id),
-        )
-      )
-        throw new Error("Unknown export target");
-      const plan = await planExport(project, output);
-      const files = output.map(({ path, target }) => {
-        const change = plan.find(
-          (item) => item.path === resolve(project, path),
-        );
-        return {
-          path,
-          target,
-          existing: change ? change.before !== undefined : true,
-          status: change ? "changed" : "up-to-date",
-          diff: change?.diff,
-        };
-      });
-      return { plan, files };
-    } catch (error) {
-      throw new ContextStoreError(
-        422,
-        error instanceof Error ? error.message : "Export validation failed.",
-      );
-    }
-  }
-  app.post("/api/export", async (c) => {
-    const project = await selection(c);
-    if (!project)
-      return c.json(
-        {
-          error:
-            "Select a registered project; use CLI for explicit global export",
-        },
-        400,
-      );
-    const includePrivate = c.req.query("includePrivate") === "true";
-    const { plan, files } = await getExport(project, includePrivate);
-    for (const [token, preview] of previews)
-      if (preview.expires < Date.now()) previews.delete(token);
-    if (previews.size >= 100)
-      return c.json({ error: "Too many pending previews" }, 429);
-    const token = randomUUID();
-    previews.set(token, {
+    await settings.putRaw(
       project,
-      plan,
-      includePrivate,
-      expires: Date.now() + 5 * 60_000,
-    });
-    return c.json({
-      token,
-      files,
-      changes: plan.map(({ path, diff }) => ({ path, diff })),
-    });
+      c.req.query("section") === "ai",
+      data.source,
+      data.before,
+    );
+    return c.json({ source: data.source });
   });
-  app.put("/api/export", async (c) => {
+  function settingsSection(c: Context) {
+    return c.req.query("section") === "ai" ? "ai" : "general";
+  }
+  app.get("/api/settings/form", async (c) => {
+    return c.json(
+      await settings.getForm(await selection(c), settingsSection(c)),
+    );
+  });
+  app.post("/api/settings/form", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const input: unknown = await c.req.json().catch(() => null);
+    return c.json(
+      await settings.review(await selection(c), settingsSection(c), input),
+    );
+  });
+  app.put("/api/settings/form", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const input: unknown = await c.req.json().catch(() => null);
+    await settings.apply(
+      await selection(c),
+      settingsSection(c),
+      input,
+      c.req.header("If-Match"),
+    );
+    return c.json({ saved: true });
+  });
+  app.post("/api/projects/archive", bodyLimit({ maxSize: 1024 }), async (c) => {
+    if (!c.req.query("projectId"))
+      return c.json({ error: "Select a registered project." }, 400);
     const project = await selection(c);
-    const token = c.req.header("if-match") ?? "";
-    const preview = previews.get(token);
-    if (!preview || preview.project !== project || preview.expires < Date.now())
-      return c.json({ error: "Preview expired; review export again" }, 412);
-    previews.delete(token);
-    const current = await getExport(preview.project, preview.includePrivate);
-    if (JSON.stringify(current.plan) !== JSON.stringify(preview.plan))
-      return c.json(
-        { error: "Context or destination changed; review export again" },
-        412,
-      );
-    await applyExport(preview.project, preview.plan);
-    return c.json({ written: preview.plan.length });
+    if (!project) return c.json({ error: "Select a registered project." }, 400);
+    const input: unknown = await c.req.json().catch(() => null);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      !("includePrivate" in input) ||
+      typeof input.includePrivate !== "boolean"
+    )
+      return c.json({ error: "Specify whether to include private Markdown." }, 400);
+    const archive = await createProjectArchive(project, {
+      exclude: [contextHome, ...(await registeredProjects(contextHome))],
+      includePrivate: input.includePrivate,
+    });
+    return new Response(Uint8Array.from(archive), {
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${projectArchiveName(project)}"`,
+      },
+    });
   });
   app.get("/api/contexts", async (c) =>
     c.json({ files: await (await getStore(c)).list() }),

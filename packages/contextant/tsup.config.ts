@@ -10,6 +10,6 @@ export default defineConfig({
   },
   // yaml uses CommonJS imports for Node built-ins inside the ESM bundle.
   banner: {
-    js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+    js: "import { createRequire as createNodeRequire } from 'node:module'; const require = createNodeRequire(import.meta.url);",
   },
 });

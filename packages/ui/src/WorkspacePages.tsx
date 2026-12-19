@@ -9,10 +9,9 @@ import {
   FolderOpen,
   FolderPlus,
   Globe2,
-  Plug,
   RefreshCw,
   Settings2,
-  Upload,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +30,6 @@ import { toast } from "@/components/ui/toast";
 import { InlineError } from "./WorkspaceDialogs";
 import { contextRequest } from "./context-api";
 import {
-  agentNames,
   api,
   json,
   useResource,
@@ -43,7 +41,6 @@ import { ProjectMenu, type ProjectControls } from "./WorkspaceNav";
 interface Summary {
   documents: number;
   skills: string[];
-  targets: string[];
 }
 interface OverviewData {
   global: Summary | null;
@@ -61,7 +58,6 @@ interface Entry {
 
 export interface WorkspaceData {
   profile: string;
-  targets: string[];
   blocks: { source: string; path: string; pin: string; latest: string }[];
   layers: {
     scope: string;
@@ -119,30 +115,6 @@ export function EmptyPanel({
   );
 }
 
-export function Targets({
-  targets,
-  fallback = false,
-}: {
-  targets: string[];
-  fallback?: boolean;
-}) {
-  const labels =
-    targets.length || !fallback ? targets : Object.keys(agentNames);
-  return labels.length ? (
-    <div className="flex flex-wrap gap-1.5">
-      {labels.map((target) => (
-        <Badge key={target} variant="outline">
-          {agentNames[target] ?? target}
-        </Badge>
-      ))}
-    </div>
-  ) : (
-    <p className="text-sm text-muted-foreground">
-      No explicit targets configured.
-    </p>
-  );
-}
-
 export function WorkspaceOverview(
   props: ProjectControls & {
     records: ProjectRecord[];
@@ -178,13 +150,6 @@ export function WorkspaceOverview(
         : undefined,
       icon: Boxes,
     },
-    {
-      label: "Configured targets",
-      value: complete
-        ? new Set(summaries.flatMap((item) => item.targets)).size
-        : undefined,
-      icon: Plug,
-    },
   ];
   const exportProject =
     records.find((p) => p.id === activeId && p.available) ??
@@ -194,7 +159,7 @@ export function WorkspaceOverview(
       {result.error && <InlineError>{result.error}</InlineError>}
       {records.length > 0 && (
         <div
-          className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3"
           aria-label="Workspace statistics"
         >
           {stats.map(({ label, value, icon: Icon }) => (
@@ -278,9 +243,6 @@ export function WorkspaceOverview(
                             {detail.documents}{" "}
                             {detail.documents === 1 ? "document" : "documents"}
                           </span>
-                          {detail.targets.length > 0 && (
-                            <Targets targets={detail.targets} />
-                          )}
                         </div>
                       )}
                     </div>
@@ -321,7 +283,7 @@ export function WorkspaceOverview(
             }
           >
             A Contextant project connects a local directory to its context
-            documents, profiles, and agent exports.
+            documents, profiles, and Markdown downloads.
           </EmptyPanel>
         )}
       </section>
@@ -359,10 +321,16 @@ export function WorkspaceOverview(
               size="sm"
               variant="outline"
               title={exportProject.name}
-              onClick={() => navigate({ id: exportProject.id, page: "export" })}
+              onClick={() =>
+                navigate({
+                  id: exportProject.id,
+                  page: "settings",
+                  settingsTab: "export",
+                })
+              }
             >
-              <Upload data-icon="inline-start" />
-              Export Context
+              <Download data-icon="inline-start" />
+              Export Markdown
             </Button>
           )}
         </div>
@@ -450,9 +418,18 @@ export function ProjectOverview({
             <Button variant="outline" onClick={() => open("resolved")}>
               Inspect Resolved Context
             </Button>
-            <Button variant="outline" onClick={() => open("export")}>
-              <Upload data-icon="inline-start" />
-              Export Context
+            <Button
+              variant="outline"
+              onClick={() =>
+                navigate({
+                  id: record.id,
+                  page: "settings",
+                  settingsTab: "export",
+                })
+              }
+            >
+              <Download data-icon="inline-start" />
+              Export Markdown
             </Button>
             <Button variant="outline" onClick={() => open("skills")}>
               <Boxes data-icon="inline-start" />
@@ -463,12 +440,6 @@ export function ProjectOverview({
               Project Settings
             </Button>
           </div>
-          {data && (
-            <section className="flex flex-col gap-3">
-              <h2 className="font-semibold">Agent Integrations</h2>
-              <Targets targets={data.targets} fallback />
-            </section>
-          )}
         </>
       )}
     </div>

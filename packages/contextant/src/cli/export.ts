@@ -1,55 +1,53 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { open, rm } from "node:fs/promises";
 import {
-  loadWorkspace,
-  validateExport,
-  planExport,
-  applyExport,
+  createProjectArchive,
+  discoverProject,
+  projectArchiveName,
+  registeredProjects,
+  resolveContextHome,
+  safePath,
 } from "@contextant/storage";
-import { exportAdapters, renderTargets } from "@contextant/adapters";
 import type { Io } from "./io.js";
+
 export interface ExportOptions {
   home?: string;
   dir?: string;
-  global?: boolean;
-  projectOnly?: boolean;
-  profile?: string;
+  output?: string;
   includePrivate?: boolean;
-  targets?: readonly string[];
-  assumeYes?: boolean;
 }
+
 export async function runExport(
   io: Io,
   options: ExportOptions = {},
 ): Promise<number> {
-  const workspace = await loadWorkspace(options);
-  if (options.global && !options.dir)
-    throw new Error(
-      "Global export requires explicit --dir destination and confirmation",
-    );
-  const root = resolve(options.dir ?? workspace.project ?? process.cwd());
-  const resolved = validateExport(workspace, options.includePrivate);
-  const targets =
-    options.targets ??
-    (workspace.targets.length
-      ? workspace.targets
-      : exportAdapters.map((a) => a.id));
-  if (targets.some((id) => !exportAdapters.some((a) => a.id === id)))
-    throw new Error("Target tidak dikenal");
-  const files = renderTargets(resolved, targets, options.global);
-  const plan = await planExport(root, files);
-  if (!plan.length) {
-    io.stdout("Tidak ada perubahan.\n");
-    return 0;
-  }
-  for (const item of plan) io.stdout(`\n=== ${item.path} ===\n${item.diff}\n`);
-  if (!options.assumeYes) {
-    io.stdout(`Tulis ${plan.length} file? [y/N] `);
-    if (!["y", "yes"].includes((await io.readLine()).trim().toLowerCase())) {
-      io.stdout("Dibatalkan. Tidak ada file yang ditulis.\n");
-      return 1;
+  const home = resolveContextHome(options.home);
+  const project = await discoverProject(options.dir, home);
+  if (!project)
+    throw new Error("Initialize a project before exporting Markdown.");
+  const output = resolve(options.output ?? projectArchiveName(project));
+  if (!/\.zip$/i.test(output))
+    throw new Error("Use a .zip extension for --output.");
+  await safePath(dirname(output), output);
+  const zip = await createProjectArchive(project, {
+    exclude: [home, ...(await registeredProjects(home))],
+    includePrivate: options.includePrivate,
+  });
+  const file = await open(output, "wx", 0o600).catch((error) => {
+    if (error.code === "EEXIST")
+      throw new Error("ZIP already exists. Choose a new path with --output.");
+    throw error;
+  });
+  try {
+    try {
+      await file.writeFile(zip);
+    } finally {
+      await file.close();
     }
+  } catch (error) {
+    await rm(output, { force: true });
+    throw error;
   }
-  await applyExport(root, plan);
-  for (const item of plan) io.stdout(`Ditulis ${item.path}\n`);
+  io.stdout(`Saved ${output}\n`);
   return 0;
 }

@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { archiveText } from "../../storage/test/archive-fixture.js";
 
 test("workspace shell manages two isolated projects and preserves the active project across restart", async ({
   page,
@@ -87,6 +88,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
   const content = page.locator("main");
   async function add(path: string, name: string, browse = false) {
     await nav.getByRole("button", { name: "Add Project", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add local project" }).click();
     const dialog = page.getByRole("dialog", { name: "Add Project" });
     await expect(dialog).toBeVisible();
     if (browse) {
@@ -201,7 +203,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
         ? "Reviewed HTTPS fixture"
         : "Reviewed local fixture";
       const responseBody = JSON.stringify({
-        choices: [{ message: { content: text } }],
+        choices: [{ message: { content: JSON.stringify([text]) } }],
       });
       const model = external
         ? createSecureServer(
@@ -238,7 +240,14 @@ test("workspace shell manages two isolated projects and preserves the active pro
         await expect(
           content.getByText(endpoint, { exact: false }),
         ).toBeVisible();
+        await expect(
+          content.getByRole("heading", { name: "Review AI request" }),
+        ).toBeVisible();
+        await expect(
+          content.getByRole("region", { name: "Outgoing messages" }),
+        ).toContainText("Document excerpt");
         await content.getByRole("button", { name: "Approve and send" }).click();
+        await expect(content.getByLabel("Proposed diff")).toContainText(text);
         await expect(
           content.getByRole("button", { name: "Apply reviewed changes" }),
         ).toBeVisible();
@@ -248,6 +257,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
           .getByRole("button", { name: "Apply reviewed changes" })
           .click();
         await expect.poll(() => readFile(target, "utf8")).toContain(text);
+        await expect(
+          page.getByText("Enhanced document saved", { exact: true }).last(),
+        ).toBeVisible();
       } finally {
         model.closeAllConnections();
         await new Promise<void>((r) => model.close(() => r()));
@@ -257,6 +269,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await content
       .getByRole("button", { name: "Review repository evidence" })
       .click();
+    await expect(
+      content.getByRole("heading", { name: "Repository evidence" }),
+    ).toBeVisible();
     await content
       .getByRole("button", { name: "Suggest Memory Bank update" })
       .click();
@@ -302,38 +317,162 @@ test("workspace shell manages two isolated projects and preserves the active pro
       content.getByLabel("Resolved Markdown", { exact: true }),
     ).toContainText("api architecture");
     await capture("06-resolved-context");
-    await projectPage("Service API", "Settings");
-    await content.getByRole("button", { name: "Edit configuration" }).click();
+    await page
+      .getByRole("button", { name: "Settings", exact: true })
+      .last()
+      .click();
+    await content.getByRole("tab", { name: "AI Providers" }).click();
+    await content.getByLabel("Provider ID").fill("local");
+    await content.getByRole("button", { name: "Add provider" }).click();
     await content
-      .getByLabel("Configuration YAML")
-      .fill("schema_version: 1\ninherit_global: false\ntargets: [agents-md]\n");
+      .getByLabel("Endpoint", { exact: true })
+      .fill("http://127.0.0.1:11434/v1");
+    await content
+      .getByLabel("Credential environment variable")
+      .fill("CONTEXTANT_TEST_KEY");
+    await content.getByLabel("Provider", { exact: true }).selectOption("local");
+    await content.getByLabel("Privacy policy").selectOption("local-only");
     await content.getByRole("button", { name: "Review changes" }).click();
     await expect(page.getByLabel("Configuration diff")).toContainText(
-      "+inherit_global: false",
+      "Provider local · Endpoint",
     );
     await page.getByRole("button", { name: "Save Configuration" }).click();
     await expect(
-      content.getByRole("button", { name: "Edit configuration" }),
-    ).toBeVisible();
-    await capture("07-settings");
-    await projectPage("Service API", "Context Editor");
-    await content.getByRole("tab", { name: "Export", exact: true }).click();
-    await content.getByRole("button", { name: "Preview Export" }).click();
-    await expect(content.getByLabel("Diff for AGENTS.md")).toContainText(
-      "Project Context",
+      page.getByRole("alertdialog", { name: "Review configuration" }),
+    ).toBeHidden();
+    expect(
+      await readFile(join(home, "ai", "providers.yaml"), "utf8"),
+    ).toContain("CONTEXTANT_TEST_KEY");
+    await projectPage("Service API", "Settings");
+    const inherit = content.getByRole("switch", {
+      name: "Inherit global context",
+    });
+    await expect(inherit).toBeChecked();
+    await inherit.focus();
+    await page.keyboard.press("Space");
+    await expect(inherit).not.toBeChecked();
+    await content.getByRole("tab", { name: "AI Providers" }).click();
+    const settingsUnsaved = page.getByRole("alertdialog", {
+      name: "Unsaved Changes",
+    });
+    await expect(settingsUnsaved).toBeVisible();
+    await settingsUnsaved.getByRole("button", { name: "Cancel" }).click();
+    await expect(inherit).not.toBeChecked();
+    await content.getByRole("button", { name: "Review changes" }).click();
+    await expect(page.getByLabel("Configuration diff")).toContainText(
+      "Inherit global context",
     );
-    await capture("08-export-preview");
-    await expect(readFile(join(first, "AGENTS.md"))).rejects.toThrow();
-    await content.getByRole("button", { name: "Confirm Export" }).click();
     await expect(
-      content.getByText("Export complete. 1 file written."),
+      readFile(join(first, ".contextant/config.yaml"), "utf8"),
+    ).resolves.toContain("inherit_global: true");
+    await page.getByRole("button", { name: "Back to settings" }).click();
+    await expect(inherit).not.toBeChecked();
+    await content.getByRole("button", { name: "Review changes" }).click();
+    await page.getByRole("button", { name: "Save Configuration" }).click();
+    await expect
+      .poll(() => readFile(join(first, ".contextant/config.yaml"), "utf8"))
+      .toContain("inherit_global: false");
+    await capture("07-settings");
+    await content.getByRole("tab", { name: "AI Providers" }).click();
+    await content.getByLabel("Provider", { exact: true }).selectOption("local");
+    await content.getByLabel("Model override").fill("local-model");
+    await content.getByRole("button", { name: "Review changes" }).click();
+    await expect(page.getByLabel("Configuration diff")).toContainText(
+      "local-model",
+    );
+    await page.getByRole("button", { name: "Save Configuration" }).click();
+    await expect(
+      page.getByRole("alertdialog", { name: "Review configuration" }),
+    ).toBeHidden();
+    expect(
+      await readFile(join(first, ".contextant/ai.yaml"), "utf8"),
+    ).toContain("local-model");
+    await expect(
+      content.getByText("AI enabled", { exact: true }),
     ).toBeVisible();
-    expect(await readFile(join(first, "AGENTS.md"), "utf8")).toContain(
-      "Project Context",
+    const projectKey = content.getByLabel("API key", { exact: true });
+    await expect(projectKey).toHaveAttribute("type", "password");
+    await projectKey.fill("fixture-project-value");
+    await content.getByRole("button", { name: "Save API key" }).click();
+    await expect(
+      content.getByText("Project API key saved.", { exact: true }),
+    ).toBeVisible();
+    await expect(projectKey).toHaveValue("");
+    await content.getByRole("button", { name: "Remove API key" }).click();
+    await expect(
+      content.getByText("Project API key removed.", { exact: true }),
+    ).toBeVisible();
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Use dark theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(
+      content.getByRole("tab", { name: "AI Providers" }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        content.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      )
+      .toBe(0);
+    await capture("07-settings-mobile-dark");
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "Use light theme" }).click();
+    await content.getByRole("tab", { name: "Export", exact: true }).click();
+    const download = content.getByRole("button", { name: "Download ZIP" });
+    await expect(download).toBeVisible();
+    const contextPath = join(first, ".contextant", "context", "project.md");
+    const contextBefore = await readFile(contextPath, "utf8");
+    const docs = join(first, "docs");
+    await mkdir(docs);
+    await writeFile(join(docs, "notes.md"), "# Notes");
+    const skills = join(first, ".contextant", "skills", "fixture");
+    await mkdir(skills, { recursive: true });
+    await writeFile(
+      join(skills, "SKILL.md"),
+      "---\nname: fixture\ndescription: Download test\n---\n# Skill",
     );
-    expect(await readFile(join(first, "AGENTS.md"), "utf8")).not.toContain(
-      "api architecture",
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole("button", { name: "Use dark theme" }).click();
+    await expect(download).toBeVisible();
+    await expect
+      .poll(() =>
+        content.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      )
+      .toBe(0);
+    await capture("08-export-mobile-dark");
+    await page.setViewportSize(viewport);
+    await page.getByRole("button", { name: "Use light theme" }).click();
+    const pendingDownload = page.waitForEvent("download");
+    await download.focus();
+    await page.keyboard.press("Enter");
+    const archive = await pendingDownload;
+    expect(archive.suggestedFilename()).toBe("service-api-context.zip");
+    await expect(content.getByText("ZIP download started.")).toBeVisible();
+    const zipContents = await readFile((await archive.path())!);
+    const files = archiveText(zipContents);
+    expect(files[".contextant/context/project.md"]).toBe(contextBefore);
+    expect(files[".contextant/skills/fixture/SKILL.md"]).toContain("# Skill");
+    expect(files["README.md"]).toBe("# Existing API source");
+    expect(files["docs/notes.md"]).toBe("# Notes");
+    expect(files[".contextant/config.yaml"]).toBeUndefined();
+    expect(await readFile(contextPath, "utf8")).toBe(contextBefore);
+    await expect(readFile(join(first, "AGENTS.md"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    const blocked = join(docs, "blocked.md");
+    await writeFile(
+      blocked,
+      'api_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
     );
+    await download.click();
+    await expect(content.getByRole("alert")).toContainText(
+      "Possible secret in Markdown: docs/blocked.md",
+    );
+    await rm(blocked);
 
     await projectPage("Web Client", "Overview");
     await stop(server);
@@ -433,6 +572,44 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await nav.getByRole("button", { name: "Overview", exact: true }).hover();
     await expect(page.getByRole("tooltip", { name: "Overview" })).toBeVisible();
     await capture("12-collapsed-navigation");
+    await header
+      .getByRole("button", { name: "Toggle workspace sidebar" })
+      .click();
+    const addMenu = nav.getByRole("button", {
+      name: "Add a project",
+      exact: true,
+    });
+    await addMenu.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Import ZIP" }).click();
+    const importer = page.getByRole("dialog", { name: "Import Project" });
+    await importer.getByLabel("Project ZIP").setInputFiles({
+      name: "service-api-context.zip",
+      mimeType: "application/zip",
+      buffer: zipContents,
+    });
+    await importer.getByLabel("Project name").fill("Restored Service API");
+    await capture("13-import-project");
+    await importer.getByRole("button", { name: "Import and open" }).click();
+    await expect(importer).toBeHidden();
+    await expect(
+      content.getByRole("navigation", { name: "breadcrumb" }),
+    ).toContainText("Restored Service API");
+    await expect(
+      content.getByRole("heading", { name: "project.md" }),
+    ).toBeVisible();
+    const restored = await (
+      await page.request.get(server.url + "/api/active-project")
+    ).json();
+    expect(
+      await readFile(join(restored.project, "docs", "notes.md"), "utf8"),
+    ).toBe("# Notes");
+    expect(
+      await readFile(
+        join(restored.project, ".contextant", "context", "project.md"),
+        "utf8",
+      ),
+    ).toBe(contextBefore);
     expect(browserErrors).toEqual([]);
   } catch (error) {
     throw new Error(
