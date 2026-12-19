@@ -1,6 +1,7 @@
 {
   "name": "contextant",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "os": ["!darwin"],
   "description": "Manage context and skills for AI coding agents as plain Markdown files you own.",
   "license": "MIT",
   "repository": {
