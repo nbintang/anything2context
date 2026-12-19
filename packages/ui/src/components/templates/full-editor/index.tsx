@@ -58,6 +58,7 @@ export interface FullEditorProps {
   contentType?: EditorOptions["contentType"];
   editorProps?: EditorOptions["editorProps"];
   markdownFilename?: string;
+  onEnhanceSelection?: (text: string) => void;
   onChange?: (content: JSONContent, editor: Editor) => void;
   placeholder?: string;
   searchUsers?: (query: string) => MentionItem[] | Promise<MentionItem[]>;
@@ -69,6 +70,7 @@ const FullEditorInner = ({
   content,
   contentType,
   editorProps,
+  onEnhanceSelection,
   markdownFilename = "document.md",
   onChange,
   placeholder = "Start typing...",
@@ -135,7 +137,10 @@ const FullEditorInner = ({
           markdownFilename={markdownFilename}
           markdownSource={markdownSource}
         />
-        <RichTextEditor.BubbleMenu editor={editor} />
+        <RichTextEditor.BubbleMenu
+          editor={editor}
+          onEnhanceSelection={onEnhanceSelection}
+        />
         <RichTextEditor.Content className="px-2 [&_.ProseMirror]:min-h-[27rem]" />
         <RichTextEditor.Footer showWordCount />
       </RichTextEditor>

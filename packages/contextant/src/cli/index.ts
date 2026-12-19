@@ -6,7 +6,7 @@ import {
   loadWorkspace,
   registeredProjects,
   registerProject,
-  migrate,
+  migrate, buildHandoff, discoverProject,
 } from "@contextant/storage";
 import { contextProfiles, renderContextMarkdown } from "@contextant/core";
 import { validateExport } from "@contextant/storage";
@@ -32,6 +32,7 @@ Commands:
   projects  List registered projects; --dir registers a project
   migrate   Preview legacy migration; --yes copies without deleting originals
   export    Kompilasi konteks ke AGENTS.md, CLAUDE.md, .cursor/rules/*.mdc
+  handoff   Print offline Markdown handoff (--objective and --summary accept approved text)
   ui        Jalankan editor konteks di browser lokal
 
 Options:
@@ -49,6 +50,8 @@ Options:
 
 function parseArgs(args: string[]): {
   command?: string;
+  objective?:string;
+  summary?:string;
   dir?: string;
   home?: string;
   port?: string;
@@ -63,6 +66,8 @@ function parseArgs(args: string[]): {
   includePrivate: boolean;
 } {
   const result = {
+    objective:undefined as string|undefined,
+    summary:undefined as string|undefined,
     command: undefined as string | undefined,
     profile: undefined as string | undefined,
     useProfile: undefined as string | undefined,
@@ -79,7 +84,8 @@ function parseArgs(args: string[]): {
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "use" && result.command === "profile" && !result.useProfile) {
+    if(arg==="--objective" || arg==="--summary"){const value=args[++i];if(!value || value.startsWith("--"))throw new Error("Missing handoff text"); result[arg==="--objective"?"objective":"summary"]=value;}
+    else if (arg === "use" && result.command === "profile" && !result.useProfile) {
       const value = args[++i];
       if (!value || value.startsWith("-")) throw new Error("Profile name required");
       result.useProfile = value;
@@ -168,6 +174,11 @@ async function main(argv: string[], io: Io): Promise<number> {
     throw new Error("--global and --project-only are mutually exclusive");
 
   switch (args.command) {
+    case "handoff": {
+      const root=await discoverProject(args.dir,resolveContextHome(args.home));
+      if(!root)throw new Error("Initialize a project before handoff.");
+      io.stdout(await buildHandoff(root,args.objective,args.summary)); return 0;
+    }
     case "profile": {
       if (args.useProfile) await setProjectProfile(args.dir, resolveContextHome(args.home), args.useProfile);
       const workspace = await loadWorkspace(args);

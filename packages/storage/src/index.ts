@@ -6,3 +6,6 @@ export * from "./collections.js";
 export * from "./export-plan.js";
 export * from "./project-registry.js";
 export { listReusableBlocks } from "./blocks.js";
+export { discoverModels, generateProposal } from "./ai-provider.js";
+export { aiHistory, type AiEvent } from "./ai-history.js";
+export { scanRepository, buildHandoff, type Evidence } from "./repo-scan.js";

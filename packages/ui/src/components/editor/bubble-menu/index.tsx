@@ -3,15 +3,17 @@ import type { Editor } from "@tiptap/react";
 import { BubbleMenu as TiptapBubbleMenu } from "@tiptap/react/menus";
 import { useCallback } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Separator } from "../ui";
 import { ColorSelector } from "./color-selector";
 import { TextButtons, getTextItems } from "./text-buttons";
 
 export interface BubbleMenuProps {
   editor: Editor | null;
+  onEnhanceSelection?: (text: string) => void;
 }
 
-export const BubbleMenu = ({ editor }: BubbleMenuProps) => {
+export const BubbleMenu = ({ editor, onEnhanceSelection }: BubbleMenuProps) => {
   const shouldShow = useCallback(
     ({
       editor: ed,
@@ -58,6 +60,19 @@ export const BubbleMenu = ({ editor }: BubbleMenuProps) => {
       shouldShow={shouldShow}
     >
       <div className="rte-bubble-menu flex h-10 animate-rte-bubble-pop-in rounded-lg border border-[color-mix(in_srgb,var(--border)_60%,transparent)] bg-popover px-1 text-popover-foreground shadow-[0_8px_30px_-12px_rgb(0_0_0/0.15)] items-center">
+        {onEnhanceSelection && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              onEnhanceSelection(editor.state.doc.textBetween(from, to, "\n"));
+            }}
+          >
+            Enhance selection
+          </Button>
+        )}
         {hasText && <TextButtons editor={editor} />}
         {hasText && hasColor && <Separator />}
         {hasColor && <ColorSelector editor={editor} />}

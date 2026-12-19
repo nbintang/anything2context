@@ -107,3 +107,29 @@ docker run -p 3000:3000 -v ~/.contextant:/data ghcr.io/<org>/contextant
 - Versi dikelola dengan Changesets: `pnpm changeset` lalu `pnpm changeset version` dan publish.
 - Sebelum rilis pertama: cek `npm view contextant`. Jika nama terpakai, pakai scope seperti `@namamu/contextant`.
 - Pastikan `npx contextant` jalan di Windows, macOS, dan Linux.
+
+### Enhancement AI (pengembangan v0.4)
+
+Di Settings global, buka **Manage AI provider settings**, lalu **Edit configuration**. Tinjau diff sebelum menyimpan ke `ai/providers.yaml`. Pengaturan AI proyek berada di `.contextant/ai.yaml`. Jika file AI belum ada, editor membaca `settings.ai` dari konfigurasi umum. Contoh untuk server model pada mesin yang sama:
+
+```yaml
+schema_version: 1
+settings:
+  ai:
+    policy: local-only
+    provider: local
+    model: example-model
+    providers:
+      local:
+        endpoint: http://127.0.0.1:1234/v1
+```
+
+Isi `model` dengan ID persis dari endpoint, termasuk alias kustom. Gunakan **Test connection and list models** di pengaturan proyek untuk melihat ID. HTTP `localhost` terhubung ke `127.0.0.1`. Untuk endpoint eksternal gunakan HTTPS dan kebijakan `ask`. Tambahkan `credential_env` pada entri provider jika perlu autentikasi. Nilainya nama variabel lingkungan proses CLI. Kebijakan `trusted` memerlukan ID provider dalam daftar global `settings.ai.trusted`. Proyek dapat memilih provider, model dan mempersempit kebijakan.
+
+Buka dokumen proyek yang sudah disimpan. Pilih teks dalam mode Markdown atau gunakan seluruh dokumen. Tinjau tujuan, model dan teks sebelum **Approve and send**. **Apply reviewed changes** menyimpan hasil melalui pemeriksaan revisi editor. **Cancel** membuang proposal. Setelah pengiriman, provider mungkin sudah memproses permintaan. Simpan salinan dokumen sebelum menerapkan perubahan jika memerlukan pemulihan setelah simpan.
+
+### Builder, drift dan handoff offline (pengembangan v0.5)
+
+Buka dokumen proyek, pilih **Review repository evidence**, lalu **Suggest Memory Bank update**. Hasil menjadi draf Markdown. Tinjau diff editor dan simpan untuk mencatat baseline. **Ignore** dan **Mark as intentional** mengikat keputusan ke fingerprint bukti. Perubahan bukti membuka temuan kembali.
+
+Jalankan `ctxt handoff --dir <proyek> --objective "Tujuan" --summary "Ringkasan disetujui"` untuk mencetak Markdown. Tanpa Git atau ringkasan, bagian terkait menunjukkan data yang belum tersedia.

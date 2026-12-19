@@ -12,3 +12,5 @@ export {
 } from "./layering/resolve-project-context.js";
 export { renderContextMarkdown } from "./render/render-context.js";
 export { scanSecrets, type SecretFinding } from "./secrets/scan-secrets.js";
+export { resolveAiSettings } from "./ai-settings.js";
+export { inspectMemoryBank, memoryBankDraft } from "./memory-bank.js";

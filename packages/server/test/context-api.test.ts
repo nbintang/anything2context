@@ -334,3 +334,90 @@ it("rejects an export approval when its source changes after preview", async () 
   ).toBe(412);
   await expect(readFile(join(root, "AGENTS.md"), "utf8")).rejects.toThrow();
 });
+
+it("binds AI approval to a project revision and writes only after diff review", async () => {
+  const { createServer } = await import("node:http");
+  let requests = 0;
+  const server = createServer((req, res) => {
+    requests++;
+    expect(req.url).toBe("/v1/chat/completions");
+    res.end(
+      JSON.stringify({ choices: [{ message: { content: "Reviewed text" } }] }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing fixture address");
+    const home = join(project, "global");
+    const root = join(project, "example");
+    await initialize(home, "global");
+    await initialize(join(root, ".contextant"), "project");
+    await registerProject(home, root);
+    const hybrid = createApp(home, join(project, "ui"));
+    const records = await (
+      await hybrid.request(host + "/api/project-records")
+    ).json();
+    const query = new URLSearchParams({
+      projectId: records.projects[0].id,
+      path: "context/project.md",
+    });
+    const url = (route: string) => host + "/api/" + route + "?" + query;
+    const read = async () => (await hybrid.request(url("context"))).json();
+    const original = await read();
+    const call = (route: string, method = "POST") =>
+      hybrid.request(url(route), {
+        method,
+        headers: {
+          "content-type": "application/json",
+          "if-match": original.revision,
+        },
+        body: "{}",
+      });
+    expect((await call("ai/preflight")).status).toBe(422);
+    await writeFile(
+      join(home, "config.yaml"),
+      JSON.stringify({
+        schema_version: 1,
+        settings: {
+          ai: {
+            policy: "local-only",
+            provider: "fixture",
+            model: "local",
+            providers: {
+              fixture: { endpoint: "http://127.0.0.1:" + address.port + "/v1" },
+            },
+          },
+        },
+      }),
+    );
+    const preview = await (await call("ai/preflight")).json();
+    expect(preview.payload.messages[1].content).toBe(original.body);
+    const proposal = "ai/proposal/" + preview.token;
+    expect((await call(proposal, "PUT")).status).toBe(412);
+    const cancelled = await (await call("ai/preflight")).json();
+    expect(
+      (await call("ai/proposal/" + cancelled.token, "DELETE")).status,
+    ).toBe(204);
+    expect((await call("ai/proposal/" + cancelled.token)).status).toBe(412);
+    const stale = await (await call("ai/preflight")).json();
+    expect(requests).toBe(0);
+    expect((await (await call(proposal)).json()).diff).toContain(
+      "Reviewed text",
+    );
+    expect((await read()).body).toBe(original.body);
+    expect((await call(proposal, "PUT")).status).toBe(200);
+    expect((await read()).body).toBe("Reviewed text");
+    expect((await call(proposal, "PUT")).status).toBe(412);
+    expect((await call("ai/proposal/" + stale.token)).status).toBe(412);
+    const history = await (await hybrid.request(url("ai/history"))).json();
+    expect(history.entries).toHaveLength(1);
+    expect(history.entries[0].status).toBe("applied");
+    expect(JSON.stringify(history)).not.toContain("Reviewed text");
+    expect(requests).toBe(1);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

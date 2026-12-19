@@ -5,10 +5,17 @@ import {
   parseProfile,
   renderContextMarkdown,
   renderDiff,
+  inspectMemoryBank,
+  memoryBankDraft,
 } from "@contextant/core";
 import {
   ContextStoreError,
   createContextStore,
+  discoverModels,
+  aiHistory,
+  scanRepository,
+  type AiEvent,
+  generateProposal,
   registeredProjects,
   initialize,
   setProjectProfile,
@@ -29,9 +36,13 @@ import {
 } from "@contextant/storage";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { readFile, readdir, copyFile, constants } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { exportAdapters, renderTargets } from "@contextant/adapters";
-import { parseConfiguration, scanSecrets } from "@contextant/core";
+import {
+  parseConfiguration,
+  resolveAiSettings,
+  scanSecrets,
+} from "@contextant/core";
 import {
   planExport,
   applyExport,
@@ -360,10 +371,392 @@ export function createApp(contextHome: string, uiRoot: string) {
     ]);
     return c.json({ global, projects });
   });
+  function configName(root: string, ai: boolean) {
+    return ai
+      ? root === contextHome
+        ? "ai/providers.yaml"
+        : "ai.yaml"
+      : "config.yaml";
+  }
+  async function readSettings(root: string) {
+    const dedicated = await safePath(root, join(root, configName(root, true)));
+    if (await exists(dedicated))
+      return parseConfiguration(await readFile(dedicated, "utf8")).settings;
+    const path = await safePath(root, join(root, "config.yaml"));
+    return parseConfiguration(
+      (await exists(path)) ? await readFile(path, "utf8") : undefined,
+    ).settings;
+  }
+  async function aiConfig(project: string) {
+    try {
+      return resolveAiSettings(
+        await readSettings(contextHome),
+        await readSettings(join(project, ".contextant")),
+      );
+    } catch {
+      throw new ContextStoreError(422, "Invalid AI configuration.");
+    }
+  }
+  const pending = new Map<
+    string,
+    {
+      project: string;
+      id: string;
+      path: string;
+      revision: string;
+      binding: string;
+      start: number;
+      end: number;
+      expires: number;
+      state: "preview" | "running" | "review";
+      controller: AbortController;
+      proposal?: string;
+      event: AiEvent;
+    }
+  >();
+  function expireAi() {
+    for (const [token, row] of pending)
+      if (row.expires <= Date.now()) {
+        row.controller.abort();
+        pending.delete(token);
+      }
+  }
+  async function prepareAi(c: Context, start?: number, end?: number) {
+    const project = await selection(c);
+    const id = c.req.query("projectId");
+    if (!project || !id)
+      throw new ContextStoreError(400, "Select a registered project.");
+    const ai = await aiConfig(project);
+    if (!ai.enabled || !ai.provider || !ai.model)
+      throw new ContextStoreError(
+        422,
+        "AI disabled or provider/model unavailable.",
+      );
+    const path = getPath(c);
+    const revision = c.req.header("if-match") ?? "";
+    const doc = await (await getStore(c)).readVersion(path, revision);
+    if (!ai.provider.local && doc.metadata.visibility === "private")
+      throw new ContextStoreError(422, "Private document excluded.");
+    const a = start ?? 0,
+      b = end ?? doc.body.length;
+    if (
+      !Number.isSafeInteger(a) ||
+      !Number.isSafeInteger(b) ||
+      a < 0 ||
+      b <= a ||
+      b > doc.body.length
+    )
+      throw new ContextStoreError(400, "Invalid selection.");
+    const content = doc.body.slice(a, b);
+    // Retain surrounding assignment syntax when only a credential value is selected.
+    const lineStart =
+      Math.max(
+        doc.body.lastIndexOf("\n", a - 1),
+        doc.body.lastIndexOf("\r", a - 1),
+      ) + 1;
+    const nextBreak = doc.body.slice(b).search(/[\r\n]/);
+    if (
+      scanSecrets(
+        doc.body.slice(lineStart, nextBreak === -1 ? undefined : b + nextBreak),
+      ).length ||
+      scanSecrets(content).length
+    )
+      throw new ContextStoreError(422, "Secret detected.");
+    const payload = {
+      model: ai.model,
+      ...(ai.provider.streaming ? { stream: true } : {}),
+      messages: [
+        {
+          role: "system",
+          content:
+            "Improve clarity of the supplied Markdown. Preserve source facts. Return replacement Markdown only.",
+        },
+        { role: "user", content },
+      ],
+    };
+    return {
+      project,
+      id,
+      path,
+      revision,
+      start: a,
+      end: b,
+      ai,
+      provider: ai.provider,
+      body: doc.body,
+      payload,
+      binding: JSON.stringify([ai, payload]),
+    };
+  }
+  app.post("/api/ai/models", async (c) => {
+    const project = await selection(c);
+    if (!project) return c.json({ error: "Select a project." }, 400);
+    const ai = await aiConfig(project);
+    if (!ai.enabled || !ai.provider)
+      return c.json({ error: "AI disabled." }, 422);
+    return c.json({
+      models: await discoverModels(ai.provider, AbortSignal.timeout(15000)),
+      capabilities: {
+        modelListing: "verified",
+        generation: "unknown",
+        streaming: "unknown",
+      },
+    });
+  });
+  app.post("/api/ai/preflight", bodyLimit({ maxSize: 2048 }), async (c) => {
+    expireAi();
+    if (pending.size >= 32)
+      return c.json({ error: "Too many pending requests." }, 429);
+    const input = await c.req.json().catch(() => null);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      (input.start === undefined) !== (input.end === undefined) ||
+      input.start === null ||
+      input.end === null
+    )
+      return c.json({ error: "Invalid selection." }, 400);
+    const { project, id, path, revision, start, end, ai, payload, binding } =
+      await prepareAi(c, input.start, input.end);
+    const token = randomUUID();
+    pending.set(token, {
+      project,
+      id,
+      path,
+      revision,
+      start,
+      end,
+      binding,
+      event: {
+        requestId: token,
+        projectId: id,
+        provider: String(ai.id),
+        model: payload.model,
+        mode: input.start === undefined ? "document" : "selection",
+        timestamp: Date.now(),
+        status: "running",
+      },
+      state: "preview",
+      expires: Date.now() + 300000,
+      controller: new AbortController(),
+    });
+    setTimeout(expireAi, 300001).unref();
+    return c.json({
+      token,
+      path,
+      revision,
+      endpoint: ai.provider?.endpoint,
+      exclusions: [
+        "Other documents",
+        ...(input.start !== undefined ? ["Unselected text"] : []),
+      ],
+      payload,
+      estimatedTokens: Math.ceil(JSON.stringify(payload).length / 4),
+      estimatedCost: null,
+      secretFindings: 0,
+    });
+  });
+  app.on(["POST", "PUT", "DELETE"], "/api/ai/proposal/:token", async (c) => {
+    expireAi();
+    const token = c.req.param("token"),
+      row = pending.get(token);
+    if (
+      !row ||
+      row.id !== c.req.query("projectId") ||
+      row.project !== (await selection(c)) ||
+      row.path !== getPath(c) ||
+      row.revision !== c.req.header("if-match")
+    )
+      return c.json({ error: "Expired or stale request." }, 412);
+    if (c.req.method === "DELETE") {
+      row.controller.abort();
+      pending.delete(token);
+      return c.body(null, 204);
+    }
+    const p = await prepareAi(c, row.start, row.end);
+    if (row.binding !== p.binding || pending.get(token) !== row)
+      return c.json({ error: "Review configuration again." }, 412);
+    if (c.req.method === "PUT") {
+      if (row.state !== "review" || !row.proposal)
+        return c.json({ error: "Review required." }, 412);
+      pending.delete(token);
+      if (scanSecrets(row.proposal).length)
+        return c.json({ error: "Secret detected." }, 422);
+      const revision = await (
+        await getStore(c)
+      ).write(row.path, row.revision, row.proposal);
+      await aiHistory(contextHome, row.id, {
+        event: { ...row.event, status: "applied", timestamp: Date.now() },
+      });
+      return c.json({ revision });
+    }
+    if (row.state !== "preview")
+      return c.json({ error: "Fresh preflight required." }, 412);
+    row.state = "running";
+    const record = (status: AiEvent["status"]) =>
+      aiHistory(contextHome, row.id, {
+        event: { ...row.event, timestamp: Date.now(), status },
+      });
+
+    const signal = AbortSignal.any([
+      row.controller.signal,
+      AbortSignal.timeout(30000),
+      c.req.raw.signal,
+    ]);
+    try {
+      await record("running");
+      const authorized = await prepareAi(c, row.start, row.end);
+      if (authorized.binding !== row.binding)
+        throw new ContextStoreError(412, "Request changed.");
+      signal.throwIfAborted();
+      const { text, usage } = await generateProposal(
+        p.provider,
+        p.payload,
+        signal,
+      );
+      row.event.usage = usage;
+      row.event.costEstimated = false;
+      const current = await prepareAi(c, row.start, row.end);
+      if (
+        signal.aborted ||
+        pending.get(token) !== row ||
+        current.binding !== row.binding
+      )
+        throw new ContextStoreError(412, "Request changed.");
+      const proposal =
+        p.body.slice(0, row.start) + text + p.body.slice(row.end);
+      if (scanSecrets(proposal).length)
+        throw new ContextStoreError(422, "Secret detected in proposal.");
+      row.proposal = proposal;
+      await record("review");
+      signal.throwIfAborted();
+      row.state = "review";
+      return c.json({ diff: preview(p.body, proposal) });
+    } catch (error) {
+      pending.delete(token);
+      row.event.errorCategory = signal.aborted
+        ? signal.reason?.name === "TimeoutError"
+          ? "timeout"
+          : "cancelled"
+        : error instanceof ContextStoreError && error.status === 412
+          ? "stale"
+          : error instanceof Error && /credentials/i.test(error.message)
+            ? "credentials"
+            : error instanceof Error && /rate limit/i.test(error.message)
+              ? "rate-limit"
+              : error instanceof Error &&
+                  /Invalid proposal|Invalid provider response|too large/i.test(
+                    error.message,
+                  )
+                ? "invalid-response"
+                : error instanceof Error && /transport/i.test(error.message)
+                  ? "transport"
+                  : "provider";
+      await record(
+        signal.aborted
+          ? signal.reason?.name === "TimeoutError"
+            ? "timeout"
+            : "cancelled"
+          : error instanceof ContextStoreError && error.status === 412
+            ? "stale"
+            : "failed",
+      );
+      if (signal.aborted)
+        throw new ContextStoreError(422, "Request cancelled or timed out.");
+      throw error;
+    }
+  });
+  app.on(
+    ["GET", "PUT", "DELETE"],
+    "/api/ai/history",
+    bodyLimit({ maxSize: 1024 }),
+    async (c) => {
+      const id = c.req.query("projectId");
+      if (!id || !(await selection(c)))
+        return c.json({ error: "Select a project." }, 400);
+      if (c.req.method === "DELETE")
+        return c.json(
+          await aiHistory(contextHome, id, {
+            remove: c.req.query("requestId") ?? null,
+          }),
+        );
+      if (c.req.method === "PUT") {
+        const data = await c.req.json().catch(() => null);
+        if (typeof data?.enabled !== "boolean")
+          return c.json({ error: "History preference required." }, 400);
+        return c.json(
+          await aiHistory(contextHome, id, { enabled: data.enabled }),
+        );
+      }
+      return c.json(await aiHistory(contextHome, id));
+    },
+  );
+  app.post("/api/builder", bodyLimit({ maxSize: 2048 }), async (c) => {
+    const project = await selection(c);
+    if (!project) return c.json({ error: "Select a project." }, 400);
+    const doc = await (
+      await getStore(c)
+    ).readVersion(getPath(c), c.req.header("if-match") ?? "");
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data !== "object")
+      return c.json({ error: "Invalid review." }, 400);
+    const facts = await scanRepository(project);
+    const review = inspectMemoryBank(doc.body, facts);
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify(review))
+      .digest("hex");
+    if (data.action === "review") return c.json({ ...review, fingerprint });
+    if (data.fingerprint !== fingerprint)
+      return c.json(
+        { error: "Repository evidence changed. Review again." },
+        412,
+      );
+    if (review.conflict)
+      return c.json(
+        { error: "Resolve conflicting evidence in Markdown." },
+        412,
+      );
+    if (
+      !["update", "ignore", "intentional"].includes(data.action) ||
+      (data.action !== "update" &&
+        !review.findings.some((f) => f.path === data.path))
+    )
+      return c.json({ error: "Invalid finding." }, 400);
+    return c.json({
+      body: memoryBankDraft(
+        doc.body,
+        facts,
+        data.action === "update"
+          ? undefined
+          : { path: data.path, action: data.action },
+      ),
+    });
+  });
+  app.get("/api/ai/settings", async (c) => {
+    const project = await selection(c);
+    try {
+      const ai = resolveAiSettings(
+        await readSettings(contextHome),
+        project ? await readSettings(join(project, ".contextant")) : {},
+      );
+      return c.json({
+        enabled: ai.enabled,
+        requiresApproval: ai.requiresApproval,
+        endpoint: ai.provider?.endpoint,
+        model: ai.model,
+      });
+    } catch {
+      return c.json({ error: "Invalid AI configuration." }, 422);
+    }
+  });
   app.get("/api/settings", async (c) => {
     const project = await selection(c);
     const root = project ? join(project, ".contextant") : contextHome;
-    const path = await safePath(root, join(root, "config.yaml"));
+    const path = await safePath(
+      root,
+      join(root, configName(root, c.req.query("section") === "ai")),
+    );
     return c.json({
       source: (await exists(path))
         ? await readFile(path, "utf8")
@@ -387,7 +780,9 @@ export function createApp(contextHome: string, uiRoot: string) {
     const source = data.source,
       before = data.before;
     try {
-      parseConfiguration(source);
+      const settings = parseConfiguration(source).settings;
+      if (project) resolveAiSettings(await readSettings(contextHome), settings);
+      else resolveAiSettings(settings, {});
     } catch (error) {
       throw new ContextStoreError(
         422,
@@ -397,7 +792,10 @@ export function createApp(contextHome: string, uiRoot: string) {
     if (scanSecrets(source).length)
       return c.json({ error: "Secrets are not allowed in configuration" }, 422);
     const operation = settingsWrite.then(async () => {
-      const path = await safePath(root, join(root, "config.yaml"));
+      const path = await safePath(
+        root,
+        join(root, configName(root, c.req.query("section") === "ai")),
+      );
       const current = (await exists(path))
         ? await readFile(path, "utf8")
         : "schema_version: 1\n";

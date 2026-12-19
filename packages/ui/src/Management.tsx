@@ -26,6 +26,8 @@ import {
   useResource,
 } from "./workspace";
 
+import { ProviderSettings } from "./ProviderSettings";
+
 export function SettingsWorkspace({
   id,
   theme,
@@ -43,8 +45,10 @@ export function SettingsWorkspace({
   onSaved: () => void;
   refresh: number;
 }) {
+  const [aiFile, setAiFile] = useState(false);
+  const settingsUrl = api("settings", id, aiFile ? { section: "ai" } : {});
   const data = useResource<{ source: string; path: string }>(
-    api("settings", id),
+    settingsUrl,
     refresh,
   );
   const [draft, setDraft] = useState<{ source: string; before: string }>();
@@ -75,7 +79,7 @@ export function SettingsWorkspace({
     setBusy(true);
     setError("");
     try {
-      await contextRequest(api("settings", id), json("PUT", draft));
+      await contextRequest(settingsUrl, json("PUT", draft));
       setDraft(undefined);
       setDirty(false);
       toast.add({ title: "Configuration saved", type: "success" });
@@ -90,6 +94,7 @@ export function SettingsWorkspace({
   }
   return (
     <section className="flex max-w-4xl flex-col gap-6">
+      {id && <ProviderSettings key={id} id={id} refresh={refresh} />}
       {!id && (
         <section className="flex flex-wrap items-center justify-between gap-3 border-b pb-5">
           <div>
@@ -119,13 +124,25 @@ export function SettingsWorkspace({
       <section className="flex flex-col gap-4">
         <div>
           <h2 className="font-semibold">
-            {id ? "Project configuration" : "Global configuration"}
+            {aiFile
+              ? "AI provider configuration"
+              : id
+                ? "Project configuration"
+                : "Global configuration"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Edit inheritance, agent targets, and skill activation in
-            config.yaml.
+            {aiFile
+              ? "Configure provider references and privacy in settings.ai."
+              : "Edit inheritance, agent targets, and skill activation in config.yaml."}
           </p>
         </div>
+        <Button
+          variant="outline"
+          disabled={!!draft || busy}
+          onClick={() => setAiFile(!aiFile)}
+        >
+          {aiFile ? "Show general settings" : "Manage AI provider settings"}
+        </Button>
         {data.error && <InlineError>{data.error}</InlineError>}
         {!data.data && !data.error && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -200,7 +217,7 @@ export function SettingsWorkspace({
           <AlertDialogHeader>
             <AlertDialogTitle>Review configuration</AlertDialogTitle>
             <AlertDialogDescription>
-              Confirm the changes to config.yaml.
+              Confirm the changes to {data.data?.path}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <pre

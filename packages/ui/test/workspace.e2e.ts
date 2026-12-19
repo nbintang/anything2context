@@ -1,4 +1,7 @@
-import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { execFileSync, spawn } from "node:child_process";
+import { createServer as createSecureServer } from "node:https";
+import { existsSync } from "node:fs";
 import { once } from "node:events";
 import {
   mkdir,
@@ -39,7 +42,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const child = spawn(
       process.execPath,
       [cli, "ui", "--home", home, "--port", "0"],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, NODE_EXTRA_CA_CERTS: cert },
+      },
     );
     child.stderr
       .setEncoding("utf8")
@@ -112,6 +118,33 @@ test("workspace shell manages two isolated projects and preserves the active pro
       .getByRole("button", { name: target, exact: true })
       .click();
   }
+  const cert = join(root, "fixture.pem"),
+    key = join(root, "fixture-key.pem");
+  const bundled = join(
+    process.env.ProgramFiles ?? "C:/Program Files",
+    "Git/usr/bin/openssl.exe",
+  );
+  execFileSync(
+    process.platform === "win32" && existsSync(bundled) ? bundled : "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "ignore", windowsHide: true },
+  );
   let server = await start();
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -163,6 +196,74 @@ test("workspace shell manages two isolated projects and preserves the active pro
       }),
     ).toHaveCount(0);
     await capture("05-context-editor");
+    for (const external of [false, true]) {
+      const text = external
+        ? "Reviewed HTTPS fixture"
+        : "Reviewed local fixture";
+      const responseBody = JSON.stringify({
+        choices: [{ message: { content: text } }],
+      });
+      const model = external
+        ? createSecureServer(
+            { cert: await readFile(cert), key: await readFile(key) },
+            (_req, res) => res.end(responseBody),
+          )
+        : createServer((_req, res) => res.end(responseBody));
+      await new Promise<void>((r) => model.listen(0, "127.0.0.1", r));
+      const config = join(home, "ai", "providers.yaml");
+      await mkdir(join(home, "ai"), { recursive: true });
+      try {
+        const addr = model.address();
+        if (!addr || typeof addr === "string")
+          throw new Error("Missing fixture address");
+        const endpoint =
+          (external ? "https://localhost:" : "http://127.0.0.1:") +
+          addr.port +
+          "/v1";
+        await writeFile(
+          config,
+          JSON.stringify({
+            schema_version: 1,
+            settings: {
+              ai: {
+                policy: external ? "ask" : "local-only",
+                provider: "fixture",
+                model: "fixture",
+                providers: { fixture: { endpoint } },
+              },
+            },
+          }),
+        );
+        await content.getByRole("button", { name: "Enhance document" }).click();
+        await expect(
+          content.getByText(endpoint, { exact: false }),
+        ).toBeVisible();
+        await content.getByRole("button", { name: "Approve and send" }).click();
+        await expect(
+          content.getByRole("button", { name: "Apply reviewed changes" }),
+        ).toBeVisible();
+        const target = join(second, ".contextant/context/project.md");
+        expect(await readFile(target, "utf8")).not.toContain(text);
+        await content
+          .getByRole("button", { name: "Apply reviewed changes" })
+          .click();
+        await expect.poll(() => readFile(target, "utf8")).toContain(text);
+      } finally {
+        model.closeAllConnections();
+        await new Promise<void>((r) => model.close(() => r()));
+        await rm(config, { force: true });
+      }
+    }
+    await content
+      .getByRole("button", { name: "Review repository evidence" })
+      .click();
+    await content
+      .getByRole("button", { name: "Suggest Memory Bank update" })
+      .click();
+    await expect(
+      content.getByRole("textbox", { name: "Isi Markdown" }),
+    ).toHaveValue(/Memory Bank/);
+    await content.getByRole("button", { name: "Buang draf" }).click();
     await content
       .getByRole("button", { name: "Markdown", exact: true })
       .click();
