@@ -1,3 +1,4 @@
+import { matchesProfile, type ContextProfile } from "../profiles.js";
 import type { ContextDocument } from "../document/context-document.js";
 import { mergeSettings, type Configuration } from "../config.js";
 
@@ -24,7 +25,10 @@ export interface Resolution {
 }
 
 /** Layers are ordered by precedence; IDs identify explicit document overrides. */
-export function resolveContext(layers: ContextLayer[]): Resolution {
+export function resolveContext(
+  layers: ContextLayer[],
+  profile: ContextProfile = "development",
+): Resolution {
   const entries = new Map<string, ContextEntry[]>();
   const overridden: ContextEntry[] = [];
   const diagnostics: Resolution["diagnostics"] = [];
@@ -38,6 +42,8 @@ export function resolveContext(layers: ContextLayer[]): Resolution {
       const { id, scope } = entry.document.frontmatter;
       if (scope !== layer.scope || entry.scope !== layer.scope)
         throw new Error(`Scope mismatch: ${entry.source}`);
+      if (!matchesProfile(entry.document.frontmatter.profiles, profile))
+        continue;
       if (ids.has(id))
         throw new Error(`Duplicate document ID in ${scope}: ${id}`);
       ids.add(id);

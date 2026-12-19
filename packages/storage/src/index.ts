@@ -5,3 +5,4 @@ export * from "./workspace.js";
 export * from "./collections.js";
 export * from "./export-plan.js";
 export * from "./project-registry.js";
+export { listReusableBlocks } from "./blocks.js";

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useState, type Ref } from "react";
 import { Braces, Eye, ListChecks, Save } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -11,6 +11,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "@/components/ui/toast";
+import { api, type DraftHandle } from "./workspace";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,13 +25,15 @@ import { contextRequest, type ContextSource } from "./context-api";
 export function ContextEditor({
   path,
   onDirtyChange,
-  project,
+  projectId,
+  draftHandle,
 }: {
   path: string;
   onDirtyChange: (dirty: boolean) => void;
-  project?: string;
+  projectId: string;
+  draftHandle: Ref<DraftHandle>;
 }) {
-  const url = `/api/context?${new URLSearchParams({ path, ...(project ? { project } : {}) })}`;
+  const url = api("context", projectId, { path });
   const [source, setSource] = useState<ContextSource>();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<"visual" | "markdown" | "form">("visual");
@@ -36,7 +41,11 @@ export function ContextEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [review, setReview] = useState<{ diff: string; body: string }>();
+  const [review, setReview] = useState<{
+    diff: string;
+    body: string;
+    afterSave?: () => void;
+  }>();
   const dirty = source !== undefined && draft !== source.body;
 
   useEffect(() => {
@@ -62,7 +71,11 @@ export function ContextEditor({
     setLoad((count) => count + 1);
   }
 
-  async function submit(method: "POST" | "PUT", body: string) {
+  async function submit(
+    method: "POST" | "PUT",
+    body: string,
+    afterSave?: () => void,
+  ) {
     if (!source) return;
     setBusy(true);
     setError("");
@@ -78,14 +91,16 @@ export function ContextEditor({
     try {
       if (method === "POST") {
         const { diff } = await contextRequest<{ diff: string }>(url, options);
-        setReview({ body, diff });
+        setReview({ body, diff, afterSave });
       } else {
         const { revision } = await contextRequest<{ revision: string }>(
           url,
           options,
         );
-        setSource({ body, revision });
+        setSource({ ...source, body, revision });
         setNotice("Tersimpan di disk.");
+        toast.add({ title: "Document saved", type: "success" });
+        afterSave?.();
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Permintaan gagal.");
@@ -95,16 +110,32 @@ export function ContextEditor({
     }
   }
 
+  useImperativeHandle(draftHandle, () => ({
+    review: (afterSave) => {
+      void submit("POST", draft, afterSave);
+    },
+    discard: reload,
+  }));
+
   return (
     <section className="min-w-0" aria-label="Editor konteks">
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div className="min-w-0">
           <p className="mb-1 break-all font-mono text-xs text-muted-foreground">
             .contextant/{path}
           </p>
-          <h1 className="break-all text-3xl font-semibold tracking-tight">
+          <h1 className="break-all text-xl font-semibold tracking-tight">
             {path.split("/").at(-1)}
           </h1>
+          {source?.metadata && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline">{source.metadata.scope}</Badge>
+              <Badge variant="outline">{source.metadata.visibility}</Badge>
+              <span className="text-xs text-muted-foreground">
+                Updated {source.metadata.updated_at.slice(0, 10)}
+              </span>
+            </div>
+          )}
         </div>
         {source && (
           <div className="flex flex-wrap items-center gap-2">
@@ -223,7 +254,7 @@ export function ContextEditor({
             <AlertDialogAction
               disabled={busy || !review}
               onClick={() => {
-                if (review) void submit("PUT", review.body);
+                if (review) void submit("PUT", review.body, review.afterSave);
               }}
             >
               {busy ? "Menyimpan…" : "Simpan ke disk"}

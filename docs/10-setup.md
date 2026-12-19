@@ -4,7 +4,7 @@ Perintah dan versi library bisa berubah. Jika ada error, cek dokumentasi resmi v
 
 ## Prasyarat
 
-- Node.js 26 LTS (26.13 atau versi patch yang lebih baru)
+- Node.js 26.14.0 untuk development dan CI, minimum 26.13.0 untuk paket CLI
 - pnpm 11.22.0 (sesuai `packageManager` di root `package.json`)
 - Git
 
@@ -13,6 +13,7 @@ Perintah dan versi library bisa berubah. Jika ada error, cek dokumentasi resmi v
 ```bash
 git clone https://github.com/nbintang/contextant.git
 cd contextant
+node scripts/check-runtime.mjs
 pnpm install --frozen-lockfile
 ```
 

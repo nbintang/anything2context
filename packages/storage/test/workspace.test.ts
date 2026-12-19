@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  createContextStore,
   initialize,
   discoverProject,
   loadWorkspace,
@@ -162,4 +163,63 @@ it("rejects traversal and linked paths, preserves authored files, protects stale
   await writeFile(file, "External change");
   await expect(applyExport(project, second)).rejects.toThrow(/changed/);
   expect(await readFile(file, "utf8")).toBe("External change");
+});
+
+it("expands exact block pins without exposing private library content", async () => {
+  await initialize(home, "global");
+  const local = join(project, ".contextant");
+  await initialize(local, "project");
+  const source = join(local, "context", "project.md");
+  await writeFile(
+    source,
+    (await readFile(source, "utf8")).replace(
+      "type: context",
+      'type: context\nincludes: ["style@1.0.0"]',
+    ),
+  );
+  const folder = join(home, "blocks", "style");
+  await mkdir(folder, { recursive: true });
+  const block =
+    "---\nid: style\nname: Style\ntags: []\nversion: 1.0.0\nscope: global\ntype: context\nvisibility: shared\nschema_version: 1\nupdated_at: 2026-12-19\n---\nPinned body";
+  const file = join(folder, "1.0.0.md");
+  await writeFile(file, block);
+  await writeFile(
+    join(folder, "1.1.0.md"),
+    block.replace("1.0.0", "1.1.0").replace("Pinned body", "Other body"),
+  );
+  const workspace = await loadWorkspace({ home, dir: project });
+  expect(workspace.blocks[0]?.latest).toBe("1.1.0");
+  expect(workspace.resolution.documents.at(-1)?.body).toContain("Pinned body");
+  await writeFile(
+    file,
+    block.replace("visibility: shared", "visibility: private"),
+  );
+  await expect(loadWorkspace({ home, dir: project })).rejects.toThrow(
+    "more private",
+  );
+  await writeFile(
+    source,
+    (await readFile(source, "utf8")).replace(
+      "type: context",
+      "type: context\nprofiles: [debugging]",
+    ),
+  );
+  expect((await loadWorkspace({ home, dir: project })).blocks).toEqual([]);
+  await expect(
+    loadWorkspace({ home, dir: project, profile: "debugging" }),
+  ).rejects.toThrow("more private");
+});
+
+it("keeps legacy documents in the resolver when creating a new context source", async () => {
+  await mkdir(home);
+  const existing =
+    "---\nid: legacy\ntype: context\nscope: global\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-19\n---\nLegacy instructions.";
+  await writeFile(join(home, "legacy.md"), existing);
+  const store = createContextStore(home);
+  expect(await store.create("additional", "global")).toBe("additional.md");
+  const workspace = await loadWorkspace({ home, global: true });
+  expect(
+    workspace.resolution.documents.map((document) => document.frontmatter.id),
+  ).toEqual(["additional", "legacy"]);
+  expect(await readFile(join(home, "legacy.md"), "utf8")).toBe(existing);
 });

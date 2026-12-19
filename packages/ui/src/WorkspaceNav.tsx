@@ -1,56 +1,364 @@
 import { useState } from "react";
-import { Archive, BookOpen, Boxes, ChevronRight, Ellipsis, FileText, Folder, FolderOpen, FolderPlus, Globe2, Layers3, LayoutDashboard, ListChecks, Moon, PanelLeftClose, Pencil, Plug, Plus, RefreshCw, Search, Settings2, Sun, Trash2, Upload } from "lucide-react";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  Archive,
+  BookOpen,
+  Boxes,
+  ChevronRight,
+  Ellipsis,
+  FileText,
+  Folder,
+  FolderOpen,
+  Globe2,
+  Layers3,
+  LayoutDashboard,
+  ListChecks,
+  Pencil,
+  Plug,
+  Plus,
+  RefreshCw,
+  Settings2,
+  Trash2,
+  Upload,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
+import type { Location, Page, ProjectAction, ProjectRecord } from "./workspace";
 
-export interface ProjectRecord { id:string; name:string; path:string; available:boolean }
-export type ProjectAction = "rename" | "relocate" | "remove";
-export const pageNames:Record<string,string> = {overview:"Overview",context:"Context",skills:"Skills",rules:"Rules",integrations:"Integrations",settings:"Settings",templates:"Templates",export:"Export"};
-const projectLinks = [["overview","Overview",LayoutDashboard],["context","Context",FileText],["skills","Skills",Boxes],["rules","Rules",ListChecks],["integrations","Integrations",Plug],["settings","Settings",Settings2]] as const;
-const generalLinks = [["overview","Overview",LayoutDashboard],["context","Global Context",Globe2],["skills","Skills Library",Boxes],["templates","Templates",BookOpen]] as const;
-const systemLinks = [["integrations","Agent Integrations",Plug],["settings","Settings",Settings2]] as const;
-export function WorkspaceNav(props:{
- projects:ProjectRecord[]; loading:boolean; error:string; retry:()=>void; projectId:string; page:string; expanded:string[];
- dark:boolean; setDark:(value:boolean)=>void; navigate:(id:string,page:string)=>void; toggle:(id:string)=>void;
- add:()=>void; action:(project:ProjectRecord,action:ProjectAction)=>void; refresh:(project:ProjectRecord)=>void; close?:()=>void;
-}) {
- const [search,setSearch] = useState("");
- const {projectId,page,projects} = props;
- const showSearch = projects.length >= 6;
- function navLinks(links:readonly (readonly [string,string,typeof Folder])[], id:string) {
-   return links.map(([key,label,Icon])=><button type="button" key={key} className="ws-navlink" aria-current={id===projectId && page===key ? "page":undefined} onClick={()=>props.navigate(id,key)}><Icon aria-hidden="true"/>{label}</button>);
- }
- return <aside className="ws-side">
-  <div className="ws-brand"><span className="ws-mark"><Layers3 size={23} strokeWidth={2.15}/></span><strong>Contextant</strong>{props.close && <button className="ws-icon ml-auto" aria-label="Close navigation" onClick={props.close}><PanelLeftClose/></button>}</div>
-  <nav aria-label="Workspace navigation" className="ws-nav">
-    <section className="ws-general"><h2>General</h2>{navLinks(generalLinks,"")}</section>
-    <section className="ws-projects"><div className="ws-labelrow"><h2>Projects</h2><button className="ws-icon" aria-label="Add a project" onClick={props.add}><Plus/></button></div>
-    {showSearch && <label className="ws-search"><Search size={14}/><input aria-label="Search projects" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
-    {props.error && <div role="alert" className="ws-message">{props.error} <button onClick={props.retry}>Retry</button></div>}
-    {props.loading && <p className="ws-message" role="status">Loading projects…</p>}
-    {!props.error && !props.loading && !projects.length && <p className="ws-message">No projects registered</p>}
-    {projects.filter(project=>!showSearch || (project.name+" "+project.path).toLowerCase().includes(search.toLowerCase())).map(project=>{
-     const open=props.expanded.includes(project.id);
-     return <div className="ws-project" key={project.id}>
-      <div className="ws-projectrow" data-selected={projectId===project.id}><button type="button" aria-label={project.name} aria-expanded={open} className="ws-projectname" title={project.path} onClick={()=>props.toggle(project.id)}>
-      <ChevronRight className={open?"ws-chevron ws-open":"ws-chevron"}/>{open?<FolderOpen/>:<Folder/>}<span><b>{project.name}</b><small>{project.available ? project.path : "Directory unavailable"}</small></span></button>
-      <DropdownMenu><DropdownMenuTrigger className="ws-icon" aria-label={"Actions for "+project.name}><Ellipsis/></DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-44">
-        <DropdownMenuItem onClick={()=>props.navigate(project.id,"overview")}><FolderOpen/>Open project</DropdownMenuItem>
-        <DropdownMenuItem onClick={()=>props.action(project,"rename")}><Pencil/>Rename project</DropdownMenuItem>
-        <DropdownMenuItem onClick={()=>props.navigate(project.id,"settings")}><Settings2/>Edit settings</DropdownMenuItem>
-        <DropdownMenuItem onClick={()=>props.refresh(project)}><RefreshCw/>Refresh context</DropdownMenuItem>
-        <DropdownMenuItem onClick={()=>props.action(project,"relocate")}><Archive/>Change location</DropdownMenuItem>
-        <DropdownMenuItem onClick={()=>props.navigate(project.id,"export")}><Upload/>Export context</DropdownMenuItem>
-        <DropdownMenuSeparator/><DropdownMenuItem variant="destructive" onClick={()=>props.action(project,"remove")}><Trash2/>Remove project</DropdownMenuItem>
-      </DropdownMenuContent></DropdownMenu></div>
-      {open && <div role="group" aria-label={project.name+" navigation"} className="ws-subnav">{navLinks(projectLinks,project.id)}</div>}
-     </div>;
-    })}
-    {showSearch && search && !projects.some(p=>(p.name+" "+p.path).toLowerCase().includes(search.toLowerCase())) && <p className="ws-message">No matching projects</p>}
-    <button className="ws-add" onClick={props.add}><FolderPlus/>Add Project</button>
-    </section>
-    <section className="ws-system">{navLinks(systemLinks,"")}</section>
-  </nav>
-  <div className="ws-theme"><span>Appearance</span><div>{([["Light theme",false,Sun],["Dark theme",true,Moon]] as const).map(([label,dark,Icon])=><button key={label} className="ws-icon" title={label} aria-label={label} aria-pressed={props.dark===dark} onClick={()=>props.setDark(dark)}><Icon/></button>)}</div></div>
- </aside>
+const general = [
+  ["overview", "Overview", LayoutDashboard],
+  ["context", "Global Context", Globe2],
+  ["skills", "Skills Library", Boxes],
+  ["templates", "Templates & Blocks", BookOpen],
+] as const;
+const projectPages = [
+  ["overview", "Overview", LayoutDashboard],
+  ["context", "Context Editor", FileText],
+  ["profiles", "Profiles", SlidersHorizontal],
+  ["skills", "Skills", Boxes],
+  ["rules", "Rules", ListChecks],
+  ["integrations", "Integrations", Plug],
+  ["settings", "Settings", Settings2],
+] as const;
+
+export interface ProjectControls {
+  navigate: (location: Location) => void;
+  action: (record: ProjectRecord, action: ProjectAction) => void;
+  refresh: (record: ProjectRecord) => void;
+}
+
+export function ProjectMenu({
+  record,
+  navigate,
+  action,
+  refresh,
+  sidebar,
+}: ProjectControls & { record: ProjectRecord; sidebar?: boolean }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={"Actions for " + record.name}
+        render={
+          sidebar ? (
+            <SidebarMenuAction />
+          ) : (
+            <Button variant="ghost" size="icon-sm" />
+          )
+        }
+      >
+        <Ellipsis aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            onClick={() => navigate({ id: record.id, page: "overview" })}
+          >
+            <FolderOpen /> Open Project
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => action(record, "rename")}>
+            <Pencil /> Rename Project
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!record.available}
+            onClick={() => navigate({ id: record.id, page: "settings" })}
+          >
+            <Settings2 /> Project Settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => action(record, "relocate")}>
+            <Archive /> Relocate Project
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => refresh(record)}>
+            <RefreshCw /> Refresh Project
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!record.available}
+            onClick={() => navigate({ id: record.id, page: "export" })}
+          >
+            <Upload /> Export Context
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => action(record, "remove")}
+          >
+            <Trash2 /> Remove from Contextant
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function WorkspaceNav(
+  props: ProjectControls & {
+    location: Location;
+    records: ProjectRecord[];
+    loading: boolean;
+    error?: string;
+    expanded: string[];
+    toggle: (id: string) => void;
+    add: () => void;
+    reload: () => void;
+  },
+) {
+  const [search, setSearch] = useState("");
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const collapsed = !isMobile && state === "collapsed";
+  const { location, records } = props;
+  function open(next: Location) {
+    setOpenMobile(false);
+    props.navigate(next);
+  }
+  function add() {
+    setOpenMobile(false);
+    props.add();
+  }
+  function link(
+    id: string,
+    page: Page,
+    label: string,
+    Icon: typeof Folder,
+    child = false,
+  ) {
+    const active =
+      id === location.id &&
+      (location.page === page ||
+        (page === "context" &&
+          (location.page === "resolved" || location.page === "export")));
+    return (
+      <SidebarMenuItem key={page}>
+        <SidebarMenuButton
+          size="sm"
+          isActive={active}
+          tooltip={label}
+          aria-label={label}
+          aria-current={active ? "page" : undefined}
+          className={cn(child && "pl-3")}
+          onClick={() => open({ id, page })}
+        >
+          <Icon aria-hidden="true" />
+          <span>{label}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  }
+  const visible = records.filter((record) =>
+    (record.name + " " + record.path)
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  return (
+    <Sidebar collapsible="icon" aria-label="Workspace sidebar">
+      <SidebarHeader className="h-13 justify-center border-b border-sidebar-border px-3">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Contextant Overview"
+              aria-label="Contextant Overview"
+              onClick={() => open({ id: "", page: "overview" })}
+            >
+              <span className="workspace-mark">
+                <Layers3 aria-hidden="true" />
+              </span>
+              <span className="font-semibold tracking-tight">Contextant</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        {isMobile && (
+          <SidebarTrigger
+            className="absolute top-3 right-3"
+            aria-label="Close navigation"
+          />
+        )}
+      </SidebarHeader>
+      <SidebarContent className="gap-2 py-2">
+        <nav aria-label="Workspace navigation">
+          <SidebarGroup>
+            <SidebarGroupLabel>General</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {general.map(([page, label, icon]) =>
+                  link("", page, label, icon),
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup>
+            <SidebarGroupLabel>Projects</SidebarGroupLabel>
+            <SidebarGroupAction
+              aria-label="Add a project"
+              title="Add a project"
+              onClick={add}
+            >
+              <Plus />
+            </SidebarGroupAction>
+            <SidebarGroupContent>
+              {!collapsed && records.length >= 6 && (
+                <Input
+                  aria-label="Search projects"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search projects"
+                  className="mb-2"
+                />
+              )}
+              {!collapsed && props.loading && (
+                <p
+                  role="status"
+                  className="px-2 py-1 text-xs text-muted-foreground"
+                >
+                  Loading projects…
+                </p>
+              )}
+              {!collapsed && props.error && (
+                <div className="px-2 text-xs" role="alert">
+                  {props.error}{" "}
+                  <Button size="xs" variant="outline" onClick={props.reload}>
+                    Retry
+                  </Button>
+                </div>
+              )}
+              {!collapsed &&
+                !props.loading &&
+                !props.error &&
+                !visible.length && (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    {records.length
+                      ? "No matching projects"
+                      : "No projects registered"}
+                  </p>
+                )}
+              <SidebarMenu>
+                {visible.map((record) => {
+                  const expanded =
+                    !collapsed && props.expanded.includes(record.id);
+                  return (
+                    <SidebarMenuItem key={record.id}>
+                      <div className="relative">
+                        <SidebarMenuButton
+                          isActive={record.id === location.id}
+                          tooltip={record.name}
+                          aria-label={record.name}
+                          aria-expanded={collapsed ? undefined : expanded}
+                          className="group-data-[collapsible=icon]:pr-2 pr-8"
+                          onClick={() =>
+                            collapsed
+                              ? open({ id: record.id, page: "overview" })
+                              : props.toggle(record.id)
+                          }
+                        >
+                          {expanded ? <FolderOpen /> : <Folder />}
+                          <span>{record.name}</span>
+                          {!collapsed && (
+                            <ChevronRight
+                              className={cn("ml-auto", expanded && "rotate-90")}
+                            />
+                          )}
+                        </SidebarMenuButton>
+                        <ProjectMenu
+                          {...props}
+                          navigate={open}
+                          record={record}
+                          sidebar
+                        />
+                      </div>
+                      {expanded && (
+                        <SidebarMenu
+                          aria-label={record.name + " pages"}
+                          className="my-1 ml-3 w-auto border-l border-sidebar-border pl-1"
+                        >
+                          {projectPages
+                            .filter(
+                              ([page]) =>
+                                record.available || page === "overview",
+                            )
+                            .map(([page, label, icon]) =>
+                              link(record.id, page, label, icon, true),
+                            )}
+                        </SidebarMenu>
+                      )}
+                    </SidebarMenuItem>
+                  );
+                })}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    tooltip="Add Project"
+                    aria-label="Add Project"
+                    onClick={add}
+                  >
+                    <Plus />
+                    <span>Add Project</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </nav>
+      </SidebarContent>
+      <SidebarFooter className="gap-2 border-t border-sidebar-border pt-2">
+        <SidebarMenu>
+          {link("", "settings", "Settings", Settings2)}
+          {link("", "integrations", "Agent Integrations", Plug)}
+        </SidebarMenu>
+        {!collapsed && (
+          <div className="px-2 pb-1">
+            <Badge variant="outline">
+              <span className="size-1.5 rounded-full bg-primary" /> Local
+              Workspace
+            </Badge>
+          </div>
+        )}
+      </SidebarFooter>
+      <SidebarRail aria-label="Toggle workspace navigation" />
+    </Sidebar>
+  );
 }

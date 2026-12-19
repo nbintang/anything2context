@@ -204,3 +204,133 @@ it("adds a line boundary when writing after an EOF frontmatter delimiter", async
   expect(await readFile(document, "utf8")).toBe(prefix.trimEnd() + "\n# New");
   expect((await app.request(endpoint)).status).toBe(200);
 });
+it("initializes, renames and forgets a project without removing its files", async () => {
+  const path = join(project, "registered");
+  await mkdir(path);
+  const request = (route: string, method: string, body?: object) =>
+    app.request(host + "/api/" + route, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect(
+    (await (await request("project-records/inspect", "POST", { path })).json())
+      .initialized,
+  ).toBe(false);
+  expect(
+    (
+      await request("project-records", "POST", {
+        path,
+        name: "Example",
+        initialize: false,
+      })
+    ).status,
+  ).toBe(400);
+  const created = await request("project-records", "POST", {
+    path,
+    name: "Example",
+    initialize: true,
+  });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  expect(
+    (await request("active-project", "PUT", { project: path })).status,
+  ).toBe(200);
+  expect(
+    (await request("project-records/" + id, "PATCH", { name: "Renamed" }))
+      .status,
+  ).toBe(200);
+  const restarted = createApp(
+    join(project, ".contextant"),
+    join(project, "ui"),
+  );
+  expect(
+    await (await restarted.request(host + "/api/active-project")).json(),
+  ).toEqual({ project: path, projectId: id });
+  expect((await request("project-records/" + id, "DELETE")).status).toBe(204);
+  expect(await (await request("active-project", "GET")).json()).toEqual({
+    project: "",
+    projectId: "",
+  });
+  expect(
+    await readFile(join(path, ".contextant", "config.yaml"), "utf8"),
+  ).toContain("schema_version");
+});
+
+it("creates private scope-owned documents by project ID and rejects path escapes and duplicates", async () => {
+  const root = join(project, "scoped");
+  await initialize(join(root, ".contextant"), "project");
+  const contextHome = join(project, "scoped-home");
+  await initialize(contextHome, "global");
+  const scoped = createApp(contextHome, join(project, "ui"));
+  await registerProject(contextHome, root);
+  const registry = await (
+    await scoped.request(host + "/api/project-records")
+  ).json();
+  const id = registry.projects[0].id;
+  const query = new URLSearchParams({ projectId: id });
+  const create = (name: string, search = query) =>
+    scoped.request(host + "/api/contexts?" + search, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: name }),
+    });
+  expect((await create("../outside")).status).toBe(400);
+  expect(
+    (
+      await create(
+        "architecture",
+        new URLSearchParams({ projectId: "unknown" }),
+      )
+    ).status,
+  ).toBe(404);
+  expect((await create("architecture")).status).toBe(201);
+  expect((await create("architecture")).status).toBe(412);
+  const context = join(root, ".contextant", "context", "architecture.md");
+  const source = await readFile(context, "utf8");
+  expect(source).toContain("scope: project");
+  expect(source).toContain("visibility: private");
+  expect(source).toContain("schema_version: 1");
+  expect(
+    (await scoped.request(host + "/api/context?path=context/architecture.md"))
+      .status,
+  ).toBe(404);
+  const overview = await (await scoped.request(host + "/api/overview")).json();
+  expect(overview.projects[0].summary.documents).toBe(2);
+});
+
+it("rejects an export approval when its source changes after preview", async () => {
+  const root = join(project, "export-project");
+  const home = join(project, "export-home");
+  await initialize(home, "global");
+  await initialize(join(root, ".contextant"), "project");
+  await registerProject(home, root);
+  const workspace = createApp(home, join(project, "ui"));
+  const url = host + "/api/export?" + new URLSearchParams({ project: root });
+  const response = await workspace.request(url, { method: "POST" });
+  const { files, token } = await response.json();
+  expect(files).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: "AGENTS.md",
+        target: "agents-md",
+        existing: false,
+        status: "changed",
+      }),
+    ]),
+  );
+  const source = join(root, ".contextant", "context", "project.md");
+  await writeFile(
+    source,
+    (await readFile(source, "utf8")) + "\nNew context after preview.\n",
+  );
+  expect(
+    (
+      await workspace.request(url, {
+        method: "PUT",
+        headers: { "If-Match": token },
+      })
+    ).status,
+  ).toBe(412);
+  await expect(readFile(join(root, "AGENTS.md"), "utf8")).rejects.toThrow();
+});

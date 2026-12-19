@@ -17,6 +17,9 @@ import {
 } from "node:path";
 import {
   parseConfiguration,
+  parseProfile,
+  parseYaml,
+  object,
   parseContext,
   parseSkill,
   resolveContext,
@@ -27,8 +30,9 @@ import {
   scanSecrets,
   type ContextLayer,
 } from "@contextant/core";
+import { expandBlocks } from "./blocks.js";
 import { resolveContextHome } from "./context-home.js";
-import { findMarkdownFiles } from "./files.js";
+import { findMarkdownFiles, writeFileAtomic } from "./files.js";
 
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -165,12 +169,20 @@ export async function loadLayer(
   }
   return { scope, config, entries };
 }
+export async function setProjectProfile(dir: string | undefined, home: string, value: string) {
+  const profile = parseProfile(value);
+  const root = await discoverProject(dir, home);
+  if (!root) throw new Error("No initialized project found");
+  const path = await safePath(root, join(root, ".contextant", "profile.local.yaml"));
+  await writeFileAtomic(path, serializeYaml({schema_version: 1, profile}), 0o600);
+}
 export async function loadWorkspace(
   options: {
     home?: string;
     dir?: string;
     global?: boolean;
     projectOnly?: boolean;
+    profile?: string;
   } = {},
 ) {
   const home = resolveContextHome(options.home);
@@ -193,7 +205,13 @@ export async function loadWorkspace(
       : []),
     ...(local ? [local] : []),
   ];
-  const resolution = resolveContext(layers);
+  const saved = project && options.profile === undefined
+    ? await optional(await safePath(project, join(project, ".contextant", "profile.local.yaml"))) : undefined;
+  const state = saved === undefined ? undefined : object(parseYaml(saved));
+  if (state && state.schema_version !== 1) throw new Error("Unsupported profile schema_version");
+  const profile = parseProfile(options.profile ?? state?.profile ?? "development");
+  const blocks = await expandBlocks(home, layers, inherit, profile);
+  const resolution = resolveContext(layers, profile);
   const skillSources = [];
   for (const [root, scope] of [
     [home, "global"],
@@ -220,6 +238,8 @@ export async function loadWorkspace(
     project,
     layers,
     resolution,
+    blocks,
+    profile,
     skills,
     targets: local?.config.targets.length
       ? local.config.targets

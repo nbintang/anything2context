@@ -2,12 +2,13 @@
 import { startUiServer } from "@contextant/server";
 import {
   resolveContextHome,
+  setProjectProfile,
   loadWorkspace,
   registeredProjects,
   registerProject,
   migrate,
 } from "@contextant/storage";
-import { renderContextMarkdown } from "@contextant/core";
+import { contextProfiles, renderContextMarkdown } from "@contextant/core";
 import { validateExport } from "@contextant/storage";
 import { join } from "node:path";
 import { access } from "node:fs/promises";
@@ -23,6 +24,7 @@ const USAGE = `Usage: contextant <command> [options]
 Commands:
   setup     Initialize global configuration
   init      Initialize project (.contextant/); --global aliases setup
+  profile   List profiles or select one with profile use <name>
   status    Inspect scopes, settings, sources and diagnostics
   resolve   Show resolved context; --global or --project-only
   lint      Validate context and report conflicts
@@ -51,6 +53,8 @@ function parseArgs(args: string[]): {
   home?: string;
   port?: string;
   targets?: string[];
+  profile?: string;
+  useProfile?: string;
   assumeYes: boolean;
   help: boolean;
   version: boolean;
@@ -60,6 +64,8 @@ function parseArgs(args: string[]): {
 } {
   const result = {
     command: undefined as string | undefined,
+    profile: undefined as string | undefined,
+    useProfile: undefined as string | undefined,
     dir: undefined as string | undefined,
     home: undefined as string | undefined,
     port: undefined as string | undefined,
@@ -73,7 +79,15 @@ function parseArgs(args: string[]): {
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--help" || arg === "-h") result.help = true;
+    if (arg === "use" && result.command === "profile" && !result.useProfile) {
+      const value = args[++i];
+      if (!value || value.startsWith("-")) throw new Error("Profile name required");
+      result.useProfile = value;
+    } else if (arg === "--profile") {
+      const value = args[++i];
+      if (!value || value.startsWith("-")) throw new Error("Profile name required");
+      result.profile = value;
+    } else if (arg === "--help" || arg === "-h") result.help = true;
     else if (arg === "--version" || arg === "-v") result.version = true;
     else if (arg === "--yes" || arg === "-y") result.assumeYes = true;
     else if (arg === "--global") result.global = true;
@@ -154,6 +168,12 @@ async function main(argv: string[], io: Io): Promise<number> {
     throw new Error("--global and --project-only are mutually exclusive");
 
   switch (args.command) {
+    case "profile": {
+      if (args.useProfile) await setProjectProfile(args.dir, resolveContextHome(args.home), args.useProfile);
+      const workspace = await loadWorkspace(args);
+      io.stdout(JSON.stringify({ active: workspace.profile, profiles: contextProfiles }) + "\n");
+      return 0;
+    }
     case "setup":
       return runInit(io, { ...args, global: true });
     case "init":
@@ -217,6 +237,7 @@ async function main(argv: string[], io: Io): Promise<number> {
         assumeYes: args.assumeYes,
         global: args.global,
         projectOnly: args.projectOnly,
+        profile: args.profile,
         includePrivate: args.includePrivate,
       });
     case "ui": {

@@ -12,6 +12,7 @@ export interface ExportOptions {
   dir?: string;
   global?: boolean;
   projectOnly?: boolean;
+  profile?: string;
   includePrivate?: boolean;
   targets?: readonly string[];
   assumeYes?: boolean;

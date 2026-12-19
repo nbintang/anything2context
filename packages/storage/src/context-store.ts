@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { readContextSource } from "@contextant/core";
+import { readContextSource, serializeYaml } from "@contextant/core";
 import { findMarkdownFiles, writeFileAtomic } from "./files.js";
 import { resolveContextHome } from "./context-home.js";
+import { exists, safePath } from "./workspace.js";
 
 const maxFileBytes = 512 * 1024;
 const ignoredDirectories = new Set(["node_modules", "dist", "build"]);
@@ -86,6 +87,7 @@ export function createContextStore(home?: string) {
         path,
         mode: info.mode & 0o777,
         prefix: parsed.prefix,
+        metadata: parsed.document.frontmatter,
         body: parsed.document.body,
         revision: makeRevision(source),
       };
@@ -109,6 +111,51 @@ export function createContextStore(home?: string) {
   }
 
   return {
+    async create(id: string, scope: "global" | "project") {
+      if (
+        !/^[a-z0-9][a-z0-9-]{0,79}$/.test(id) ||
+        /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(id)
+      )
+        throw new ContextStoreError(
+          400,
+          "Use 1–80 lowercase letters, numbers or hyphens for the document name.",
+        );
+      const folder = await safePath(root, join(root, "context"));
+      // Introducing the canonical directory must not hide legacy resolver inputs.
+      const canonical = await findMarkdownFiles(folder);
+      const legacy = await findMarkdownFiles(
+        await safePath(root, join(root, "global")),
+      );
+      const hasRootMarkdown =
+        (await exists(root)) &&
+        (await findMarkdownFiles(root)).some(
+          (file) => !relative(root, file).includes(sep),
+        );
+      const name =
+        !canonical.length && (legacy.length || hasRootMarkdown)
+          ? `${id}.md`
+          : `context/${id}.md`;
+      const path = await safePath(root, join(root, name));
+      const source = `---\n${serializeYaml({ id, type: "context", scope, visibility: "private", schema_version: 1, updated_at: new Date().toISOString().slice(0, 10) })}---\n\n# ${id.replaceAll("-", " ")}\n`;
+      await mkdir(name.startsWith("context/") ? folder : root, {
+        recursive: true,
+      });
+      try {
+        await writeFile(path, source, { flag: "wx", mode: 0o600 });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "EEXIST"
+        )
+          throw new ContextStoreError(
+            412,
+            "A document with that name already exists.",
+          );
+        throw error;
+      }
+      return name;
+    },
     async list() {
       try {
         await checkRoot();

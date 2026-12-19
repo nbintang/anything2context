@@ -70,3 +70,9 @@ Global preferences start private; project examples start shared. Export excludes
 When canonical `context/` has no Markdown, the loader reads root `*.md` and legacy `global/**/*.md`. Setup preserves these sources and avoids creating a competing example. Migration previews and copies legacy Markdown into `context/` without altering bytes, IDs, scope or originals. Originals act as retained backups. Existing identical destinations are skipped; conflicting destinations fail before copies start. Canonical context takes precedence after migration.
 
 Use `migrate --global` or `migrate --dir <project>` to preview; add `--yes` to copy. Skills are not moved or deleted. Keep private files, credentials, local settings, backups and caches outside versioned context or under ignored paths.
+
+## Profiles and reusable blocks
+
+The optional `profiles` frontmatter list selects development, debugging, code-review, testing, refactoring, deployment, or documentation. Documents without this key apply to every profile. Use `ctxt profile use debugging` in a project or `ctxt resolve --profile testing` for a single invocation. The worktree selection lives in `.contextant/profile.local.yaml`.
+
+Store shared blocks under `<home>/blocks/<id>/<major.minor.patch>.md` as global context documents with additional `name`, `version`, and `tags` metadata. A context document can specify `includes: ["error-handling@1.0.0"]`. The loader expands the pinned body in list order, records the source and latest available version in `ctxt status`, and rejects missing pins, nested includes, disabled inheritance, secrets, or widening a block's visibility. Editing a context document edits its source, preserving its includes.

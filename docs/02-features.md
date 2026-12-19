@@ -2,7 +2,7 @@
 
 Contextant dirancang sebagai *open-source context engineering platform* untuk mengembangkan, memelihara, memvalidasi, mendistribusikan, dan mengevaluasi konteks lintas AI agent (*Bring your own AI. Own your context. Use any agent*). Seluruh fitur inti berjalan secara *local-first* tanpa mewajibkan API key atau layanan cloud terpusat; kemampuan AI bersifat opsional dengan pendekatan BYOK/BYOM.
 
-Setiap modul punya fase rilis di `06-roadmap.md`. Refaktor hybrid yang diminta pengguna menambahkan Global + Project, discovery, resolusi bersumber, skills lokal, dan UI multi-proyek. Scope Workspace/Folder/Task, registry daring, MCP, serta modul lanjutan (Maintenance, Swarm, Evaluation, dan Context Intelligence) masuk dalam rencana pengembangan bertahap.
+Urutan implementasi dan status rilis mengikuti [roadmap](06-roadmap.md). Foundation multi-proyek, profil dan blok reusable masuk v0.3. Provider Manager dan enhancement dasar masuk v0.4. Wizard, drift dan handoff dasar masuk v0.5. Swarm, evaluasi A/B, intelligence lanjutan dan Model Routing memiliki gerbang terpisah dari kesiapan produksi v1.0.
 
 ---
 

@@ -142,3 +142,9 @@ See [architecture](docs/03-architecture.md), [data model](docs/04-data-model.md)
 ## License
 
 MIT.
+
+### Project profiles and reusable context
+
+Open **Add Project** in the editor sidebar to browse or enter a local directory. Inspect it, then register the existing project or confirm initialization. Rename changes the registry label. Relocate points the same record to its new directory. Remove forgets the registration and preserves the files.
+
+Use the **Context profile** selector or run `ctxt profile use debugging`. Documents can declare `profiles: [debugging, testing]`; untagged documents apply to every profile. For one invocation, use `ctxt resolve --profile testing`. Reusable blocks use exact versions in an `includes` list. See the [data model](docs/04-data-model.md#profiles-and-reusable-blocks) for the library layout and visibility rules.

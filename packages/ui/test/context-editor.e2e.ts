@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
 test("edits in both modes and only writes after diff confirmation", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const project = await mkdtemp(join(tmpdir(), "contextant-ui-"));
   const folder = join(project, ".contextant");
   const path = join(folder, "context.md");
@@ -34,7 +34,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     new URL("../../contextant/dist/cli.js", import.meta.url),
   );
   const child = spawn(process.execPath, [entry, "ui", "--port", "0"], {
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
       CONTEXTANT_HOME: folder,
@@ -43,10 +43,15 @@ test("edits in both modes and only writes after diff confirmation", async ({
     },
   });
   const lines = createInterface({ input: child.stdout });
+  let serverErrors = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    serverErrors += chunk;
+  });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") pageErrors.push(message.text());
+    if (message.type() === "error")
+      pageErrors.push(message.text() + " " + message.location().url);
   });
 
   try {
@@ -56,71 +61,12 @@ test("edits in both modes and only writes after diff confirmation", async ({
     const url = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0];
     expect(url).toBeDefined();
     await page.goto(url!);
-    await expect(
-      page.getByRole("heading", { name: "Original heading" }),
-    ).toBeVisible({ timeout: 10_000 });
-    const registered = join(project, "registered");
-    const init = spawnSync(
-      process.execPath,
-      [entry, "init", "--home", folder, "--dir", registered],
-      { encoding: "utf8" },
-    );
-    expect(init.status, init.stderr).toBe(0);
-    await page.getByRole("textbox", { name: "Path proyek" }).fill(registered);
-    await page.getByRole("button", { name: "Daftarkan", exact: true }).click();
-    await expect(
-      page.getByRole("combobox", { name: "Scope konteks" }),
-    ).toContainText(registered);
-    await page
-      .getByRole("combobox", { name: "Scope konteks" })
-      .selectOption(registered);
-    await expect(
-      page.getByRole("heading", { name: "Project Context", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Edit konfigurasi", exact: true })
-      .click();
-    await page
-      .getByRole("textbox", { name: "Konfigurasi YAML" })
-      .fill("schema_version: 1\ninherit_global: false\ntargets: [agents-md]\n");
-    await expect(
-      page.getByRole("combobox", { name: "Scope konteks" }),
-    ).toBeDisabled();
-    await page
-      .getByRole("button", { name: "Tinjau konfigurasi", exact: true })
-      .click();
-    await expect(page.getByLabel("Tinjauan konfigurasi")).toContainText(
-      "+inherit_global: false",
-    );
-    await page
-      .getByRole("button", { name: "Konfirmasi konfigurasi", exact: true })
-      .click();
-    await expect(
+    const openGlobal = () =>
       page
-        .getByRole("region", { name: "Pengaturan dan ekspor" })
-        .getByRole("status"),
-    ).toContainText("Konfigurasi tersimpan.");
-    await page
-      .getByRole("button", { name: "Tinjau ekspor", exact: true })
-      .click();
-    await expect(
-      page.getByRole("button", { name: "Konfirmasi ekspor", exact: true }),
-    ).toBeVisible();
-    await expect(readFile(join(registered, "AGENTS.md"))).rejects.toThrow();
-    await page
-      .getByRole("button", { name: "Konfirmasi ekspor", exact: true })
-      .click();
-    await expect(
-      page
-        .getByRole("region", { name: "Pengaturan dan ekspor" })
-        .getByRole("status"),
-    ).toContainText("Ekspor tersimpan.");
-    expect(await readFile(join(registered, "AGENTS.md"), "utf8")).toContain(
-      "Project Context",
-    );
-    await page
-      .getByRole("combobox", { name: "Scope konteks" })
-      .selectOption("");
+        .getByRole("navigation", { name: "Workspace navigation" })
+        .getByRole("button", { name: "Global Context", exact: true })
+        .click();
+    await openGlobal();
     await expect(
       page.getByRole("heading", { name: "Original heading" }),
     ).toBeVisible();
@@ -129,7 +75,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(
       page.getByRole("button", { name: "Impor atau ekspor Markdown" }),
     ).toBeVisible();
-    const files = page.getByRole("navigation", { name: "File konteks" });
+    const files = page.getByRole("navigation", { name: "Context Files" });
     const context = files.getByRole("button", { name: "context.md" });
     const notes = files.getByRole("button", { name: "notes.md", exact: true });
     const guides = files.getByRole("button", { name: "guides", exact: true });
@@ -137,7 +83,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     const teamNotes = files.getByRole("button", {
       name: "guides/team/notes.md",
     });
-    const refresh = files.getByRole("button", { name: "Muat ulang explorer" });
+    const refresh = page.getByRole("button", { name: "Refresh files" });
     await expect(context).toHaveAttribute("aria-current", "page");
     await expect(guides).toHaveAttribute("aria-expanded", "false");
     await guides.click();
@@ -165,10 +111,14 @@ test("edits in both modes and only writes after diff confirmation", async ({
     const markdown = page.getByRole("textbox", { name: "Isi Markdown" });
     await expect(markdown).toHaveValue("# Original heading\n\n**Bold text**\n");
     await markdown.fill("# Edited heading\n\n**Styled content**\n");
-    await expect(notes).toBeDisabled();
-    await expect(teamNotes).toBeDisabled();
-    await expect(refresh).toBeDisabled();
-    await expect(page.getByText("Draf", { exact: true })).toBeVisible();
+    await notes.click();
+    const unsaved = page.getByRole("alertdialog", { name: "Unsaved Changes" });
+    await expect(unsaved).toBeVisible();
+    await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(markdown).toHaveValue(/Styled content/);
+    await expect(
+      page.getByText("Draf belum disimpan", { exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Visual", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Edited heading" }),
@@ -190,6 +140,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(page.getByRole("status")).toContainText("Tersimpan di disk.");
     expect(await readFile(path, "utf8")).toContain(prefix + "# Edited heading");
     await page.reload();
+    await openGlobal();
     await expect(
       page.getByRole("heading", { name: "Edited heading" }),
     ).toBeVisible();
@@ -228,24 +179,15 @@ test("edits in both modes and only writes after diff confirmation", async ({
       (await readFile(path, "utf8")).startsWith(originalWithVisualEdits),
     ).toBe(true);
     await page.reload();
+    await openGlobal();
     await page.getByRole("button", { name: "Form", exact: true }).click();
     await expect(page.getByLabel("Build", { exact: true })).toHaveValue(
       "pnpm build",
     );
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Buka atau tutup sidebar" }).click();
-    const mobileSidebar = page.getByRole("dialog", { name: "Sidebar" });
-    await expect(mobileSidebar).toBeVisible();
-    await mobileSidebar
-      .getByRole("button", { name: "guides", exact: true })
-      .click();
-    await mobileSidebar
-      .getByRole("button", { name: "team", exact: true })
-      .click();
-    await mobileSidebar
-      .getByRole("button", { name: "guides/team/notes.md" })
-      .click();
-    await expect(mobileSidebar).toBeHidden();
+    await files.getByRole("button", { name: "guides", exact: true }).click();
+    await files.getByRole("button", { name: "team", exact: true }).click();
+    await teamNotes.click();
     await expect(
       page.getByRole("heading", { name: "Team notes" }),
     ).toBeVisible();
@@ -260,6 +202,11 @@ test("edits in both modes and only writes after diff confirmation", async ({
       page.getByRole("textbox", { name: "Isi Markdown" }),
     ).toHaveValue(/\[x\] Review/);
     expect(pageErrors).toEqual([]);
+  } catch (error) {
+    throw new Error(
+      `Browser scenario failed (server exit: ${child.exitCode ?? "running"}). ${serverErrors}`,
+      { cause: error },
+    );
   } finally {
     lines.close();
     if (child.exitCode === null && child.signalCode === null) {

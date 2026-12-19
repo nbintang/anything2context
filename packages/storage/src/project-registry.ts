@@ -79,6 +79,7 @@ export async function readProjectTemplate(home:string,name:string) {
 }
 async function projectRoot(home:string,input:string){
  if(typeof input!=="string" || !isAbsolute(input) || !input.trim()) invalid("Enter the absolute path of an existing local directory.");
+ if(process.platform==="win32" && !/^[a-z]:[\\/]/i.test(input)) invalid("Choose a local drive directory.");
  const selected=await safePath(resolve(input));
  if(!await exists(selected) || !(await lstat(selected)).isDirectory()) invalid("Directory does not exist. Choose an existing local directory.");
  const root=await realpath(selected);

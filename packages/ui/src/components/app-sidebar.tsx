@@ -1,29 +1,15 @@
 import { useMemo, useState } from "react";
-import {
-  ChevronRightIcon,
-  FileIcon,
-  FolderIcon,
-  RefreshCwIcon,
-} from "lucide-react";
+import { ChevronRightIcon, FileIcon, FolderIcon } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupAction,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
-  SidebarRail,
-  useSidebar,
 } from "@/components/ui/sidebar";
 
 type TreeItem = {
@@ -61,98 +47,38 @@ function foldersFirst(items: Map<string, TreeItem>) {
 
 type FileSelection = {
   selected: string | undefined;
-  dirty: boolean;
   onSelect: (path: string) => void;
 };
 
-export function AppSidebar({
+export function ContextFiles({
   files,
-  error,
-  onRefresh,
-  onSelect,
-  dirty,
   selected,
-}: FileSelection & {
-  files: string[] | undefined;
-  error: string;
-  onRefresh: () => void;
-}) {
-  const { setOpenMobile } = useSidebar();
-  const tree = useMemo(() => buildTree(files ?? []), [files]);
-
-  function openFile(path: string) {
-    if (dirty && selected !== path) return;
-    onSelect(path);
-    setOpenMobile(false);
-  }
-
+  onSelect,
+}: FileSelection & { files: string[] }) {
+  const tree = useMemo(() => buildTree(files), [files]);
   return (
-    <Sidebar variant="inset">
-      <SidebarContent>
-        {dirty && selected !== undefined && (
-          <SidebarGroup>
-            <SidebarGroupLabel>Perubahan</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => openFile(selected)}>
-                    <FileIcon aria-hidden="true" />
-                    <span>{selected}</span>
-                  </SidebarMenuButton>
-                  <SidebarMenuBadge>Draf</SidebarMenuBadge>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-        <SidebarGroup role="navigation" aria-label="File konteks">
-          <SidebarGroupLabel>.contextant</SidebarGroupLabel>
-          <SidebarGroupAction
-            aria-label="Muat ulang explorer"
-            title="Muat ulang explorer"
-            disabled={dirty}
-            onClick={onRefresh}
-          >
-            <RefreshCwIcon aria-hidden="true" />
-          </SidebarGroupAction>
-          <SidebarGroupContent>
-            {tree.size ? (
-              <SidebarMenu>
-                {foldersFirst(tree).map((item) => (
-                  <Tree
-                    key={item.path}
-                    item={item}
-                    selected={selected}
-                    dirty={dirty}
-                    onSelect={openFile}
-                  />
-                ))}
-              </SidebarMenu>
-            ) : (
-              <p className="px-2 text-sm text-muted-foreground">
-                {error
-                  ? "Daftar tidak tersedia."
-                  : files
-                    ? "Belum ada file."
-                    : "Memuat file…"}
-              </p>
-            )}
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarRail aria-label="Ubah lebar sidebar" title="Ubah lebar sidebar" />
-    </Sidebar>
+    <SidebarMenu>
+      {foldersFirst(tree).map((item) => (
+        <Tree
+          key={item.path}
+          item={item}
+          selected={selected}
+          onSelect={onSelect}
+        />
+      ))}
+    </SidebarMenu>
   );
 }
 
 function Tree({
   item,
   selected,
-  dirty,
   onSelect,
 }: FileSelection & { item: TreeItem }) {
   const { name, path, children } = item;
-  const [initiallyOpen] = useState(() => selected?.startsWith(path + "/") ?? false);
+  const [initiallyOpen] = useState(
+    () => selected?.startsWith(path + "/") ?? false,
+  );
   if (!children.size) {
     return (
       <SidebarMenuItem>
@@ -161,7 +87,6 @@ function Tree({
           aria-current={path === selected ? "page" : undefined}
           title={path}
           isActive={path === selected}
-          disabled={dirty && path !== selected}
           onClick={() => onSelect(path)}
         >
           <FileIcon aria-hidden="true" />
@@ -192,7 +117,6 @@ function Tree({
                 key={child.path}
                 item={child}
                 selected={selected}
-                dirty={dirty}
                 onSelect={onSelect}
               />
             ))}

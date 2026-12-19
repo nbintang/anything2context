@@ -119,3 +119,12 @@ it("keeps skills inactive, project overrides global and pins versions", () => {
   ).toThrow(/version/);
   expect(() => parseSkill("bad", "bad/SKILL.md", "global")).toThrow();
 });
+
+it("selects matching profile instructions and keeps common context", () => {
+  const common = entry("base", "project", "Shared instructions");
+  const debug = entry("debug", "project", "Debugging instructions");
+  Object.assign(debug.document.frontmatter, { profiles: ["debugging"] });
+  const layer = {scope: "project" as const, config, entries: [common, debug]};
+  expect(resolveContext([layer]).entries).toEqual([common]);
+  expect(resolveContext([layer], "debugging").entries).toEqual([common, debug]);
+});

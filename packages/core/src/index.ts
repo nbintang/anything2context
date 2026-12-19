@@ -1,3 +1,4 @@
+export * from "./profiles.js";
 export type { ContextDocument } from "./document/context-document.js";
 export * from "./config.js";
 export * from "./skills.js";

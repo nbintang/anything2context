@@ -282,3 +282,13 @@ it.each([
   expect(result.stderr).toContain("Nilai diperlukan");
   expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
 });
+it("persists a worktree profile and supports a one-off override", () => {
+  const root = join(userHome, "worktree");
+  mkdirSync(root);
+  expect(runCli(["init"], root).status).toBe(0);
+  expect(runCli(["profile","use","debugging"],root).status).toBe(0);
+  expect(JSON.parse(runCli(["profile"],root).stdout).active).toBe("debugging");
+  expect(JSON.parse(runCli(["profile","--profile","testing"],root).stdout).active).toBe("testing");
+  expect(JSON.parse(runCli(["profile"],root).stdout).active).toBe("debugging");
+  expect(runCli(["profile","use","missing"],root).status).toBe(1);
+});

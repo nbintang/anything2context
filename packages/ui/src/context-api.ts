@@ -1,6 +1,7 @@
 export interface ContextSource {
   body: string;
   revision: string;
+  metadata?: { scope: string; visibility: string; updated_at: string };
 }
 
 export async function contextRequest<T>(

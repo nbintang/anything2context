@@ -2,16 +2,33 @@
 
 Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase aktif terpenuhi. Detail setup ada di `10-setup.md`, struktur di `09-project-structure.md`, aturan kerja di `11-conventions.md`.
 
-| Fase          | Isi                                                          | Hasil                                |
-| ------------- | ------------------------------------------------------------ | ------------------------------------ |
-| **0 — Setup** | Repo, monorepo, tooling, CI                                  | Fondasi siap dipakai                 |
-| **MVP**       | Format internal + ekspor ke `AGENTS.md`, `CLAUDE.md`, Cursor | Nilai inti terbukti                  |
-| **v0.2**      | Server + UI + editor WYSIWYG dengan toggle markdown          | Ramah pemula                         |
-| **v0.3**      | Layering penuh + versioning Git                              | Konteks berlapis dan aman diubah     |
-| **v0.4**      | MCP server                                                   | Agent menarik konteks secara dinamis |
-| **v0.5**      | Skills manager + registry                                    | Ekosistem skills                     |
-| **v0.6**      | Lint + token counter + usulan update dari agent              | Kualitas konteks                     |
-| **v1.0**      | Model routing, kolaborasi, enkripsi opsional                 | Fitur lengkap                        |
+## Gerbang rilis
+
+Fase aktif: **v0.3**. MVP dan v0.2 sudah tersedia. Setiap baris berikut adalah target, bukan klaim dukungan. Prioritas P0–P3 berlaku di dalam fase. Fitur A–I tetap tercantum di [spesifikasi](02-features.md).
+
+| Rilis | Hasil pengguna | Syarat lulus |
+|---|---|---|
+| v0.3 | Sidebar multi-proyek, Add Project, tujuh profil, blok reusable dengan pin versi | Uji registrasi persisten, pilih direktori, init, ganti proyek, rename, relokasi, hapus registrasi tanpa menghapus file, restart, isolasi, dan konflik revisi. |
+| v0.4 | Provider Manager dan enhancement seleksi/dokumen melalui endpoint OpenAI-compatible lokal atau eksternal | BYOK/BYOM, pre-flight, diff dan persetujuan, uji pembatalan, timeout, rate limit, kredensial salah, respons rusak dan revisi stale. |
+| v0.5 | Builder Wizard, template Memory Bank, drift deterministik dan handoff dasar | Fixture scanner lintas stack, lima status drift, review sebelum tulis dan handoff offline. |
+| v0.6 | Lima layer, Import Assistant, Git/snapshot lokal, history, branching dan rollback | Provenance, isolasi worktree, import terklasifikasi dan pemulihan per blok teruji. |
+| v0.7 | Selective sync, push/pull tiga arah, lockfile serta JSON/JSONL, SQLite dan ZIP | Baseline ekspor, output saat ini dan sumber saat ini menghasilkan proposal per blok. Uji round-trip lima adapter dan recovery apply parsial. |
+| v0.8 | MCP stdio dan HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, hanya shared/public untuk remote, paritas resolver dan penolakan akses lintas proyek. |
+| v0.9 | Registry skills komunitas, dependensi, pin commit/versi/checksum | Uji replay lockfile, konflik, siklus dan instalasi terputus. |
+| v0.10 | Context tests, Playground, budget, Health Dashboard, Review Center dan alat produktivitas bagian H | Uji paritas CLI/UI, prioritas required, expiry, watcher, bulk edit dan recovery. |
+| v1.0 | Stabilitas, kompatibilitas, paket siap instal, backup terenkripsi age dan restore | Lulus upgrade rumah data lama, rollback, restore, isolasi proyek, privasi AI dan matriks platform. |
+
+Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki gerbang mandiri. Model Routing opsional. Verifikasi kemampuan tiap provider dengan fixture protokol dan smoke test endpoint sebelum mencantumkan dukungan.
+
+### Status dan batas keamanan
+
+- Sudah tersedia: resolver Global/Project, lima adapter, editor lokal, registrasi proyek melalui path, discovery skills dan migrasi sumber lama.
+- Sidebar editor mendukung registrasi dan inisialisasi dari path, pergantian proyek, rename, relokasi, dan penghapusan registrasi. Pilihan aktif disimpan per home berdasarkan ID proyek. Tujuh profil didukung melalui UI dan CLI. Blok reusable memakai pin versi eksak, validasi visibility, dan notifikasi versi pada sidebar proyek. Rilis menunggu verifikasi matriks platform.
+- Windows dan Ubuntu 24.04 (WSL) sudah lulus suite Node 26.14.0 dan skenario editor Playwright. Paket CLI juga berjalan pada Node 26.13.0 di kedua platform. Hasil macOS masih diperlukan untuk menutup gerbang v0.3.
+- v0.4 bergantung pada identitas proyek, akses sumber dan revisi editor. AI Disabled adalah default. Local Only, Ask Before Sending dan Trusted Providers dijalankan di server. Kredensial berasal dari referensi global. Proyek tidak dapat mengganti tujuan kredensial.
+- Approval mengikat provider, model, payload dan revisi. Retry generasi memerlukan tindakan pengguna. Abaikan respons terlambat setelah timeout/cancel. Jangan terapkan proposal stale.
+- Repo, hasil impor, skills dan output AI adalah data pasif. Enhancement tidak punya akses shell, arbitrary file, konfigurasi provider atau tool eksekusi. Perubahan melalui diff dan approval. Secret scanner berjalan sebelum kirim dan apply.
+- Riwayat AI default hanya metadata lokal: ID permintaan/proyek, provider/model, mode, waktu, status, kategori error, usage dan penanda estimasi biaya. Maksimum 30 hari atau 500 entri per proyek, mana yang tercapai lebih dahulu. Sediakan disable, hapus satu dan bersihkan semua. Payload, kredensial dan respons mentah tidak disimpan.
 
 ## Fase 0 — Setup
 
@@ -47,7 +64,7 @@ Kerjakan berurutan. Jangan mulai fase berikutnya sebelum kriteria selesai fase a
 
 ## Setelah itu
 
-Urutan: layering penuh + Git → MCP → skills → lint. Model routing dikerjakan terakhir, atau dipisah jadi proyek sendiri.
+Ikuti gerbang rilis di atas. Checklist hybrid berikut mencatat fondasi yang sudah ada.
 
 ## Refaktor hybrid — implementasi saat ini
 
