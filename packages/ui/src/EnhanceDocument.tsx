@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
@@ -16,7 +18,15 @@ interface Preview {
   estimatedTokens: number;
   payload: { model: string; messages: { role: string; content: string }[] };
 }
-type Action = "preview" | "send" | "apply" | "cancel";
+interface Review {
+  diff: string;
+  changes: string[];
+  summary: string;
+  recommendations: string[];
+  warnings: string[];
+  conflicts: string[];
+}
+type Action = "preview" | "send" | "apply" | "cancel" | "regenerate";
 
 export function EnhanceDocument({
   projectId,
@@ -24,15 +34,19 @@ export function EnhanceDocument({
   revision,
   selection,
   onSaved,
+  onSkip,
 }: {
   projectId: string;
   path: string;
   revision: string;
   selection?: { start: number; end: number };
   onSaved: () => void;
+  onSkip?: () => void;
 }) {
   const [preview, setPreview] = useState<Preview>();
-  const [diff, setDiff] = useState<string>();
+  const [review, setReview] = useState<Review>();
+  const [included, setIncluded] = useState<number[]>([]);
+  const diff = review?.diff;
   const [pending, setPending] = useState<Action>();
   const busy = pending !== undefined;
   const [error, setError] = useState("");
@@ -46,25 +60,49 @@ export function EnhanceDocument({
     try {
       const options = {
         method:
-          method === "apply" ? "PUT" : method === "cancel" ? "DELETE" : "POST",
+          method === "apply"
+            ? "PUT"
+            : method === "cancel" || method === "regenerate"
+              ? "DELETE"
+              : "POST",
         headers: { "Content-Type": "application/json", "If-Match": revision },
         body:
-          method === "preview" ? JSON.stringify(selection ?? {}) : undefined,
+          method === "preview"
+            ? JSON.stringify(selection ?? {})
+            : method === "apply"
+              ? JSON.stringify({ changes: included })
+              : undefined,
       };
       const url = api(route, projectId, { path });
-      if (method === "cancel") {
+      if (method === "cancel" || method === "regenerate") {
         const response = await fetch(url, options);
         if (!response.ok && response.status !== 412)
           throw new Error("Cancellation failed.");
-        setPreview(undefined);
-        setDiff(undefined);
+        setReview(undefined);
+        if (method === "regenerate")
+          setPreview(
+            await contextRequest<Preview>(
+              api("ai/preflight", projectId, { path }),
+              {
+                ...options,
+                method: "POST",
+                body: JSON.stringify(selection ?? {}),
+              },
+            ),
+          );
+        else setPreview(undefined);
       } else if (method === "preview")
         setPreview(await contextRequest<Preview>(url, options));
       else if (method === "send") {
-        const result = await contextRequest<{ diff: string }>(url, options);
-        if (generation === epoch.current) setDiff(result.diff);
+        const result = await contextRequest<Review>(url, options);
+        if (generation === epoch.current) {
+          setIncluded(result.changes.map((_, index) => index));
+          setReview(result);
+        }
       } else {
         await contextRequest(url, options);
+        setPreview(undefined);
+        setReview(undefined);
         toast.add({ title: "Enhanced document saved", type: "success" });
         onSaved();
       }
@@ -72,7 +110,7 @@ export function EnhanceDocument({
       if (generation === epoch.current) {
         setError(e instanceof Error ? e.message : "Request failed.");
         setPreview(undefined);
-        setDiff(undefined);
+        setReview(undefined);
       }
     } finally {
       if (generation === epoch.current) setPending(undefined);
@@ -95,6 +133,11 @@ export function EnhanceDocument({
           {selection ? "Enhance selection" : "Enhance document"}
         </Button>
       )}
+      {!preview && onSkip && (
+        <Button variant="ghost" disabled={busy} onClick={onSkip}>
+          Skip document
+        </Button>
+      )}
       {preview && (
         <div className="min-w-0 basis-full overflow-hidden rounded-xl border bg-card">
           <header className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
@@ -107,7 +150,7 @@ export function EnhanceDocument({
               <p className="mt-1 text-sm text-muted-foreground">
                 {diff === undefined
                   ? "Check the text below. Approve and send submits it to the provider."
-                  : "Apply the proposal to save it to this document."}
+                  : "Choose which edits to save to this document."}
               </p>
             </div>
             <Badge
@@ -158,26 +201,76 @@ export function EnhanceDocument({
                   ))}
                 </div>
               </>
-            ) : diff ? (
-              <pre
-                tabIndex={0}
-                aria-label="Proposed diff"
-                className="max-h-72 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs"
-              >
-                {diff}
-              </pre>
+            ) : diff && review ? (
+              <div className="flex max-h-96 flex-col gap-3 overflow-auto">
+                {review.summary && <p className="text-sm">{review.summary}</p>}
+                {review.changes.map((change, index) => (
+                  <div
+                    key={index}
+                    className="min-w-0 rounded-lg border bg-muted/40 p-3"
+                  >
+                    <Field orientation="horizontal" className="mb-2">
+                      <FieldLabel>
+                        <Checkbox
+                          checked={included.includes(index)}
+                          disabled={busy}
+                          onCheckedChange={(checked) =>
+                            setIncluded((current) =>
+                              checked
+                                ? [...current, index]
+                                : current.filter((id) => id !== index),
+                            )
+                          }
+                        />
+                        Include change {index + 1}
+                      </FieldLabel>
+                    </Field>
+                    <pre
+                      tabIndex={0}
+                      aria-label={"Diff for change " + (index + 1)}
+                      className="overflow-auto font-mono text-xs"
+                    >
+                      {change}
+                    </pre>
+                  </div>
+                ))}
+              </div>
             ) : (
               <p role="status" className="text-sm">
                 The provider returned identical text.
               </p>
             )}
+            {review &&
+              (
+                [
+                  ["Suggested additional guidelines", review.recommendations],
+                  ["Warnings", review.warnings],
+                  ["Potential conflicts", review.conflicts],
+                ] as const
+              ).map(
+                ([title, notes]) =>
+                  notes.length > 0 && (
+                    <Alert key={title}>
+                      <AlertDescription>
+                        <h3 className="font-medium">{title}</h3>
+                        <ul className="list-disc pl-4">
+                          {notes.map((note, index) => (
+                            <li key={index}>{note}</li>
+                          ))}
+                        </ul>
+                      </AlertDescription>
+                    </Alert>
+                  ),
+              )}
             {pending && (
               <p role="status" className="text-sm text-muted-foreground">
                 {pending === "send"
                   ? "Waiting for the provider. You can cancel this request."
                   : pending === "apply"
                     ? "Saving reviewed changes…"
-                    : "Cancelling request…"}
+                    : pending === "regenerate"
+                      ? "Preparing a new request…"
+                      : "Cancelling request…"}
               </p>
             )}
           </div>
@@ -187,17 +280,28 @@ export function EnhanceDocument({
               disabled={busy && pending !== "send"}
               onClick={() => void act("cancel")}
             >
-              {diff === "" ? "Close" : "Cancel"}
+              {diff === "" ? "Close" : review ? "Reject all" : "Cancel"}
             </Button>
+            {review && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => void act("regenerate")}
+              >
+                Regenerate
+              </Button>
+            )}
             {diff !== "" && (
               <Button
-                disabled={busy}
+                disabled={busy || (!!review && included.length === 0)}
                 onClick={() => void act(diff === undefined ? "send" : "apply")}
               >
                 {busy && <Spinner data-icon="inline-start" />}
                 {diff === undefined
                   ? "Approve and send"
-                  : "Apply reviewed changes"}
+                  : included.length === review?.changes.length
+                    ? "Apply reviewed changes"
+                    : "Apply selected changes"}
               </Button>
             )}
           </footer>

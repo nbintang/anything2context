@@ -1,136 +1,221 @@
 # Contextant
 
-_Keep your context, for you and your AI agents endlessly._
+*Bring your own AI. Own your context. Use any agent.*
 
-Contextant manages local Markdown context for any coding agent. Keep personal defaults globally, customize each project, and download the project's Markdown as a ZIP.
+Contextant is an open-source, local-first context manager for AI coding agents. Organize, maintain, and reuse your Markdown context, instructions, and skills across projects without being locked into a specific AI provider or coding tool.
 
-## Run locally
+## Features
 
-Use Node.js matching `.node-version` (26) and pnpm matching `packageManager`.
+- **Context Management** — Manage project instructions and open Markdown directly from the sidebar.
+- **Visual Editor** — Create and edit context documents through a local web interface.
+- **Context Inheritance** — Share skills and settings across projects with explicit overrides.
+- **Context Profiles** — Switch between context configurations for different workflows.
+- **Reusable Context** — Share versioned context blocks across projects.
+- **Skills Management** — Organize, inspect, and activate global and project skills.
+- **Context Validation** — Detect duplicate instructions, ambiguous overrides, and overlapping content.
+- **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
+- **Import & Export** — Import and export project Markdown as ZIP archives.
+- **Privacy & Security** — Keep context local, protect credentials, and control private content.
 
-```powershell
+## Getting Started
+
+### Run from source
+
+Requirements:
+
+- Node.js (version specified in `.node-version`)
+- pnpm (version specified in `packageManager`)
+
+```sh
 pnpm install --frozen-lockfile
 pnpm --filter contextant... run build
 node packages/contextant/dist/cli.js setup
 pnpm ui
 ```
 
-Open the printed loopback URL. Setup creates `~/.contextant/` without requiring a project. On Windows this is `%USERPROFILE%\.contextant`. Source data remains local for npm global installs, npx, and checkout runs.
+Open the local URL displayed in your terminal.
+
+### Install via npm
+
+Once the updated CLI is published:
 
 ```sh
 npm install -g contextant
 ctxt setup
+```
+
+Initialize a project:
+
+```sh
 cd my-project
 ctxt init
-ctxt resolve
-ctxt export
 ctxt ui
 ```
 
-These changes must be released before the npm package provides the new commands. Use the local build meanwhile.
+## Context Structure
 
-## Sources and scope
+Context documents live in each project. The shared home holds libraries and settings.
+
+### Global
 
 ```text
 ~/.contextant/
-  config.yaml
-  context/preferences.md
-  skills/<name>/SKILL.md
-  templates/
-  registries.yaml
-  projects.yaml
-  cache/
-
-<project>/.contextant/
-  config.yaml
-  context/project.md
-  skills/<name>/SKILL.md
-  rules/
-  .gitignore
+├── config.yaml
+├── skills/
+├── templates/
+├── blocks/
+├── registries.yaml
+├── projects.yaml
+└── cache/
 ```
 
-`setup` initializes global files. `init` initializes and registers the selected project; it no longer means global setup. `init --global` aliases setup. Both are idempotent and preserve existing files. Project context/configuration can be committed. Keep credentials under ignored `private/` or outside this directory; never put secrets in shared files.
+The shared home stores project registration, reusable blocks, templates, skills, and default settings.
 
-Home precedence: `--home <directory>`, `CONTEXTANT_HOME`, then `~/.contextant/`. Project discovery searches parent directories from cwd or `--dir`, choosing the nearest project. Global data directories are excluded from discovery. Global operations work outside projects.
+### Project
 
-## Resolution and configuration
+```text
+<project>/.contextant/
+├── config.yaml
+├── context/
+│   ├── project.md
+│   └── backend/api.md
+├── skills/
+└── .gitignore
+```
 
-Open **Settings / General** in the local UI to manage context inheritance and skill activation. Open **AI Providers** in global Settings to register providers and set defaults, or in project Settings to choose a provider, model, and privacy policy. Use **Review changes** to inspect each change before saving. Contextant saves the settings to local YAML and preserves custom keys.
+Project Context stores Markdown alongside project skills and configuration. Expand **Context** in a project's sidebar to open a file or create a document or folder. Create one level of folders under `context/`.
 
-In the project's **Settings / AI Providers**, save the provider selection and enter the API key under **Project API key**. The key takes effect immediately for that project and endpoint. Contextant stores it under `private/` in the Contextant home directory, outside the YAML configuration. Existing global environment references still work for projects without a matching local key.
+The workspace opens at `/`. Bookmark any project view or Markdown document. A document link uses `/projects/<project-id>/context?file=context%2Fbackend%2Fapi.md`. Renaming or relocating the project preserves the link. Browser Back and Forward use the same draft protection as the sidebar.
 
-**Enhance document** opens a preview of the exact messages. Select **Approve and send** to submit the request and **Apply reviewed changes** to save the returned diff. Model listing only checks the provider's `/models` endpoint.
+Plain UTF-8 Markdown in `context/` opens and resolves as private project Context. Include private Markdown when exporting these files to ZIP.
 
-Enhance edits the wording of the selected Markdown or document. When enhancing a document with headings, Contextant sends the editable sections in a single request and reassembles the reply around the original headings. It rejects changes to the heading structure. Review the diff to verify that the proposed wording preserves the original meaning.
+Open the three-dot menu beside a document or folder to rename or delete it. Rename changes the path and preserves the Markdown contents. After you confirm Delete, Contextant moves the item to `.contextant/private/trash/`. Move the item back to its original path to restore it.
 
-For a local 9Router endpoint, Enhance sends `X-9Router-Token-Saver: off` so modes such as Caveman and Ponytail do not rewrite the approved request.
+## Context Resolution
 
-Global context supplies defaults. Project configuration recursively overrides matching settings; arrays replace arrays. Different document IDs coexist. Matching IDs require project frontmatter `merge: replace` or `merge: append`; ambiguous overrides are reported by context lint. Replace keeps the project document; append keeps both entries with independent source attribution. Identical documents are deduplicated. Repeated instruction lines and overlapping headings produce diagnostics. Detection is lexical, not a complete natural-language contradiction detector.
+Resolved Context uses project documents. Projects inherit shared settings and skills by default. Legacy Global Context and Rules files remain on disk outside the active workflow.
+
+- Project settings override matching global settings.
+- Documents with different IDs coexist.
+- Duplicate document IDs in project Context are reported as errors.
+- Identical documents are deduplicated.
+- Ambiguous overrides and repeated instructions are reported through diagnostics.
+
+Example configuration:
 
 ```yaml
 schema_version: 1
 inherit_global: true
+
 settings:
   editor:
     indent: 2
+
 skills:
   review:
     enabled: true
     version: 1.0.0
 ```
 
-Set `inherit_global: false` to disable context/settings inheritance. `resolve` reports source paths, scopes, overridden entries, merged settings, and diagnostics through the shared engine. The CLI and server use the same storage loader and pure core resolver.
+Set `inherit_global: false` to use project settings and skills. Any reusable blocks explicitly pinned by project documents still resolve.
 
-Place reusable skills in global `skills/`, or project skills in `.contextant/skills/`. Each needs `SKILL.md` with `name` and `description`. Project names override matching global names. Skills remain inactive unless config explicitly enables them; `enabled: false` deactivates them. Optional version pins compare exact metadata versions. Unknown metadata, versions and dependencies remain intact. Skills are discovered and inspectable. The project download includes their Markdown files, including inactive skills. Registry downloads and dependency installation are not implemented.
+## Profiles & Reusable Context
 
-## CLI
+Use context profiles to organize instructions for different workflows, such as development, debugging, testing, and code review.
+
+In the local UI, choose the active profile under the project's **Settings → General → Context profile**.
 
 ```sh
-ctxt setup
-ctxt init --dir /path/to/project
-ctxt status
-ctxt resolve
-ctxt resolve --global
-ctxt resolve --project-only
-ctxt lint
-ctxt skills
-ctxt skills --global
-ctxt projects
-ctxt projects --dir /path/to/existing-project
+ctxt profile use debugging
+ctxt resolve --profile testing
+```
+
+Documents can be assigned to specific profiles:
+
+```yaml
+profiles:
+  - debugging
+  - testing
+```
+
+Documents without profile assignments apply to every profile.
+
+Reusable context blocks can be shared across projects through versioned references.
+
+## Skills Management
+
+Skills are stored in global or project-level `skills/` directories. Each skill requires a `SKILL.md` file containing `name` and `description` metadata.
+
+Project skills override global skills with matching names. Skills must be explicitly enabled through configuration.
+
+Registry downloads and automatic dependency installation are not currently supported.
+
+## AI Enhancement
+
+Contextant supports OpenAI-compatible AI providers, including local and external endpoints.
+
+AI enhancement is optional and uses your own provider, model, and API key.
+
+The enhancement workflow includes:
+
+- Provider and model configuration.
+- Privacy controls and request approval.
+- Context enhancement with diff previews.
+- Selective approval of proposed changes.
+- Preservation of document headings, Markdown code, and links. Enhance withholds protected code and links from the provider and restores the originals before review.
+
+Global provider settings can be inherited or overridden by individual projects. API keys are stored separately from YAML configuration.
+
+Choose **Enhance Project Context** from the project's Context menu to review root and nested documents in order. Approve each request before sending it, then review the diff before applying changes. You can skip any document.
+
+## Import & Export
+
+Export project Markdown through the local interface or CLI:
+
+```sh
 ctxt export
-ctxt export --dir /path/to/project --output /path/to/project-context.zip
-ctxt export --include-private
-ctxt ui --port 3210
 ```
 
-## Download project Markdown
-
-Open the project's **Settings / Export** and click **Download ZIP**. The archive contains the project's Markdown, including context, rules, skills, README, and docs, with original paths and contents. It includes saved project files across profiles and excludes the separate global library. Downloading leaves the project files untouched.
-
-`ctxt export` saves the same archive as `<project>-context.zip` in the working directory. Use `--dir` to select a project and `--output` to choose a different ZIP path. An existing ZIP is never overwritten.
-
-Private Markdown is excluded by default. Select **Include private Markdown** or pass `--include-private` to include files with `visibility: private`. The ZIP excludes link targets, other registered projects nested in the selected directory, private and credential directories, dependencies, caches, and build output. A possible secret in eligible Markdown blocks the download. Archived Markdown must be UTF-8 or UTF-16 with a BOM. The download is capped at 5,000 Markdown files and 64 MiB of source data.
-
-Agent target settings in older YAML are ignored and retained on disk. Existing agent Markdown is included as ordinary source Markdown when otherwise eligible.
-
-To reopen a ZIP in Contextant, select **+ / Import ZIP** in the Projects sidebar, choose the archive, and select **Import and open**. Imports create separate projects in `imported-projects/` under the Contextant home. Contextant preserves the archived Markdown and initializes fresh project settings with global inheritance disabled.
-
-## One local UI
-
-`ctxt ui` serves a local interface for project selection, context and skill editing, profile settings, and downloads. The server binds to `127.0.0.1`, validates the project identity, checks host and origin, and retains revision checks when editing files.
-
-## Existing data and migration
-
-Legacy `<source>/global/**/*.md` and `<source>/*.md` remain readable when canonical `context/` has no Markdown. Setup does not add a new example document over legacy content. Migration preserves bytes and scope; it does not reclassify project-specific instructions as global.
+Specify a custom output location:
 
 ```sh
-ctxt migrate --global                    # preview global legacy copies
-ctxt migrate --global --yes              # copy into context/, keep originals
-ctxt migrate --dir /path/to/project      # preview project migration
-ctxt migrate --dir /path/to/project --yes
+ctxt export --output project-context.zip
 ```
 
-Originals are retained as backups. Destination conflicts fail before writes; matching copies are idempotent. Review all planned files before applying. Once canonical files exist, they take precedence over legacy files. Existing configuration edits through the UI keep a `.bak`; project registration keeps `projects.yaml.bak`. No legacy files or skills are deleted.
+The ZIP archive preserves project Markdown files and their directory structure, including context, skills, README, and documentation. Legacy `.contextant/rules/` stays outside the ZIP.
+
+Private Markdown is excluded by default. Credentials, dependencies, caches, and build artifacts are excluded.
+
+Existing ZIP archives can be imported through **Projects → Import ZIP**.
+
+## CLI Reference
+
+| Command | Description |
+|---|---|
+| `ctxt setup` | Initialize the shared home for projects, skills, and settings |
+| `ctxt init` | Initialize and register a project |
+| `ctxt status` | Display project status |
+| `ctxt resolve` | Resolve project context |
+| `ctxt resolve --project-only` | Resolve Context without shared settings and skills |
+| `ctxt lint` | Validate context |
+| `ctxt skills` | Inspect available skills |
+| `ctxt projects` | List registered projects |
+| `ctxt profile use <name>` | Activate a context profile |
+| `ctxt export` | Export project Markdown |
+| `ctxt migrate` | Preview legacy context migration |
+| `ctxt ui` | Launch the local web interface |
+
+## Privacy & Security
+
+Contextant is designed around user-owned, local-first data.
+
+- No mandatory cloud service.
+- No mandatory AI provider or API key.
+- Local web server bound to `127.0.0.1`.
+- Secret scanning before eligible Markdown exports.
+- Private content excluded from exports by default.
+- Explicit approval before AI enhancement requests.
+- Credentials stored separately from shared configuration.
 
 ## Development
 
@@ -142,16 +227,15 @@ pnpm build
 pnpm test:ui
 ```
 
-Browser tests require an installed Playwright browser. Existing Edge can be selected with `CONTEXTANT_BROWSER_CHANNEL=msedge`. Tests isolate home/project paths with temporary directories.
+Browser tests require an installed Playwright browser.
 
-See [architecture](docs/03-architecture.md), [data model](docs/04-data-model.md), [roadmap](docs/06-roadmap.md), and [hybrid implementation notes](docs/12-hybrid-refactor.md).
+## Documentation
+
+- [Architecture](docs/03-architecture.md)
+- [Data Model](docs/04-data-model.md)
+- [Roadmap](docs/06-roadmap.md)
+- [Hybrid Architecture](docs/12-hybrid-refactor.md)
 
 ## License
 
-MIT.
-
-### Project profiles and reusable context
-
-Open **Add Project** in the editor sidebar to browse or enter a local directory. Inspect it, then register the existing project or confirm initialization. Rename changes the registry label. Relocate points the same record to its new directory. Remove forgets the registration and preserves the files.
-
-Use the **Context profile** selector or run `ctxt profile use debugging`. Documents can declare `profiles: [debugging, testing]`; untagged documents apply to every profile. For one invocation, use `ctxt resolve --profile testing`. Reusable blocks use exact versions in an `includes` list. See the [data model](docs/04-data-model.md#profiles-and-reusable-blocks) for the library layout and visibility rules.
+MIT

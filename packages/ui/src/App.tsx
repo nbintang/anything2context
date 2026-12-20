@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { Moon, Plus, Sun } from "lucide-react";
 import {
   AlertDialog,
@@ -15,7 +16,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   SidebarInset,
   SidebarProvider,
@@ -24,19 +25,20 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ContextWorkspace } from "./ContextWorkspace";
+import { ProjectEnhancement } from "./ProjectEnhancement";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import {
   AddProjectDialog,
+  ContextItemNameDialog,
+  DeleteContextItemDialog,
   ImportProjectDialog,
   InlineError,
-  NewDocumentDialog,
   ProjectActionDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNav } from "./WorkspaceNav";
 import {
   EmptyPanel,
   LoadingPanel,
-  ProfilesPage,
   ProjectOverview,
   ResolvedContextView,
   Retry,
@@ -46,6 +48,7 @@ import {
   type WorkspaceData,
 } from "./WorkspacePages";
 import { contextRequest } from "./context-api";
+import { isContextPage, useWorkspaceLocation, workspaceLink } from "./routes";
 import {
   api,
   json,
@@ -53,6 +56,7 @@ import {
   preference,
   savePreference,
   useResource,
+  type DraftContinuation,
   type DraftHandle,
   type Location,
   type ProjectAction,
@@ -60,14 +64,6 @@ import {
 } from "./workspace";
 
 const overview: Location = { id: "", page: "overview" };
-const editorPages = new Set(["context", "resolved", "rules"]);
-const dataPages = new Set([
-  "context",
-  "resolved",
-  "skills",
-  "rules",
-  "overview",
-]);
 
 function loadExpanded(): string[] {
   try {
@@ -81,21 +77,30 @@ function loadExpanded(): string[] {
 }
 
 type WorkspaceDialog =
-  | { type: "add" | "import" | "document" }
+  | { type: "add" | "import" }
+  | { type: "context-item"; projectId: string; kind: "document" | "folder"; folder?: string }
+  | {
+      type: "rename" | "delete";
+      projectId: string;
+      kind: "document" | "folder";
+      path: string;
+      selected?: string;
+    }
   | { type: "project"; record: ProjectRecord; action: ProjectAction };
 
 export default function App() {
-  const [location, setLocation] = useState(overview);
+  const matchedLocation = useWorkspaceLocation();
+  const location = matchedLocation ?? overview;
+  const routeNavigate = useNavigate();
   const [records, setRecords] = useState<ProjectRecord[]>([]);
   const [registryLoading, setRegistryLoading] = useState(true);
   const [registryError, setRegistryError] = useState("");
   const [registryRefresh, setRegistryRefresh] = useState(0);
   const [viewRefresh, setViewRefresh] = useState(0);
-  const [started, setStarted] = useState(false);
-  const [switching, setSwitching] = useState(false);
-  const [activeId, setActiveId] = useState("");
+  const [contextRefresh, setContextRefresh] = useState(0);
+  const [lastProjectId, setLastProjectId] = useState<string>();
   const [dirty, setDirty] = useState(false);
-  const [afterReview, setAfterReview] = useState<() => void>();
+  const [showDraftPrompt, setShowDraftPrompt] = useState(false);
   const [dialog, setDialog] = useState<WorkspaceDialog>();
   const [expanded, setExpanded] = useState(loadExpanded);
   const [dark, setDark] = useState(
@@ -111,22 +116,50 @@ export default function App() {
     () => preference("sidebar", "open") !== "closed",
   );
   const draft = useRef<DraftHandle>(null);
+  const pendingDraft = useRef<DraftContinuation>(null);
   const content = useRef<HTMLDivElement>(null);
-  const restored = useRef(false);
+  const activeWrite = useRef(Promise.resolve());
   const restoring = useResource<{ projectId?: string }>(
     api("active-project"),
     0,
   );
   const record = records.find((item) => item.id === location.id);
-  const editor = editorPages.has(location.page);
+  const activeId = lastProjectId ?? restoring.data?.projectId ?? "";
+  const projectId = record?.available ? record.id : undefined;
+  const started = !registryLoading;
+  const editor = isContextPage(location.page);
   const unavailable = Boolean(location.id && !record?.available);
+  useBlocker({
+    shouldBlockFn: ({ current, next }) => {
+      if (pendingDraft.current) return true;
+      if (!dirty || (
+        current.pathname === next.pathname &&
+        ("file" in current.search ? current.search.file : undefined) ===
+          ("file" in next.search ? next.search.file : undefined)
+      )) return false;
+
+      return new Promise<boolean>((resolve) =>
+        requestDraftReview({
+          saved: () => resolve(false),
+          cancelled: () => resolve(true),
+        }),
+      );
+    },
+    enableBeforeUnload: dirty,
+  });
   const shouldLoadData =
     started &&
     !unavailable &&
-    dataPages.has(location.page) &&
-    (location.id || location.page !== "overview");
+    location.id &&
+    (location.page === "overview" || location.page === "resolved");
   const scope = useResource<WorkspaceData>(
     shouldLoadData ? api("resolved", location.id) : undefined,
+    viewRefresh,
+  );
+  const skills = useResource<Pick<WorkspaceData, "skills">>(
+    started && !unavailable && location.page === "skills"
+      ? api("skills", location.id)
+      : undefined,
     viewRefresh,
   );
 
@@ -151,25 +184,19 @@ export default function App() {
   }, [registryRefresh]);
 
   useEffect(() => {
-    if (
-      registryLoading ||
-      (!restoring.data && !restoring.error) ||
-      restored.current
-    )
-      return;
-    restored.current = true;
-    const match = records.find(
-      (item) => item.id === restoring.data?.projectId && item.available,
+    if (!projectId) return;
+    setExpanded((current) =>
+      current.includes(projectId) ? current : [...current, projectId],
     );
-    if (match) {
-      setLocation({ id: match.id, page: "overview" });
-      setActiveId(match.id);
-      setExpanded((current) =>
-        current.includes(match.id) ? current : [...current, match.id],
-      );
-    }
-    setStarted(true);
-  }, [registryLoading, restoring.data, restoring.error, records]);
+    activeWrite.current = activeWrite.current.then(async () => {
+      try {
+        await contextRequest(api("active-project"), json("PUT", { projectId }));
+        setLastProjectId(projectId);
+      } catch (e) {
+        setRegistryError(e instanceof Error ? e.message : String(e));
+      }
+    });
+  }, [projectId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -182,20 +209,25 @@ export default function App() {
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
   }, [location.id, location.page]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
   function guard(action: () => void) {
-    if (switching || !started) return;
-    if (dirty) setAfterReview(() => action);
+    if (!started || pendingDraft.current) return;
+    if (dirty) requestDraftReview({ saved: action, cancelled: () => {} });
     else action();
+  }
+  function requestDraftReview(continuation: DraftContinuation) {
+    pendingDraft.current = continuation;
+    setShowDraftPrompt(true);
+  }
+  function finishDraftReview(saved: boolean) {
+    const continuation = pendingDraft.current;
+    pendingDraft.current = null;
+    setShowDraftPrompt(false);
+    if (saved) {
+      setDirty(false);
+      continuation?.saved();
+    } else {
+      continuation?.cancelled();
+    }
   }
   function reloadRegistry() {
     setRegistryLoading(true);
@@ -204,48 +236,8 @@ export default function App() {
   function reloadView() {
     setViewRefresh((value) => value + 1);
   }
-  async function open(
-    next: Location,
-    selectedRecord = records.find((item) => item.id === next.id),
-  ) {
-    if (
-      next.id &&
-      selectedRecord?.available &&
-      (activeId !== next.id || location.id !== next.id)
-    ) {
-      setSwitching(true);
-      try {
-        await contextRequest(
-          api("active-project"),
-          json("PUT", { projectId: next.id }),
-        );
-        setActiveId(next.id);
-      } catch (e) {
-        setRegistryError(e instanceof Error ? e.message : String(e));
-        return;
-      } finally {
-        setSwitching(false);
-      }
-    }
-    if (next.id)
-      setExpanded((current) =>
-        current.includes(next.id) ? current : [...current, next.id],
-      );
-    setDirty(false);
-    if (location.id !== next.id) reloadView();
-    setLocation(next);
-  }
-  function navigate(next: Location) {
-    if (
-      next.id === location.id &&
-      next.page === location.page &&
-      next.settingsTab === location.settingsTab &&
-      (next.file === location.file || next.file === undefined)
-    )
-      return;
-    guard(() => {
-      void open(next);
-    });
+  function navigate(next: Location, replace = false) {
+    void routeNavigate({ ...workspaceLink(next), replace });
   }
   function add() {
     guard(() => setDialog({ type: "add" }));
@@ -257,24 +249,42 @@ export default function App() {
     setRecords((current) => [...current, record]);
     setDialog(undefined);
     reloadView();
-    void open(
-      { id: record.id, page: imported ? "context" : "overview" },
-      record,
-    );
+    navigate({ id: record.id, page: imported ? "context" : "overview" });
     toast.add({
       title: imported ? "Project imported" : "Project registered",
       type: "success",
     });
   }
   function newDocument() {
-    guard(() => setDialog({ type: "document" }));
+    if (location.id) newContextItem(location.id, "document");
+  }
+  function newContextItem(
+    projectId: string,
+    kind: "document" | "folder",
+    folder?: string,
+  ) {
+    if (!started) return;
+    const show = () =>
+      setDialog({ type: "context-item", projectId, kind, folder });
+    if (kind === "folder") show();
+    else guard(show);
   }
   function action(record: ProjectRecord, action: ProjectAction) {
     guard(() => setDialog({ type: "project", record, action }));
   }
+  function changeContextItem(
+    projectId: string,
+    type: "rename" | "delete",
+    kind: "document" | "folder",
+    path: string,
+    selected?: string,
+  ) {
+    guard(() => setDialog({ type, projectId, kind, path, selected }));
+  }
   function refreshProject(record: ProjectRecord) {
     guard(() => {
       reloadRegistry();
+      setContextRefresh((value) => value + 1);
       if (record.id === location.id) reloadView();
       if (location.page === "overview" && !location.id) reloadView();
     });
@@ -286,12 +296,9 @@ export default function App() {
       <ContextWorkspace
         key={location.id + location.page}
         location={location}
-        data={scope.data}
         refresh={viewRefresh}
-        reload={reloadView}
-        select={(file) => setLocation({ ...location, file })}
-        guard={guard}
         newDocument={newDocument}
+        openEditor={() => navigate({ id: location.id, page: "context" }, true)}
         setDirty={setDirty}
         draft={draft}
       />
@@ -299,6 +306,12 @@ export default function App() {
   }
 
   function pageContent() {
+    if (!matchedLocation)
+      return (
+        <EmptyPanel title="Unknown workspace URL" action={<Link to="/">Workspace Overview</Link>}>
+          Choose a page from the sidebar.
+        </EmptyPanel>
+      );
     if (!started) return <LoadingPanel label="Loading workspace" />;
     if (location.id && !record)
       return (
@@ -330,7 +343,6 @@ export default function App() {
           activeId={activeId}
           refreshKey={viewRefresh}
           add={add}
-          newDocument={newDocument}
         />
       );
     if (location.page === "templates")
@@ -341,41 +353,44 @@ export default function App() {
           key={location.id + ":" + (location.settingsTab ?? "general")}
           id={location.id}
           projectName={record?.name}
-          initialSection={location.settingsTab}
+          section={location.settingsTab ?? "general"}
+          onSectionChange={(settingsTab) =>
+            navigate({ id: location.id, page: "settings", settingsTab })
+          }
           refresh={viewRefresh}
           theme={dark}
           setTheme={setDark}
           setDirty={setDirty}
           draftHandle={draft}
-          guard={guard}
           onSaved={reloadView}
         />
       );
-    if (location.page === "profiles")
-      return (
-        <ProfilesPage
-          id={location.id}
-          refresh={viewRefresh}
-          reload={reloadView}
-        />
-      );
     if (editor)
-      return location.page === "rules" ? (
-        fileView()
-      ) : (
+      return (
         <Tabs
           value={location.page}
           onValueChange={(page) => {
-            if (page === "context" || page === "resolved")
+            if (isContextPage(page))
               navigate({ ...location, page });
           }}
         >
           <TabsList variant="line" aria-label="Context views">
             <TabsTrigger value="context">Editor</TabsTrigger>
             <TabsTrigger value="resolved">Resolved Context</TabsTrigger>
+            <TabsTrigger value="enhance">Enhance Project</TabsTrigger>
           </TabsList>
           <TabsContent value="context" className="pt-2">
             {location.page === "context" && fileView()}
+          </TabsContent>
+          <TabsContent value="enhance" className="pt-2">
+            {location.page === "enhance" && (
+              <ProjectEnhancement
+                key={location.id}
+                projectId={location.id}
+                refresh={viewRefresh}
+                onSaved={reloadView}
+              />
+            )}
           </TabsContent>
           <TabsContent value="resolved" className="pt-2">
             {location.page === "resolved" &&
@@ -400,21 +415,20 @@ export default function App() {
           {!scope.data && waitForScope()}
         </div>
       );
-    if (!scope.data) return waitForScope();
     if (location.page === "skills")
-      return (
+      return skills.data ? (
         <SkillsPage
-          data={scope.data}
+          data={skills.data}
           goSettings={() => navigate({ ...location, page: "settings" })}
         />
-      );
+      ) : waitForScope(skills.error);
     return null;
   }
 
-  function waitForScope() {
-    return scope.error ? (
+  function waitForScope(error = scope.error) {
+    return error ? (
       <div className="flex flex-col items-start gap-3">
-        <InlineError>{scope.error}</InlineError>
+        <InlineError>{error}</InlineError>
         <Retry action={reloadView} />
       </div>
     ) : (
@@ -423,21 +437,19 @@ export default function App() {
   }
 
   const label =
-    !location.id && location.page === "context"
-      ? "Global Context"
+    !matchedLocation
+      ? "Page not found"
       : !location.id && location.page === "skills"
         ? "Skills Library"
         : pageNames[location.page];
   const title = record && location.page === "overview" ? record.name : label;
   const description =
-    location.page === "overview"
+    matchedLocation && location.page === "overview"
       ? record
         ? "Manage context, profiles, and exports for this project."
         : "Manage local projects, context documents, and skills."
       : location.page === "context"
-        ? location.id
-          ? "Edit instructions owned by this project."
-          : "Edit instructions shared across projects that inherit global context."
+        ? "Edit instructions owned by this project."
         : location.page === "resolved"
           ? "Inspect the generated context and trace which sources contributed."
           : undefined;
@@ -452,8 +464,8 @@ export default function App() {
     );
     if (!updated) {
       setExpanded((current) => current.filter((id) => id !== record.id));
-      if (activeId === record.id) setActiveId("");
-      if (location.id === record.id) setLocation(overview);
+      if (activeId === record.id) setLastProjectId("");
+      if (location.id === record.id) navigate(overview, true);
     }
     setDialog(undefined);
     reloadView();
@@ -501,6 +513,9 @@ export default function App() {
           add={add}
           importProject={importProject}
           reload={reloadRegistry}
+          contextRefresh={contextRefresh}
+          newContextItem={newContextItem}
+          changeContextItem={changeContextItem}
         />
         <SidebarInset className="min-w-0 overflow-hidden">
           <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b bg-card px-3 sm:px-5">
@@ -509,28 +524,23 @@ export default function App() {
               <Breadcrumb className="min-w-0">
                 <BreadcrumbList className="flex-nowrap text-xs">
                   <BreadcrumbItem>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => navigate(overview)}
+                    <Link
+                      to="/"
+                      className={buttonVariants({ variant: "ghost", size: "xs" })}
                     >
                       Workspace
-                    </Button>
+                    </Link>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   {record && (
                     <>
                       <BreadcrumbItem className="hidden min-w-0 sm:inline-flex">
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="max-w-48"
-                          onClick={() =>
-                            navigate({ id: record.id, page: "overview" })
-                          }
+                        <Link
+                          {...workspaceLink({ id: record.id, page: "overview" })}
+                          className={buttonVariants({ variant: "ghost", size: "xs", className: "max-w-48" })}
                         >
                           <span className="truncate">{record.name}</span>
-                        </Button>
+                        </Link>
                       </BreadcrumbItem>
                       <BreadcrumbSeparator className="hidden sm:block" />
                     </>
@@ -555,7 +565,6 @@ export default function App() {
           <div
             ref={content}
             className="min-h-0 flex-1 overflow-auto"
-            inert={switching}
           >
             <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-5 px-4 py-5 sm:px-7 lg:px-9 lg:py-7">
               {registryError && <InlineError>{registryError}</InlineError>}
@@ -570,7 +579,7 @@ export default function App() {
                     </p>
                   )}
                 </div>
-                {location.page === "overview" && !record && (
+                {matchedLocation && location.page === "overview" && !location.id && (
                   <Button disabled={!started} onClick={add}>
                     <Plus data-icon="inline-start" />
                     Add Project
@@ -601,22 +610,81 @@ export default function App() {
             done={projectChanged}
           />
         )}
-        {dialog?.type === "document" && (
-          <NewDocumentDialog
-            projectId={location.id}
+        {dialog?.type === "rename" && (
+          <ContextItemNameDialog
+            projectId={dialog.projectId}
+            kind={dialog.kind}
+            path={dialog.path}
             close={() => setDialog(undefined)}
-            created={(path) => {
+            saved={(path) => {
+              const file = location.file ?? dialog.selected;
+              if (
+                location.id === dialog.projectId &&
+                file &&
+                (file === dialog.path || file.startsWith(dialog.path + "/"))
+              ) {
+                navigate(
+                  { ...location, file: path + file.slice(dialog.path.length) },
+                  true,
+                );
+              }
               setDialog(undefined);
+              setContextRefresh((value) => value + 1);
+              if (location.id === dialog.projectId) reloadView();
+              toast.add({
+                title:
+                  dialog.kind === "folder"
+                    ? "Context folder renamed"
+                    : "Context document renamed",
+                type: "success",
+              });
+            }}
+          />
+        )}
+        {dialog?.type === "delete" && (
+          <DeleteContextItemDialog
+            projectId={dialog.projectId}
+            kind={dialog.kind}
+            path={dialog.path}
+            close={() => setDialog(undefined)}
+            deleted={(trashPath) => {
+              setDialog(undefined);
+              setContextRefresh((value) => value + 1);
+              if (location.id === dialog.projectId && location.file &&
+                  (location.file === dialog.path ||
+                    (dialog.kind === "folder" && location.file.startsWith(dialog.path + "/")))) {
+                navigate({ ...location, file: undefined }, true);
+              }
               reloadView();
-              void open({ id: location.id, page: "context", file: path });
-              toast.add({ title: "Document created", type: "success" });
+              toast.add({
+                title: dialog.kind === "folder" ? "Context folder moved to Trash" : "Context document moved to Trash",
+                description: ".contextant/" + trashPath,
+                type: "success",
+              });
+            }}
+          />
+        )}
+        {dialog?.type === "context-item" && (
+          <ContextItemNameDialog
+            projectId={dialog.projectId}
+            kind={dialog.kind}
+            folder={dialog.folder}
+            close={() => setDialog(undefined)}
+            saved={(path) => {
+              setDialog(undefined);
+              setContextRefresh((value) => value + 1);
+              if (dialog.kind === "document") {
+                reloadView();
+                navigate({ id: dialog.projectId, page: "context", file: path });
+              }
+              toast.add({ title: dialog.kind === "folder" ? "Folder created" : "Document created", type: "success" });
             }}
           />
         )}
         <AlertDialog
-          open={Boolean(afterReview)}
+          open={showDraftPrompt}
           onOpenChange={(open) => {
-            if (!open) setAfterReview(undefined);
+            if (!open) finishDraftReview(false);
           }}
         >
           <AlertDialogContent>
@@ -629,27 +697,30 @@ export default function App() {
             <AlertDialogFooter>
               <Button
                 variant="outline"
-                onClick={() => setAfterReview(undefined)}
+                onClick={() => finishDraftReview(false)}
               >
                 Cancel
               </Button>
               <Button
                 variant="destructive"
                 onClick={() => {
-                  const next = afterReview;
-                  setAfterReview(undefined);
                   draft.current?.discard();
-                  setDirty(false);
-                  next?.();
+                  finishDraftReview(true);
                 }}
               >
                 Discard
               </Button>
               <Button
                 onClick={() => {
-                  const next = afterReview;
-                  setAfterReview(undefined);
-                  if (next) draft.current?.review(next);
+                  if (!draft.current) {
+                    finishDraftReview(false);
+                    return;
+                  }
+                  setShowDraftPrompt(false);
+                  draft.current.review({
+                    saved: () => finishDraftReview(true),
+                    cancelled: () => finishDraftReview(false),
+                  });
                 }}
               >
                 Save

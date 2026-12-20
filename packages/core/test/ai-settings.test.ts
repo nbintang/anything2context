@@ -73,3 +73,38 @@ it("accepts provider-specific model IDs and pins HTTP localhost to loopback", ()
   expect(local.model).toBe("cx/custom-model[1m]");
   expect(local.provider?.endpoint).toBe("http://127.0.0.1:20128/v1");
 });
+
+it("validates optional global generation settings and keeps existing defaults", () => {
+  const existing = resolveAiSettings(settings, {}).provider;
+  expect(existing).toMatchObject({ structuredModels: [], streaming: false });
+  expect(existing?.maxOutputTokens).toBeUndefined();
+  const base = settings.ai.providers.main;
+  const provider = (overrides: object) =>
+    resolveAiSettings(
+      {
+        ai: {
+          ...settings.ai,
+          providers: { main: { ...base, ...overrides } },
+        },
+      },
+      {},
+    ).provider;
+  expect(
+    provider({
+      structured_models: ["vendor/model"],
+      temperature: 0,
+      max_output_tokens: 128,
+    }),
+  ).toMatchObject({
+    structuredModels: ["vendor/model"],
+    temperature: 0,
+    maxOutputTokens: 128,
+  });
+  for (const bad of [
+    { structured_models: "model" },
+    { structured_models: ["invalid model"] },
+    { temperature: 3 },
+    { max_output_tokens: 0 },
+  ])
+    expect(() => provider(bad)).toThrow();
+});

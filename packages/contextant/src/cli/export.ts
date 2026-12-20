@@ -29,7 +29,7 @@ export async function runExport(
   if (!/\.zip$/i.test(output))
     throw new Error("Use a .zip extension for --output.");
   await safePath(dirname(output), output);
-  const zip = await createProjectArchive(project, {
+  const { zip, skippedSecrets } = await createProjectArchive(project, {
     exclude: [home, ...(await registeredProjects(home))],
     includePrivate: options.includePrivate,
   });
@@ -49,5 +49,9 @@ export async function runExport(
     throw error;
   }
   io.stdout(`Saved ${output}\n`);
+  if (skippedSecrets)
+    io.stderr(
+      `Skipped ${skippedSecrets} Markdown ${skippedSecrets === 1 ? "file" : "files"} with possible secrets.\n`,
+    );
   return 0;
 }

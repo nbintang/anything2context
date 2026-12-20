@@ -44,6 +44,88 @@ function request(url: string, method: string, body: unknown, token?: string) {
   });
 }
 
+it("explains why switching to a cloud provider is blocked before Enhance sends a request", async () => {
+  const records = await (
+    await app.request(host + "/api/project-records")
+  ).json();
+  const query = new URLSearchParams({
+    projectId: records.projects[0].id,
+    path: "context/project.md",
+  });
+  const { revision } = await (
+    await app.request(host + "/api/context?" + query)
+  ).json();
+  const endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/";
+  const settings = {
+    policy: "trusted",
+    model: "gemini-4-hydrogen",
+    providers: { gemini: { endpoint } },
+  };
+  const configure = (overrides: object = {}) =>
+    writeFile(
+      join(home, "config.yaml"),
+      JSON.stringify({
+        schema_version: 1,
+        settings: { ai: { ...settings, ...overrides } },
+      }),
+    );
+  const explain = async (expected: string) => {
+    for (const route of ["preflight", "models"]) {
+      const response = await request(
+        host + "/api/ai/" + route + "?" + query,
+        "POST",
+        {},
+        revision,
+      );
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toBe(expected);
+    }
+  };
+  await configure();
+  await explain(
+    "Select a provider in Global Settings or Project Settings under AI Providers.",
+  );
+  await configure({ provider: "gemini" });
+  await explain(
+    "Trusted Providers excludes this provider. Add it to the trusted provider list in Global Settings.",
+  );
+  await configure({ provider: "gemini", policy: "ask", model: undefined });
+  const missingModel = await request(
+    host + "/api/ai/preflight?" + query,
+    "POST",
+    {},
+    revision,
+  );
+  expect((await missingModel.json()).error).toBe(
+    "Set a default model in Global Settings or a model override in Project Settings.",
+  );
+  await configure({ provider: "gemini", policy: "ask" });
+  await writeFile(
+    join(project, ".contextant", "ai.yaml"),
+    "schema_version: 1\nsettings: { ai: { policy: local-only } }\n",
+  );
+  await explain(
+    "Local Only blocks this external provider. Check the Global and Project AI privacy policies.",
+  );
+  await writeFile(
+    join(project, ".contextant", "ai.yaml"),
+    "schema_version: 1\n",
+  );
+  await configure({
+    provider: "gemini",
+    policy: "ask",
+    providers: {
+      gemini: {
+        endpoint:
+          "https://generativelanguage.googleapis.com/v1beta/interactions",
+      },
+    },
+  });
+  await explain(
+    "Gemini Interactions cannot be used as an OpenAI-compatible base URL. Use https://generativelanguage.googleapis.com/v1beta/openai/.",
+  );
+});
+
 it("reviews exact setting changes and preserves existing configuration, comments and backup", async () => {
   const file = join(project, ".contextant", "config.yaml");
   const initial = [
@@ -78,7 +160,7 @@ it("reviews exact setting changes and preserves existing configuration, comments
   expect((await request(url, "PUT", draft)).status).toBe(412);
   const review = await (await request(url, "POST", draft)).json();
   expect(review.changes).toContainEqual({
-    field: "Inherit global context",
+    field: "Inherit shared settings and skills",
     before: "On",
     after: "Off",
   });
@@ -137,6 +219,12 @@ it("edits the active AI source and binds project reviews to the global provider 
   const local = await (await app.request(url)).json();
   expect(local.path).toBe(join(project, ".contextant", "ai.yaml"));
   expect(local.globalProviders).toEqual(["existing"]);
+  expect(local.globalDefaults).toEqual({
+    policy: "ask",
+    provider: "existing",
+    model: "changed",
+  });
+  expect(local.values).toEqual({ section: "ai" });
   const draft = {
     revision: local.revision,
     values: { ...local.values, provider: "existing", model: "project-model" },
@@ -170,6 +258,35 @@ it("edits the active AI source and binds project reviews to the global provider 
   expect((await (await app.request(url)).json()).values.model).toBe(
     "project-model",
   );
+  const configured = await (await app.request(url)).json();
+  expect(configured.globalDefaults.model).toBe("default-model");
+  const reset = { revision: configured.revision, values: { section: "ai" } };
+  const resetReview = await (await request(url, "POST", reset)).json();
+  expect(resetReview.changes).toContainEqual({
+    field: "Model",
+    before: "project-model",
+    after: "Use global setting",
+  });
+  expect((await request(url, "PUT", reset, resetReview.token)).status).toBe(
+    200,
+  );
+  const inherited = await (await app.request(url)).json();
+  expect(inherited.values).toEqual({ section: "ai" });
+  expect(inherited.globalDefaults.model).toBe("default-model");
+  expect(await readFile(globalFile, "utf8")).toBe(
+    globalSource + "# manual edit\n",
+  );
+  expect(
+    await (
+      await app.request(
+        host + "/api/ai/settings?" + new URLSearchParams({ project }),
+      )
+    ).json(),
+  ).toMatchObject({
+    providerId: "existing",
+    model: "default-model",
+    enabled: true,
+  });
 });
 
 it("validates providers and rejects secrets before generating a preview", async () => {

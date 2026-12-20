@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderDiff } from "../src/index.js";
+import { applyTextChanges, renderDiff, textChanges } from "../src/index.js";
 
 describe("renderDiff", () => {
   it("returns empty string for identical input", () => {
@@ -32,4 +32,15 @@ describe("renderDiff", () => {
     expect(diff).toContain("+hello");
     expect(diff).toContain("+world");
   });
+});
+
+it("applies independent replacements without changing unselected bytes", () => {
+  const before = "Old\r\nKeep\r\nDelete this";
+  const after = "New\r\nKeep\r\n";
+  const changes = textChanges(before, after);
+  expect(changes).toHaveLength(2);
+  expect(applyTextChanges(before, changes)).toBe(after);
+  expect(applyTextChanges(before, changes.slice(0, 1))).toBe(
+    "New\r\nKeep\r\nDelete this",
+  );
 });

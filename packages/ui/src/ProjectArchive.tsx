@@ -61,7 +61,12 @@ export function ProjectArchive({
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(href), 30_000);
-      setStatus("ZIP download started.");
+      const skipped = Number(response.headers.get("X-Contextant-Skipped-Secrets"));
+      setStatus(
+        skipped
+          ? `ZIP download started. Skipped ${skipped} Markdown ${skipped === 1 ? "file" : "files"} with possible secrets.`
+          : "ZIP download started.",
+      );
     } catch (failure) {
       if (!controller.signal.aborted)
         setError(
@@ -86,7 +91,7 @@ export function ProjectArchive({
           <Badge variant="outline">ZIP</Badge>
         </div>
         <CardDescription className="break-words">
-          Context, rules, skills, README, and other Markdown from {projectName}.
+          Context, skills, README, and other Markdown from {projectName}.
           The ZIP keeps the original folder structure.
         </CardDescription>
       </CardHeader>

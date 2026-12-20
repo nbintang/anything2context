@@ -47,6 +47,8 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 ## B. Export dan Sync
 
 - **Download ZIP** di Settings proyek mengemas context, rules, skills, README, dan dokumentasi Markdown proyek dengan path asli. CLI `ctxt export` membuat arsip yang sama.
+- Pemindaian rahasia memeriksa nilai kredensial literal, termasuk di contoh kode. ZIP memuat file yang lolos pemindaian. Settings dan CLI melaporkan jumlah file yang dilewati karena kemungkinan mengandung rahasia.
+- Jika file berubah saat ZIP disiapkan, ulangi unduhan setelah file selesai disimpan.
 - Sinkron dua arah masih direncanakan.
 - **Selective Sync:** menentukan konteks tertentu saja yang disinkronkan per proyek.
 - **Context Lockfile:** mengunci versi blok konteks dan skills yang digunakan agar hasil ekspor deterministik.
@@ -108,6 +110,8 @@ Modul opsional untuk mengembangkan dan meningkatkan kualitas konteks menggunakan
 - **Pre-flight Review:** sebelum request dikirim, tampilkan provider tujuan, model, file yang dikirim, estimasi token, estimasi biaya (jika tersedia), hasil secret scanning, dan informasi yang dikecualikan.
 - Larangan fallback otomatis dari model lokal ke cloud tanpa persetujuan eksplisit pengguna.
 
+Implementasi editor saat ini mendukung enhancement dokumen, seleksi, dan seluruh Context proyek. **Enhance Project Context** mengantrekan dokumen root dan subfolder, termasuk subfolder lama yang lebih dalam. Setiap file memakai pre-flight, persetujuan kirim, kebijakan privasi, dan tinjauan diff yang sama. Pengguna bisa melewati file atau menyetujui perubahan satu per satu. Regenerasi meminta pre-flight baru. `AIProvider` di storage memakai Vercel AI SDK untuk Chat Completions OpenAI-compatible. Listing memakai `/models`. Model yang tercantum di `structured_models` memakai JSON Schema native. Model lain wajib mengembalikan JSON yang lolos validasi. Ringkasan, saran tambahan, peringatan, dan konflik tampil terpisah dari diff. Mode, cakupan, dan aksi lain di atas tetap bagian dari spesifikasi fitur.
+
 **Kriteria selesai:** pengguna dapat menghubungkan provider lokal maupun cloud lewat satu pengaturan, melakukan enhancement dengan pre-flight secret check dan diff preview, serta tetap menggunakan seluruh fungsi dasar Contextant saat AI dinonaktifkan.
 
 ---
@@ -138,12 +142,13 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 - **MCP Server:** stdio untuk lokal, HTTP + token untuk remote agar agent menarik konteks secara dinamis (*on-demand*).
 - **CLI (`contextant` dengan alias `ctxt`):** `init | pull | push | export | lint | test | profile | handoff`.
 - **Web UI Lokal:** dapat di-host sendiri dengan struktur navigasi terpadu:
-  - **General:** Overview, Global Context, Skills Library, Templates & Reusable Blocks.
-  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context Editor, Profiles, Skills, Rules, Context Health, History, Settings).
+  - **General:** Overview, Skills Library, Templates & Reusable Blocks.
+  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context (pohon folder dan dokumen Markdown), Skills, Settings).
+  - Menu tiga titik pada Markdown dan subfolder Context menyediakan **Rename** dan **Delete**. Rename mempertahankan isi file. Delete memindahkan item ke Trash lokal setelah konfirmasi.
   - **Intelligence:** Enhance Context, Context Playground, Context Health, Enhancement History.
   - **Collaboration (Swarm):** Agent Roles, Context Handoff, Shared Context Board, Snapshots.
   - **Review Center:** Drift, Conflicts, Update Proposals.
-  - **Settings:** General, AI Providers, dan unduhan ZIP untuk proyek.
+  - **Settings:** General (termasuk Context Profile untuk proyek), AI Providers, dan unduhan ZIP untuk proyek.
 
 ### Developer Tools Pendukung
 - **Navigasi & Pencarian:** *Context Search* (pencarian instruksi lintas proyek) dan *Context Command Palette* (`Ctrl + K`).
@@ -179,7 +184,7 @@ Lima kapabilitas pembeda utama setelah fondasi hybrid: **Context Drift Detection
 ## Status Hybrid yang Sudah Diimplementasikan
 
 - Setup global dan init proyek idempotent; home dapat diganti lewat environment atau CLI.
-- Resolusi Global + Project, settings rekursif, merge Markdown eksplisit, diagnostik dan sumber dokumen.
+- Resolusi Markdown proyek, pewarisan pengaturan dan aktivasi skill, diagnostik dan sumber dokumen.
 - Discovery dan aktivasi skills dua scope, override nama dan pin versi eksak; instalasi dependensi belum tersedia.
 - Unduhan ZIP Markdown proyek, pemindaian rahasia, private opt-in, dan pengecualian symlink.
 - Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan unduhan proyek dari Settings.

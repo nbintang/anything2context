@@ -1,14 +1,33 @@
 import { parse } from "yaml";
-import { contextFrontmatterSchema } from "../schema/context-frontmatter.js";
+import {
+  contextFrontmatterSchema,
+  type ContextFrontmatter,
+} from "../schema/context-frontmatter.js";
 import type { ContextDocument } from "./context-document.js";
 
-export function readContextSource(markdown: string): {
+export const frontmatterOpening = /^\uFEFF?(?:[ \t]*\r?\n)*---[ \t]*\r?\n/;
+
+export function readContextSource(
+  markdown: string,
+  fallback?: ContextFrontmatter,
+): {
   document: ContextDocument;
   prefix: string;
 } {
-  const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
-  if (!opening)
+  const opening = frontmatterOpening.exec(markdown);
+  if (!opening) {
+    if (fallback) {
+      const prefix = markdown.startsWith("\uFEFF") ? "\uFEFF" : "";
+      return {
+        prefix,
+        document: {
+          frontmatter: fallback,
+          body: markdown.slice(prefix.length),
+        },
+      };
+    }
     throw new Error("Missing opening YAML frontmatter delimiter (---)");
+  }
 
   const afterOpening = markdown.slice(opening[0].length);
   const closing = /^---[ \t]*(?:\r?\n|$)/m.exec(afterOpening);

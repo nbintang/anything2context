@@ -26,7 +26,7 @@ Commands:
   init      Initialize project (.contextant/); --global aliases setup
   profile   List profiles or select one with profile use <name>
   status    Inspect scopes, settings, sources and diagnostics
-  resolve   Show resolved context; --global or --project-only
+  resolve   Show resolved project context
   lint      Validate context and report conflicts
   skills    List skills and activation (--global supported)
   projects  List registered projects; --dir registers a project
@@ -40,7 +40,7 @@ Options:
   --dir <path>       Project root
   --output <zip>     Destination for the export archive
   --global          Global scope only
-  --project-only    Exclude inherited global context
+  --project-only    Exclude shared settings and skills
   --include-private Explicitly include private context in export
   --port <number>    Port server ui (default: 3210)
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
@@ -190,12 +190,10 @@ async function main(argv: string[], io: Io): Promise<number> {
       return 0;
     }
     case "migrate": {
-      const home =
-        args.global || !args.dir
-          ? resolveContextHome(args.home)
-          : join(args.dir, ".contextant");
+      const project = args.global ? undefined : await discoverProject(args.dir, resolveContextHome(args.home));
+      if (!project) throw new Error("Context now requires a project. Select a project to migrate Context files.");
       io.stdout(
-        JSON.stringify(await migrate(home, args.assumeYes), null, 2) + "\n",
+        JSON.stringify(await migrate(join(project, ".contextant"), args.assumeYes), null, 2) + "\n",
       );
       return 0;
     }
@@ -203,7 +201,12 @@ async function main(argv: string[], io: Io): Promise<number> {
     case "resolve":
     case "lint":
     case "skills": {
+      const needsProject = args.command === "resolve" || args.command === "lint";
+      if (needsProject && args.global)
+        throw new Error("Context now requires a project. Select a project with --dir.");
       const workspace = await loadWorkspace(args);
+      if (needsProject && !workspace.project)
+        throw new Error("Context now requires a project. Select a project with --dir.");
       if (args.command === "lint") validateWorkspace(workspace);
       if (args.command === "resolve")
         io.stdout(

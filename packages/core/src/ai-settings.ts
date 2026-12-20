@@ -53,7 +53,15 @@ export function resolveAiSettings(
     const entry = object(value);
     if (
       Object.keys(entry).some(
-        (field) => !["endpoint", "credential_env", "streaming"].includes(field),
+        (field) =>
+          ![
+            "endpoint",
+            "credential_env",
+            "streaming",
+            "structured_models",
+            "temperature",
+            "max_output_tokens",
+          ].includes(field),
       )
     )
       throw new Error("Invalid provider setting");
@@ -74,6 +82,26 @@ export function resolveAiSettings(
       throw new Error("Unsafe provider endpoint");
     if (entry.streaming !== undefined && typeof entry.streaming !== "boolean")
       throw new Error("Invalid streaming preference");
+    const structuredModels = entry.structured_models ?? [];
+    if (!Array.isArray(structuredModels))
+      throw new Error("Invalid structured model list");
+    const temperature = entry.temperature;
+    if (
+      temperature !== undefined &&
+      (typeof temperature !== "number" ||
+        !Number.isFinite(temperature) ||
+        temperature < 0 ||
+        temperature > 2)
+    )
+      throw new Error("Invalid AI temperature");
+    const maxOutputTokens = entry.max_output_tokens;
+    if (
+      maxOutputTokens !== undefined &&
+      (typeof maxOutputTokens !== "number" ||
+        !Number.isSafeInteger(maxOutputTokens) ||
+        maxOutputTokens < 1)
+    )
+      throw new Error("Invalid AI output token limit");
     const env = entry.credential_env;
     if (
       env !== undefined &&
@@ -87,16 +115,15 @@ export function resolveAiSettings(
         local,
         streaming: entry.streaming === true,
         credentialEnv: env,
+        structuredModels: structuredModels.map(modelIdentifier),
+        temperature,
+        maxOutputTokens,
       },
     ] as const;
   });
   const id = project.provider ?? global.provider;
-  const model = project.model ?? global.model;
-  if (
-    model !== undefined &&
-    (typeof model !== "string" || !/^[\x21-\x7e]{1,128}$/.test(model))
-  )
-    throw new Error("Invalid model ID");
+  const value = project.model ?? global.model;
+  const model = value === undefined ? undefined : modelIdentifier(value);
   const provider =
     id === undefined ? undefined : new Map(entries).get(identifier(id));
   if (id !== undefined && !provider) throw new Error("Unknown global provider");
@@ -112,4 +139,10 @@ export function resolveAiSettings(
       (!policies.includes("trusted") || trusted.includes(id)),
     requiresApproval: policies.includes("ask"),
   };
+}
+
+function modelIdentifier(value: unknown): string {
+  if (typeof value !== "string" || !/^[\x21-\x7e]{1,128}$/.test(value))
+    throw new Error("Invalid model ID");
+  return value;
 }

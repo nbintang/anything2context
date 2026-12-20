@@ -7,8 +7,15 @@ export { createProjectArchive, projectArchiveName } from "./project-archive.js";
 export { importProjectArchive, maxProjectImportBytes } from "./project-import.js";
 export * from "./project-registry.js";
 export { listReusableBlocks } from "./blocks.js";
-export { discoverModels, generateProposal } from "./ai-provider.js";
-export { projectAiCredential, validAiKey } from "./ai-credential.js";
+export {
+  createAIProvider,
+  discoverModels,
+  generateProposal,
+  type AIProvider,
+  type AIRequest,
+  type AIResult,
+} from "./ai-provider.js";
+export { globalAiCredential, projectAiCredential, validAiKey } from "./ai-credential.js";
 export { aiHistory, type AiEvent } from "./ai-history.js";
 export { scanRepository, buildHandoff, type Evidence } from "./repo-scan.js";
 export { createSettingsStore } from "./settings-store.js";

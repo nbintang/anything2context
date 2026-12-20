@@ -1,4 +1,11 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
@@ -25,8 +32,19 @@ it("restores an exported project and registers separately owned copies", async (
   const context = join(source, ".contextant");
   await initialize(context, "project", { body: "# Archived project\n" });
   await writeFile(join(source, "README.md"), "# Original readme");
-  await writeFile(join(context, "rules", "note.markdown"), "# Extra Markdown");
-  const zip = await createProjectArchive(source);
+  await mkdir(join(context, "rules"));
+  await writeFile(join(context, "rules", "note.markdown"), "# Old Rule");
+  await mkdir(join(context, "context", "backend"));
+  const nested = (
+    await readFile(join(context, "context", "project.md"), "utf8")
+  ).replace("project-context", "backend/api");
+  await writeFile(join(context, "context", "backend", "api.md"), nested);
+  const plain = "\n# Backend build plan\n";
+  await writeFile(
+    join(context, "context", "backend", "09-build-plan.md"),
+    plain,
+  );
+  const { zip } = await createProjectArchive(source, { includePrivate: true });
   const first = await importProjectArchive(home, "Archive copy", zip);
   const second = await importProjectArchive(home, "Archive copy", zip);
   expect(first.id).not.toBe(second.id);
@@ -38,13 +56,32 @@ it("restores an exported project and registers separately owned copies", async (
   );
   expect(
     await readFile(
-      join(second.path, ".contextant", "rules", "note.markdown"),
+      join(second.path, ".contextant", "context", "backend", "api.md"),
       "utf8",
     ),
-  ).toBe("# Extra Markdown");
+  ).toBe(nested);
+  await expect(
+    readFile(join(second.path, ".contextant", "rules", "note.markdown")),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(join(context, "rules", "note.markdown"), "utf8")).toBe(
+    "# Old Rule",
+  );
   const loaded = await loadWorkspace({ home, dir: first.path });
   expect(loaded.layers.map((layer) => layer.scope)).toEqual(["project"]);
-  expect(loaded.resolution.documents[0]?.body).toContain("# Archived project");
+  expect(loaded.resolution.documents).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        body: expect.stringContaining("# Archived project"),
+      }),
+      expect.objectContaining({
+        body: plain,
+        frontmatter: expect.objectContaining({
+          id: "backend/09-build-plan",
+          visibility: "private",
+        }),
+      }),
+    ]),
+  );
 });
 
 it("rejects unsupported, unsafe, and ambiguous archive entries before writing", async () => {
@@ -78,7 +115,9 @@ it("rejects unsupported, unsafe, and ambiguous archive entries before writing", 
 
 it("cleans an unregistered copy if imported Contextant metadata fails validation", async () => {
   const archive = zipSync({
-    ".contextant/context/invalid.md": strToU8("# No frontmatter"),
+    ".contextant/context/invalid.md": strToU8(
+      "---\nschema_version: 99\nvisibility: private\n---\n# Invalid metadata",
+    ),
   });
   await expect(
     importProjectArchive(home, "Invalid metadata", archive),

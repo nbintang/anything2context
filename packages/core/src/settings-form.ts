@@ -10,6 +10,9 @@ const provider = z.object({
   endpoint: z.string(),
   credential_env: z.string().optional(),
   streaming: z.boolean().optional(),
+  structured_models: z.array(z.string()).optional(),
+  temperature: z.number().optional(),
+  max_output_tokens: z.number().optional(),
 });
 const policy = z.enum(["disabled", "local-only", "ask", "trusted"]);
 
@@ -167,7 +170,7 @@ export function updateSettingsForm(
       throw new Error("Inheritance is a project setting.");
     update(
       ["inherit_global"],
-      "Inherit global context",
+      "Inherit shared settings and skills",
       before.inherit_global,
       after.inherit_global,
     );
@@ -207,6 +210,9 @@ export function updateSettingsForm(
           endpoint: "Endpoint",
           credential_env: "Credential environment variable",
           streaming: "Streaming",
+          structured_models: "Native structured output models",
+          temperature: "Temperature",
+          max_output_tokens: "Maximum output tokens",
         },
       );
       update(

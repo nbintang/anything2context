@@ -8,6 +8,10 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { contextRequest } from "./context-api";
 import { SettingsPanel } from "./SettingsFields";
@@ -26,25 +30,47 @@ interface History {
 export function ProviderSettings({
   id,
   refresh,
+  globalProviders = [],
+  defaultProvider,
 }: {
   id: string;
   refresh: number;
+  globalProviders?: string[];
+  defaultProvider?: string;
 }) {
+  const [selectedProvider, setSelectedProvider] = useState("");
   const [version, setVersion] = useState(0);
   const [keyVersion, setKeyVersion] = useState(0);
-  const [key, setKey] = useState("");
+  const [keyDraft, setKeyDraft] = useState<{ target: string; value: string }>();
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyError, setKeyError] = useState("");
   const [keyNotice, setKeyNotice] = useState("");
+  const provider = globalProviders.includes(selectedProvider)
+    ? selectedProvider
+    : (defaultProvider ?? globalProviders[0]);
+  const query: Record<string, string> = !id && provider ? { provider } : {};
   const config = useResource<{
     enabled: boolean;
+    disabledReason?: string;
     endpoint?: string;
     providerId?: string;
     model?: string;
     hasProjectKey: boolean;
-    projectKeyActive: boolean;
-  }>(api("ai/settings", id), refresh + keyVersion);
-  const history = useResource<History>(api("ai/history", id), version);
+    hasGlobalKey: boolean;
+    keySource?: "project" | "global" | "environment";
+  }>(api("ai/settings", id, query), refresh + keyVersion);
+  const keyTarget = config.data?.endpoint
+    ? JSON.stringify([config.data.providerId, config.data.endpoint])
+    : undefined;
+  const key = keyTarget && keyDraft?.target === keyTarget ? keyDraft.value : "";
+  const history = useResource<History>(
+    id ? api("ai/history", id) : undefined,
+    version,
+  );
+  const hasSavedKey = id
+    ? config.data?.hasProjectKey
+    : config.data?.hasGlobalKey;
+  const keyScope = id ? "Project" : "Global";
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   async function manageKey(remove = false) {
@@ -54,7 +80,7 @@ export function ProviderSettings({
     setKeyNotice("");
     try {
       await contextRequest(
-        api("ai/credential", id),
+        api("ai/credential", id, query),
         remove
           ? { method: "DELETE" }
           : json("PUT", {
@@ -63,10 +89,10 @@ export function ProviderSettings({
               endpoint: config.data?.endpoint,
             }),
       );
-      setKey("");
+      setKeyDraft(undefined);
       setKeyVersion((current) => current + 1);
       setKeyNotice(
-        remove ? "Project API key removed." : "Project API key saved.",
+        remove ? `${keyScope} API key removed.` : `${keyScope} API key saved.`,
       );
     } catch (error) {
       setKeyError(
@@ -96,80 +122,132 @@ export function ProviderSettings({
       setBusy(false);
     }
   }
+  const credentialPanel = (
+    <SettingsPanel
+      title={`${keyScope} API key`}
+      description={
+        id
+          ? "This project inherits the Global key for its provider. Save a key here to override it."
+          : "Save a key for a provider. Projects using that provider inherit the key."
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void manageKey();
+        }}
+      >
+        <FieldGroup className="gap-3">
+          {!id && (
+            <Field>
+              <FieldLabel htmlFor="ai-key-provider">
+                API key provider
+              </FieldLabel>
+              <NativeSelect
+                id="ai-key-provider"
+                value={provider ?? ""}
+                disabled={keyBusy || !globalProviders.length}
+                onChange={(event) => {
+                  setSelectedProvider(event.target.value);
+                  setKeyDraft(undefined);
+                  setKeyError("");
+                  setKeyNotice("");
+                }}
+              >
+                {!provider && (
+                  <NativeSelectOption value="">
+                    No saved providers
+                  </NativeSelectOption>
+                )}
+                {globalProviders.map((name) => (
+                  <NativeSelectOption key={name} value={name}>
+                    {name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+          <Field>
+            <FieldLabel htmlFor="ai-key">API key</FieldLabel>
+            <Input
+              id="ai-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={4096}
+              disabled={keyBusy || !config.data?.endpoint}
+              value={key}
+              onChange={(event) => {
+                if (keyTarget)
+                  setKeyDraft({ target: keyTarget, value: event.target.value });
+              }}
+              aria-describedby="ai-key-status"
+            />
+            <FieldDescription id="ai-key-status">
+              {!config.data?.endpoint
+                ? "Save a provider to enter a key."
+                : config.data.keySource === "project"
+                  ? "Using project API key override."
+                  : config.data.keySource === "global"
+                    ? id
+                      ? "Inheriting the Global API key."
+                      : "Using the saved Global API key."
+                    : config.data.keySource === "environment"
+                      ? "Using the provider’s environment credential."
+                      : "No API key configured for this endpoint."}
+            </FieldDescription>
+            {hasSavedKey &&
+              config.data?.keySource !== (id ? "project" : "global") && (
+                <FieldDescription>
+                  The saved key belongs to another provider or endpoint.
+                </FieldDescription>
+              )}
+            {config.data?.endpoint && (
+              <code className="break-all text-xs text-muted-foreground">
+                {config.data.endpoint}
+              </code>
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              disabled={keyBusy || !key.trim() || !config.data?.endpoint}
+            >
+              Save API key
+            </Button>
+            {hasSavedKey && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={keyBusy}
+                onClick={() => void manageKey(true)}
+              >
+                {id ? "Remove API key override" : "Remove API key"}
+              </Button>
+            )}
+          </div>
+          {(keyError || config.error) && (
+            <InlineError>{keyError || config.error}</InlineError>
+          )}
+          {keyNotice && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {keyNotice}
+            </p>
+          )}
+        </FieldGroup>
+      </form>
+    </SettingsPanel>
+  );
+  if (!id) return credentialPanel;
+
   return (
     <>
-      <SettingsPanel
-        title="Project API key"
-        description="Save a key for this project and its current provider endpoint."
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void manageKey();
-          }}
-        >
-          <FieldGroup className="gap-3">
-            <Field>
-              <FieldLabel htmlFor="project-ai-key">API key</FieldLabel>
-              <Input
-                id="project-ai-key"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={4096}
-                disabled={keyBusy || !config.data?.endpoint}
-                value={key}
-                onChange={(event) => setKey(event.target.value)}
-                aria-describedby="project-ai-key-status"
-              />
-              <FieldDescription id="project-ai-key-status">
-                {!config.data?.endpoint
-                  ? "Save a provider selection to enter a key."
-                  : config.data.projectKeyActive
-                    ? "A key is saved for this endpoint. Enter a new key to replace it."
-                    : config.data.hasProjectKey
-                      ? "The saved key belongs to another endpoint. Enter a key for the current endpoint."
-                      : "The key is stored in the Contextant home directory."}
-              </FieldDescription>
-              {config.data?.endpoint && (
-                <code className="break-all text-xs text-muted-foreground">
-                  {config.data.endpoint}
-                </code>
-              )}
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="submit"
-                disabled={keyBusy || !key.trim() || !config.data?.endpoint}
-              >
-                Save API key
-              </Button>
-              {config.data?.hasProjectKey && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={keyBusy}
-                  onClick={() => void manageKey(true)}
-                >
-                  Remove API key
-                </Button>
-              )}
-            </div>
-            {keyError && <InlineError>{keyError}</InlineError>}
-            {keyNotice && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {keyNotice}
-              </p>
-            )}
-          </FieldGroup>
-        </form>
-      </SettingsPanel>
+      {credentialPanel}
       <SettingsPanel
         title="Active connection"
         description="Check model access for the saved project settings."
       >
         <div className="flex min-w-0 flex-col items-start gap-3">
-          {config.error && <InlineError>{config.error}</InlineError>}
           {!config.data && !config.error && (
             <Spinner aria-label="Loading connection" />
           )}
@@ -178,6 +256,9 @@ export function ProviderSettings({
               <Badge variant={config.data.enabled ? "secondary" : "outline"}>
                 {config.data.enabled ? "AI enabled" : "AI disabled"}
               </Badge>
+              {config.data.disabledReason && (
+                <p className="text-sm text-muted-foreground">{config.data.disabledReason}</p>
+              )}
               {config.data.endpoint && (
                 <p className="break-all text-sm">
                   {[config.data.endpoint, config.data.model]

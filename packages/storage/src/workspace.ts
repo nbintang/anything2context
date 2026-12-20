@@ -1,6 +1,7 @@
 import {
   lstat,
   mkdir,
+  readdir,
   readFile,
   writeFile,
   copyFile,
@@ -33,6 +34,7 @@ import {
 import { expandBlocks } from "./blocks.js";
 import { resolveContextHome } from "./context-home.js";
 import { findMarkdownFiles, writeFileAtomic } from "./files.js";
+import { readProjectContextSource } from "./project-context-source.js";
 
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -99,9 +101,8 @@ export async function initialize(home: string, scope: "global" | "project", opti
   await safePath(home);
   const created: string[] = [];
   for (const folder of [
-    "context",
     "skills",
-    ...(scope === "global" ? ["templates", "cache"] : ["rules"]),
+    ...(scope === "global" ? ["templates", "cache"] : ["context"]),
   ])
     await mkdir(await safePath(home, join(home, folder)), { recursive: true });
   const files: Record<string, string> = {
@@ -111,12 +112,11 @@ export async function initialize(home: string, scope: "global" | "project", opti
       settings: {},
       skills: {},
     }),
-    ["context/" + (scope === "global" ? "preferences.md" : "project.md")]:
-      `---\nid: ${scope}-context\ntype: context\nscope: ${scope}\nvisibility: ${scope === "global" ? "private" : "shared"}\nschema_version: 1\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n\n# ${scope === "global" ? "Global" : "Project"} Context\n\nDescribe ${scope === "global" ? "personal preferences" : "project instructions"} here.\n`,
     ".gitignore":
       "cache/\nprivate/\ncredentials*\n*.local.yaml\n*.bak\n*.lock\n",
   };
-  if (scope === "project" && options.body !== undefined) files["context/project.md"] = files["context/project.md"]!.split("\n---\n")[0] + "\n---\n" + options.body;
+  if (scope === "project" && options.defaultContext !== false && !(await legacyProjectContexts(home)).length)
+    files["context/project.md"] = `---\nid: project-context\ntype: context\nscope: project\nvisibility: shared\nschema_version: 1\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n${options.body ?? "\n# Project Context\n\nDescribe project instructions here.\n"}`;
   if (scope === "global") {
     files["registries.yaml"] = serializeYaml({
       schema_version: 1,
@@ -124,11 +124,6 @@ export async function initialize(home: string, scope: "global" | "project", opti
     });
     files["projects.yaml"] = serializeYaml({ schema_version: 2, projects: [] });
   }
-  // Legacy sources remain authoritative until explicit migration.
-  if (options.defaultContext === false || (await legacyFiles(home)).length)
-    delete files[
-      "context/" + (scope === "global" ? "preferences.md" : "project.md")
-    ];
   for (const [name, source] of Object.entries(files)) {
     const path = await safePath(home, join(home, name));
     try {
@@ -141,31 +136,51 @@ export async function initialize(home: string, scope: "global" | "project", opti
   }
   return created;
 }
-async function legacyFiles(home: string) {
+async function legacyProjectContexts(home: string): Promise<ContextLayer["entries"]> {
   if (!(await exists(home))) return [];
-  await safePath(home);
-  const files = (await findMarkdownFiles(home)).filter(
-    (path) =>
-      dirname(path) === resolve(home) ||
-      path.startsWith(join(resolve(home), "global") + sep),
-  );
-  return files;
+  const files = await readdir(await safePath(home), { withFileTypes: true });
+  const entries: ContextLayer["entries"] = [];
+  for (const file of files) {
+    if (!file.isFile() || !file.name.endsWith(".md") || file.name.startsWith(".")) continue;
+    const source = await safePath(home, join(home, file.name));
+    const text = await readFile(source, "utf8");
+    try {
+      const document = parseContext(text);
+      if (document.frontmatter.scope === "project") entries.push({ source, document, scope: "project" });
+    } catch {
+      // Root-level Markdown can be ordinary project documentation.
+    }
+  }
+  return entries;
+}
+
+export async function projectContextSources(home: string) {
+  return {
+    canonical: await findMarkdownFiles(await safePath(home, join(home, "context"))),
+    legacy: await legacyProjectContexts(home),
+  };
 }
 export async function loadLayer(
   home: string,
   scope: ContextLayer["scope"],
 ): Promise<ContextLayer> {
   const config = parseConfiguration(await optional(join(home, "config.yaml")));
-  const modern = await safePath(home, join(home, "context"));
-  const files = (await exists(modern)) ? await findMarkdownFiles(modern) : [];
-  const selected = files.length ? files : await legacyFiles(home);
-  if (scope === "project") selected.push(...await findMarkdownFiles(await safePath(home, join(home, "rules"))));
   const entries: ContextLayer["entries"] = [];
-  for (const source of selected) {
+  if (scope === "global") return { scope, config, entries };
+  const { canonical, legacy } = await projectContextSources(home);
+  for (const source of canonical) {
     await safePath(home, source);
-    const document = parseContext(await readFile(source, "utf8"));
+    const info = await lstat(source);
+    const name = relative(home, source).split(sep).join("/");
+    const { document } = readProjectContextSource(
+      await readFile(source),
+      name,
+      info.mtime,
+    );
     entries.push({ source, scope, document });
   }
+  const canonicalIds = new Set(entries.map(({ document }) => document.frontmatter.id));
+  entries.push(...legacy.filter(({ document }) => !canonicalIds.has(document.frontmatter.id)));
   return { scope, config, entries };
 }
 export async function setProjectProfile(dir: string | undefined, home: string, value: string) {
@@ -209,7 +224,7 @@ export async function loadWorkspace(
   const state = saved === undefined ? undefined : object(parseYaml(saved));
   if (state && state.schema_version !== 1) throw new Error("Unsupported profile schema_version");
   const profile = parseProfile(options.profile ?? state?.profile ?? "development");
-  const blocks = await expandBlocks(home, layers, inherit, profile);
+  const blocks = await expandBlocks(home, layers, profile);
   const resolution = resolveContext(layers, profile);
   const skillSources = [];
   for (const [root, scope] of [
@@ -245,11 +260,11 @@ export async function loadWorkspace(
 export async function migrate(home: string, apply = false) {
   const plan = [];
   const destinations = new Map<string, string>();
-  for (const source of await legacyFiles(home)) {
+  for (const { source } of await legacyProjectContexts(home)) {
     const destination = join(
       home,
       "context",
-      relative(home, source).replace(/^global[\\/]/, ""),
+      relative(home, source),
     );
     await safePath(home, destination);
     const content = await readFile(await safePath(home, source), "utf8");

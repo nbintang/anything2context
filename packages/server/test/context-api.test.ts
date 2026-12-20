@@ -21,7 +21,9 @@ import {
 } from "../../storage/test/archive-fixture.js";
 
 const host = "http://127.0.0.1:3210";
-const endpoint = `${host}/api/context?path=context.md`;
+let endpoint: string;
+let localHome: string;
+let projectQuery: URLSearchParams;
 const prefix =
   "\uFEFF---\r\nid: test\r\ntype: context\r\nscope: project\r\nvisibility: private\r\nschema_version: 1\r\nupdated_at: 2026-12-07\r\ncustom: keep # comment\r\n---\r\n";
 const initialBody = "\r\n# Original\r\n";
@@ -32,11 +34,11 @@ let app: ReturnType<typeof createApp>;
 beforeEach(async () => {
   project = await mkdtemp(join(tmpdir(), "contextant-api-"));
   const contextRoot = join(project, ".contextant");
-  await mkdir(join(contextRoot, "nested"), { recursive: true });
+  await mkdir(join(contextRoot, "context", "nested"), { recursive: true });
   document = join(contextRoot, "context.md");
   await writeFile(document, prefix + initialBody);
   await writeFile(
-    join(contextRoot, "nested", "notes.md"),
+    join(contextRoot, "context", "nested", "notes.md"),
     prefix + initialBody,
   );
   await writeFile(join(project, "AGENTS.md"), "Outside the editor.");
@@ -44,10 +46,179 @@ beforeEach(async () => {
   await mkdir(join(ui, "assets"), { recursive: true });
   await writeFile(join(ui, "index.html"), "<main>Contextant</main>");
   await writeFile(join(ui, "assets", "app.js"), "console.log('Contextant')");
-  app = createApp(contextRoot, ui);
+  localHome = join(project, "home");
+  await registerProject(localHome, project);
+  projectQuery = new URLSearchParams({ project });
+  endpoint = `${host}/api/context?path=context.md&${projectQuery}`;
+  app = createApp(localHome, ui);
 });
 
 afterEach(() => rm(project, { recursive: true, force: true }));
+
+it("moves Context documents and folders to private Trash for registered projects only", async () => {
+  const root = join(project, ".contextant");
+  const nested = join(root, "context", "nested");
+  await writeFile(join(root, "README.md"), "# Not a Context document");
+  await writeFile(join(nested, "asset.txt"), "Keep all folder contents");
+  await symlink(root, join(root, "context", "linked"), "junction");
+  const remove = (route: string, path: string, registered = true) =>
+    app.request(
+      host +
+        "/api/" +
+        route +
+        "?" +
+        new URLSearchParams({ ...(registered ? { project } : {}), path }),
+      { method: "DELETE" },
+    );
+
+  expect((await remove("context", "context.md", false)).status).toBe(400);
+  expect((await remove("context", "../AGENTS.md")).status).toBe(400);
+  expect((await remove("context", "README.md")).status).toBe(404);
+  expect((await remove("context-folders", "context")).status).toBe(400);
+  expect((await remove("context-folders", "context/linked")).status).toBe(400);
+  expect((await remove("context", "context/linked/context.md")).status).toBe(
+    400,
+  );
+
+  const deletedDocument = await remove("context", "context.md");
+  expect(deletedDocument.status).toBe(200);
+  const documentTrash = (await deletedDocument.json()).trashPath;
+  expect(documentTrash).toMatch(/^private\/trash\/context-[^/]+\/context\.md$/);
+  expect(await readFile(join(root, documentTrash), "utf8")).toBe(
+    prefix + initialBody,
+  );
+  expect((await app.request(endpoint)).status).toBe(404);
+  expect((await remove("context", "context.md")).status).toBe(404);
+
+  const deletedFolder = await remove("context-folders", "context/nested");
+  expect(deletedFolder.status).toBe(200);
+  const folderTrash = (await deletedFolder.json()).trashPath;
+  expect(await readFile(join(root, folderTrash, "notes.md"), "utf8")).toBe(
+    prefix + initialBody,
+  );
+  expect(await readFile(join(root, folderTrash, "asset.txt"), "utf8")).toBe(
+    "Keep all folder contents",
+  );
+  expect(
+    await (await app.request(host + "/api/contexts?" + projectQuery)).json(),
+  ).toEqual({ files: [], folders: [] });
+  expect(await readFile(join(root, "README.md"), "utf8")).toBe(
+    "# Not a Context document",
+  );
+});
+
+it("renames Context documents and folders without rewriting or overwriting files", async () => {
+  const root = join(project, ".contextant");
+  const nested = join(root, "context", "nested");
+  const plain = "\uFEFF# Plain notes\r\n";
+  await writeFile(join(nested, "plain.md"), plain);
+  await writeFile(join(nested, "Taken.md"), "# Existing file");
+  await writeFile(join(nested, "asset.txt"), "Keep all folder contents");
+  await writeFile(join(root, "README.md"), "# Outside Context");
+  await writeFile(
+    join(root, "context", "other.md"),
+    prefix.replace("id: test", "id: blocked/plain") + initialBody,
+  );
+  await symlink(nested, join(root, "context", "linked"), "junction");
+
+  const rename = (
+    kind: "document" | "folder",
+    path: string,
+    name: string,
+    selected = project,
+  ) => {
+    const query = new URLSearchParams({ path });
+    if (selected) query.set("project", selected);
+    const route = kind === "document" ? "context" : "context-folders";
+    return app.request(`${host}/api/${route}?${query}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  };
+
+  expect((await rename("document", "context.md", "legacy", "")).status).toBe(
+    400,
+  );
+  expect(
+    (await rename("document", "context.md", "legacy", nested)).status,
+  ).toBe(404);
+  expect((await rename("document", "README.md", "legacy")).status).toBe(404);
+  expect((await rename("document", "../AGENTS.md", "outside")).status).toBe(
+    400,
+  );
+  expect((await rename("document", "context.md", "../outside")).status).toBe(
+    400,
+  );
+  expect((await rename("document", "context.md", "con.md")).status).toBe(400);
+  expect((await rename("folder", "context", "new-root")).status).toBe(400);
+  expect((await rename("folder", "context/linked", "new-folder")).status).toBe(
+    400,
+  );
+  expect(
+    (await rename("document", "context/linked/notes.md", "new-notes")).status,
+  ).toBe(400);
+  expect(
+    (await rename("document", "context/Nested/notes.md", "new-notes")).status,
+  ).toBe(404);
+  expect(
+    (await rename("document", "context/nested/notes.md", "taken")).status,
+  ).toBe(412);
+  expect((await rename("folder", "context/nested", "blocked")).status).toBe(
+    412,
+  );
+  expect(await readFile(join(nested, "Taken.md"), "utf8")).toBe(
+    "# Existing file",
+  );
+
+  const legacy = await rename("document", "context.md", "legacy.md");
+  expect(legacy.status).toBe(200);
+  expect(await legacy.json()).toEqual({ path: "legacy.md" });
+  expect(await readFile(join(root, "legacy.md"), "utf8")).toBe(
+    prefix + initialBody,
+  );
+  expect((await app.request(endpoint)).status).toBe(404);
+
+  const folder = await rename("folder", "context/nested", "archive");
+  expect(folder.status).toBe(200);
+  expect(await folder.json()).toEqual({ path: "context/archive" });
+  const renamed = await rename(
+    "document",
+    "context/archive/notes.md",
+    "updated.md",
+  );
+  expect(renamed.status).toBe(200);
+  expect(await renamed.json()).toEqual({ path: "context/archive/updated.md" });
+  const renamedPlain = await rename(
+    "document",
+    "context/archive/plain.md",
+    "plain-notes",
+  );
+  expect(renamedPlain.status).toBe(200);
+  expect(await renamedPlain.json()).toEqual({
+    path: "context/archive/plain-notes.md",
+  });
+  expect(
+    await readFile(join(root, "context", "archive", "updated.md"), "utf8"),
+  ).toBe(prefix + initialBody);
+  expect(
+    await readFile(join(root, "context", "archive", "plain-notes.md"), "utf8"),
+  ).toBe(plain);
+  expect(
+    await readFile(join(root, "context", "archive", "asset.txt"), "utf8"),
+  ).toBe("Keep all folder contents");
+  const listed = await app.request(`${host}/api/contexts?${projectQuery}`);
+  expect(await listed.json()).toEqual({
+    files: [
+      "context/archive/Taken.md",
+      "context/archive/plain-notes.md",
+      "context/archive/updated.md",
+      "context/other.md",
+      "legacy.md",
+    ],
+    folders: ["context/archive"],
+  });
+});
 
 it("serves multiple registered projects with isolated context, settings and Markdown downloads", async () => {
   const home = join(project, "home");
@@ -75,7 +246,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   const workspace = await (await get("resolved")).json();
   expect(
     workspace.resolution.entries.map((e: { scope: string }) => e.scope),
-  ).toEqual(["global", "project"]);
+  ).toEqual(["project"]);
   const settings = await (await get("settings")).json();
   const update = () =>
     hybrid.request(`${host}/api/settings?${query}`, {
@@ -96,6 +267,8 @@ it("serves multiple registered projects with isolated context, settings and Mark
   )!.id;
   await writeFile(join(first, "README.md"), "# First");
   await writeFile(join(second, "README.md"), "# Second");
+  await writeFile(join(first, "security-auth-jwt.md"), 'secret: "test-value"');
+  await writeFile(join(first, "another-example.md"), 'password: "test-value"');
   await writeFile(
     join(first, "private-notes.md"),
     "---\nvisibility: private\n---\nPrivate",
@@ -110,6 +283,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   const response = await download(false);
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toBe("application/zip");
+  expect(response.headers.get("X-Contextant-Skipped-Secrets")).toBe("2");
   expect(response.headers.get("Content-Disposition")).toBe(
     'attachment; filename="first-context.zip"',
   );
@@ -159,9 +333,20 @@ it("serves the frontend and lists only files inside the context home", async () 
   );
   expect((await app.request(`${host}/assets/app.js`)).status).toBe(200);
   expect((await app.request(`${host}/assets/missing.js`)).status).toBe(404);
-  const response = await app.request(`${host}/api/contexts`);
+  const html = { headers: { Accept: "text/html" } };
+  const deepLink = await app.request(
+    `${host}/projects/project-id/context?file=context%2Fbackend%2Fapi.md`,
+    html,
+  );
+  expect(deepLink.status).toBe(200);
+  expect(await deepLink.text()).toContain("<main>Contextant</main>");
+  expect((await app.request(`${host}/api/missing`, html)).status).toBe(404);
+  expect((await app.request(`${host}/assets/missing.js`, html)).status).toBe(404);
+  expect((await app.request(`${host}/projects/project-id`)).status).toBe(404);
+  const response = await app.request(`${host}/api/contexts?${projectQuery}`);
   expect(await response.json()).toEqual({
-    files: ["context.md", "nested/notes.md"],
+    files: ["context.md", "context/nested/notes.md"],
+    folders: ["context/nested"],
   });
   expect(response.headers.get("cache-control")).toBe("no-store");
 });
@@ -199,12 +384,24 @@ it("rejects traversal, linked directories, cross-origin access and oversized con
   const outside = join(project, "outside");
   await mkdir(outside);
   await writeFile(join(outside, "private.md"), prefix + "Outside file");
-  await symlink(outside, join(project, ".contextant", "linked"), "junction");
+  await symlink(
+    outside,
+    join(project, ".contextant", "context", "linked"),
+    "junction",
+  );
   expect(
-    (await app.request(`${host}/api/context?path=..%2FAGENTS.md`)).status,
+    (
+      await app.request(
+        `${host}/api/context?path=..%2FAGENTS.md&${projectQuery}`,
+      )
+    ).status,
   ).toBe(400);
   expect(
-    (await app.request(`${host}/api/context?path=linked%2Fprivate.md`)).status,
+    (
+      await app.request(
+        `${host}/api/context?path=context%2Flinked%2Fprivate.md&${projectQuery}`,
+      )
+    ).status,
   ).toBe(404);
   expect((await app.request("http://other.example/api/contexts")).status).toBe(
     403,
@@ -261,10 +458,7 @@ it("initializes, renames and forgets a project without removing its files", asyn
     (await request("project-records/" + id, "PATCH", { name: "Renamed" }))
       .status,
   ).toBe(200);
-  const restarted = createApp(
-    join(project, ".contextant"),
-    join(project, "ui"),
-  );
+  const restarted = createApp(localHome, join(project, "ui"));
   expect(
     await (await restarted.request(host + "/api/active-project")).json(),
   ).toEqual({ project: path, projectId: id });
@@ -290,11 +484,11 @@ it("creates private scope-owned documents by project ID and rejects path escapes
   ).json();
   const id = registry.projects[0].id;
   const query = new URLSearchParams({ projectId: id });
-  const create = (name: string, search = query) =>
+  const create = (name: string, search = query, folder?: string) =>
     scoped.request(host + "/api/contexts?" + search, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: name }),
+      body: JSON.stringify({ id: name, folder }),
     });
   expect((await create("../outside")).status).toBe(400);
   expect(
@@ -315,9 +509,42 @@ it("creates private scope-owned documents by project ID and rejects path escapes
   expect(
     (await scoped.request(host + "/api/context?path=context/architecture.md"))
       .status,
-  ).toBe(404);
+  ).toBe(400);
   const overview = await (await scoped.request(host + "/api/overview")).json();
   expect(overview.projects[0].summary.documents).toBe(2);
+  const folder = (name: string) =>
+    scoped.request(host + "/api/context-folders?" + query, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  expect((await folder("backend/api")).status).toBe(400);
+  expect(await (await folder("backend")).json()).toEqual({
+    path: "context/backend",
+  });
+  const empty = await (
+    await scoped.request(host + "/api/contexts?" + query)
+  ).json();
+  expect(empty.folders).toEqual(["context/backend"]);
+  expect((await folder("backend")).status).toBe(412);
+  expect((await create("api", query, "backend/api")).status).toBe(400);
+  expect(await (await create("api", query, "backend")).json()).toEqual({
+    path: "context/backend/api.md",
+  });
+  expect((await create("api", query, "backend")).status).toBe(412);
+  expect((await scoped.request(host + "/api/contexts")).status).toBe(400);
+  expect((await scoped.request(host + "/api/resolved")).status).toBe(400);
+  expect((await scoped.request(host + "/api/profile")).status).toBe(400);
+  expect(await (await scoped.request(host + "/api/skills")).json()).toEqual({
+    skills: [],
+  });
+  expect((await scoped.request(host + "/api/resolved?" + query)).status).toBe(
+    200,
+  );
+  expect(
+    (await scoped.request(host + "/api/context?path=rules/legacy.md&" + query))
+      .status,
+  ).toBe(400);
 });
 
 it("requires a registered project ID and retires the old export route", async () => {
@@ -394,7 +621,16 @@ it("binds AI approval to a project revision and writes only after diff review", 
     "untuk latihan/demo",
     "untuk latihan dan demo",
   );
-  let providerReply = reviewed;
+  const reply = (edits: string[]) =>
+    JSON.stringify({
+      edits,
+      summary: "Copy edit",
+      recommendations: ["Review new guidelines separately."],
+      warnings: [],
+      conflicts: [],
+    });
+  let providerReply = reply([reviewed]);
+  let generationKey = "fixture-project-value";
   let requests = 0;
   const modelCredentials: (string | undefined)[] = [];
   const sentPayloads: unknown[] = [];
@@ -406,7 +642,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
     }
     requests++;
     expect(req.url).toBe("/v1/chat/completions");
-    expect(req.headers.authorization).toBe("Bearer fixture-project-value");
+    expect(req.headers.authorization).toBe("Bearer " + generationKey);
     let body = "";
     req.setEncoding("utf8").on("data", (chunk: string) => {
       body += chunk;
@@ -414,7 +650,11 @@ it("binds AI approval to a project revision and writes only after diff review", 
     req.on("end", () => {
       sentPayloads.push(JSON.parse(body));
       res.end(
-        JSON.stringify({ choices: [{ message: { content: providerReply } }] }),
+        JSON.stringify({
+          choices: [
+            { message: { content: providerReply }, finish_reason: "stop" },
+          ],
+        }),
       );
     });
   });
@@ -463,21 +703,59 @@ it("binds AI approval to a project revision and writes only after diff review", 
             model: "local",
             providers: {
               fixture: { endpoint },
+              other: { endpoint },
             },
           },
         },
       }),
     );
-    const saveKey = (apiKey: string, boundEndpoint = endpoint) =>
-      hybrid.request(url("ai/credential"), {
+    const globalApi = (route: string, provider = "fixture") =>
+      host + "/api/" + route + "?" + new URLSearchParams({ provider });
+    const saveKey = (
+      apiKey: string,
+      boundEndpoint = endpoint,
+      route = url("ai/credential"),
+      provider = "fixture",
+    ) =>
+      hybrid.request(route, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          provider: "fixture",
+          provider,
           endpoint: boundEndpoint,
           apiKey,
         }),
       });
+    const withoutKey = await (await call("ai/preflight")).json();
+    const globalRoute = globalApi("ai/credential");
+    expect(
+      (await saveKey("fixture-global-value", endpoint + "/other", globalRoute))
+        .status,
+    ).toBe(412);
+    expect(
+      (await saveKey("fixture-global-value", endpoint, globalRoute)).status,
+    ).toBe(200);
+    expect(
+      (
+        await saveKey(
+          "fixture-other-value",
+          endpoint,
+          globalApi("ai/credential", "other"),
+          "other",
+        )
+      ).status,
+    ).toBe(200);
+    expect((await call("ai/proposal/" + withoutKey.token)).status).toBe(412);
+    const inherited = await (await hybrid.request(url("ai/settings"))).json();
+    expect(inherited).toMatchObject({
+      keySource: "global",
+      hasProjectKey: false,
+    });
+    expect(JSON.stringify(inherited)).not.toContain("fixture-global-value");
+    expect(
+      await (await hybrid.request(globalApi("ai/settings"))).json(),
+    ).toMatchObject({ hasGlobalKey: true, keySource: "global" });
+    expect((await call("ai/models")).status).toBe(200);
     const beforeKey = await (await call("ai/preflight")).json();
     expect(
       (await saveKey("fixture-project-value", endpoint + "/different")).status,
@@ -491,6 +769,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
     expect(configResponse).toMatchObject({
       hasProjectKey: true,
       projectKeyActive: true,
+      keySource: "project",
     });
     expect(JSON.stringify(configResponse)).not.toContain(
       "fixture-project-value",
@@ -503,18 +782,65 @@ it("binds AI approval to a project revision and writes only after diff review", 
     );
     expect((await call("ai/models")).status).toBe(200);
     expect(modelCredentials).toEqual([
+      "Bearer fixture-global-value",
       "Bearer fixture-project-value",
       undefined,
     ]);
     await writeFile(join(home, "config.yaml"), global);
     expect(global).not.toContain("fixture-project-value");
+    expect(global).not.toContain("fixture-global-value");
+    const privacyConfig = join(home, "config.yaml");
+    await writeFile(
+      privacyConfig,
+      global.replace(endpoint, "https://fixture.invalid/v1"),
+    );
+    expect((await call("ai/preflight")).status).toBe(422);
+    expect((await call("ai/models")).status).toBe(422);
+    const checkExcerpt = async (
+      name: string,
+      source: string,
+      expected: string,
+    ) => {
+      await writeFile(join(root, ".contextant/context", name), source);
+      const params = new URLSearchParams(query);
+      params.set("path", "context/" + name);
+      const doc = await (
+        await hybrid.request(host + "/api/context?" + params)
+      ).json();
+      const check = await hybrid.request(host + "/api/ai/preflight?" + params, {
+        method: "POST",
+        headers: { "if-match": doc.revision },
+        body: "{}",
+      });
+      expect(check.status).toBe(422);
+      expect((await check.json()).error).toBe(expected);
+    };
+    await writeFile(
+      privacyConfig,
+      global
+        .replace(endpoint, "https://fixture.invalid/v1")
+        .replace("local-only", "ask"),
+    );
+    await checkExcerpt(
+      "private-fixture.md",
+      prefix + "Private content",
+      "Private document excluded.",
+    );
+    await writeFile(privacyConfig, global);
+    await checkExcerpt(
+      "secret-fixture.md",
+      prefix + "api_key: fixture-sensitive-value",
+      "Secret detected.",
+    );
     const preview = await (await call("ai/preflight")).json();
     expect(JSON.stringify(preview)).not.toContain("fixture-project-value");
+    expect(preview.exclusions).toContain("Protected Markdown code and links");
     const sections = JSON.parse(
       preview.payload.messages[1].content,
     ) as string[];
     expect(sections).toHaveLength(4);
     expect(sections[0]).toContain("HabitDummy");
+    expect(sections[0]).not.toContain("data/dummy.json");
     expect(preview.payload.messages[1].content).not.toContain("## Overview");
     expect(preview.payload.messages[0].content).toContain(
       "The application retains the headings.",
@@ -542,18 +868,23 @@ it("binds AI approval to a project revision and writes only after diff review", 
       "Return only the selected fragment.",
     );
     expect(fullSelection.exclusions).toContain("Unselected text");
-    providerReply = "Baik, saya paham konteks proyeknya. Berikut ringkasannya.";
+    providerReply = reply([
+      "Baik, saya paham konteks proyeknya. Berikut ringkasannya.",
+    ]);
     const rejection = await call("ai/proposal/" + fullSelection.token);
     expect(rejection.status).toBe(422);
     expect((await rejection.json()).error).toContain(
-      "expected 5 headings, received 0",
+      "did not preserve the editable sections or protected Markdown markers",
     );
-    expect(sentPayloads.at(-1)).toEqual(fullSelection.payload);
+    expect(sentPayloads.at(-1)).toMatchObject({
+      model: fullSelection.payload.model,
+      messages: fullSelection.payload.messages,
+    });
     expect(
       (await call("ai/proposal/" + fullSelection.token, "PUT")).status,
     ).toBe(412);
 
-    const selected = "untuk latihan/demo";
+    const selected = "Data palsu dari `data/dummy.json`, tanpa backend.";
     const start = original.body.indexOf(selected);
     const partial = await (
       await call("ai/preflight", "POST", {
@@ -561,17 +892,29 @@ it("binds AI approval to a project revision and writes only after diff review", 
         end: start + selected.length,
       })
     ).json();
-    expect(partial.payload.messages[1].content).toBe(selected);
-    providerReply = "untuk latihan dan demo";
-    expect((await call("ai/proposal/" + partial.token)).status).toBe(200);
-    expect(sentPayloads.at(-1)).toEqual(partial.payload);
+    const [partialFragment] = JSON.parse(
+      partial.payload.messages[1].content,
+    ) as [string];
+    expect(partialFragment).not.toContain("data/dummy.json");
+    providerReply = reply([
+      partialFragment.replace("Data palsu", "Data simulasi"),
+    ]);
+    const partialResponse = await call("ai/proposal/" + partial.token);
+    expect(partialResponse.status).toBe(200);
+    expect((await partialResponse.json()).diff).toContain(
+      "Data simulasi dari `data/dummy.json`, tanpa backend.",
+    );
+    expect(sentPayloads.at(-1)).toMatchObject({
+      model: partial.payload.model,
+      messages: partial.payload.messages,
+    });
     expect((await call("ai/proposal/" + partial.token, "DELETE")).status).toBe(
       204,
     );
     expect((await read()).body).toBe(original.body);
 
     const secretProposal = await (await call("ai/preflight")).json();
-    providerReply = JSON.stringify([
+    providerReply = reply([
       sections[0] + "\napi_key: fixture-sensitive-value",
       ...sections.slice(1),
     ]);
@@ -581,16 +924,26 @@ it("binds AI approval to a project revision and writes only after diff review", 
       "Secret detected in proposal.",
     );
 
-    providerReply = JSON.stringify([
+    providerReply = reply([
       sections[0]!.replace("untuk latihan/demo", "untuk latihan dan demo"),
-      ...sections.slice(1),
+      ...sections.slice(1, -1),
+      sections
+        .at(-1)!
+        .replace("Status: prototipe.", "Proyek masih dalam tahap prototipe."),
     ]);
-    expect((await (await call(proposal)).json()).diff).toContain(
-      "untuk latihan dan demo",
-    );
-    expect(sentPayloads.at(-1)).toEqual(preview.payload);
+    const review = await (await call(proposal)).json();
+    expect(review.diff).toContain("untuk latihan dan demo");
+    expect(review.changes).toHaveLength(2);
+    expect(review.recommendations).toEqual([
+      "Review new guidelines separately.",
+    ]);
+    expect(sentPayloads.at(-1)).toMatchObject({
+      model: preview.payload.model,
+      messages: preview.payload.messages,
+    });
     expect((await read()).body).toBe(original.body);
-    expect((await call(proposal, "PUT")).status).toBe(200);
+    expect((await call(proposal, "PUT", { changes: [2] })).status).toBe(400);
+    expect((await call(proposal, "PUT", { changes: [0] })).status).toBe(200);
     expect((await read()).body).toBe(reviewed);
     expect((await call(proposal, "PUT")).status).toBe(412);
     expect((await call("ai/proposal/" + stale.token)).status).toBe(412);
@@ -601,10 +954,38 @@ it("binds AI approval to a project revision and writes only after diff review", 
     expect(JSON.stringify(history)).not.toContain("HabitDummy");
     expect(JSON.stringify(history)).not.toContain("fixture-project-value");
     expect((await call("ai/credential", "DELETE")).status).toBe(200);
-    expect(
-      (await (await hybrid.request(url("ai/settings"))).json()).hasProjectKey,
-    ).toBe(false);
     expect(requests).toBe(4);
+    expect(
+      await (await hybrid.request(url("ai/settings"))).json(),
+    ).toMatchObject({ hasProjectKey: false, keySource: "global" });
+    const currentRevision = (await read()).revision;
+    const current = (route: string) =>
+      hybrid.request(url(route), {
+        method: "POST",
+        headers: { "if-match": currentRevision },
+        body: "{}",
+      });
+    const beforeRotation = await (await current("ai/preflight")).json();
+    generationKey = "fixture-rotated-value";
+    expect((await saveKey(generationKey, endpoint, globalRoute)).status).toBe(
+      200,
+    );
+    expect((await current("ai/proposal/" + beforeRotation.token)).status).toBe(
+      412,
+    );
+    const afterRotation = await (await current("ai/preflight")).json();
+    expect((await current("ai/proposal/" + afterRotation.token)).status).toBe(
+      200,
+    );
+    expect(requests).toBe(5);
+    expect(
+      (await hybrid.request(globalRoute, { method: "DELETE" })).status,
+    ).toBe(200);
+    expect((await call("ai/models")).status).toBe(200);
+    expect(modelCredentials.at(-1)).toBeUndefined();
+    expect(
+      await (await hybrid.request(globalApi("ai/settings", "other"))).json(),
+    ).toMatchObject({ hasGlobalKey: true });
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -1,0 +1,106 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  useMatches,
+} from "@tanstack/react-router";
+import App from "./App";
+import type { Location, Page, SettingsTab } from "./workspace";
+
+const paths = {
+  overview: "/",
+  skills: "/skills",
+  templates: "/templates",
+  settings: "/settings",
+  ai: "/settings/ai",
+  project: "/projects/$projectId",
+  context: "/projects/$projectId/context",
+  resolved: "/projects/$projectId/context/resolved",
+  enhance: "/projects/$projectId/context/enhance",
+  projectSkills: "/projects/$projectId/skills",
+  projectSettings: "/projects/$projectId/settings",
+  projectAi: "/projects/$projectId/settings/ai",
+  export: "/projects/$projectId/settings/export",
+} as const;
+
+const root = createRootRoute({ component: App });
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    page?: Page;
+    settingsTab?: SettingsTab;
+  }
+  interface Register {
+    router: typeof router;
+  }
+}
+
+function route<const TPath extends string>(
+  path: TPath,
+  page?: Page,
+  settingsTab?: SettingsTab,
+) {
+  return createRoute({
+    getParentRoute: () => root,
+    path,
+    staticData: { page, settingsTab },
+    validateSearch: (search: Record<string, unknown>): { file?: string } => ({
+      file: isContextPage(page) && typeof search.file === "string" && search.file
+        ? search.file
+        : undefined,
+    }),
+  });
+}
+
+export const router = createRouter({
+  routeTree: root.addChildren([
+    route(paths.overview, "overview"),
+    route(paths.skills, "skills"),
+    route(paths.templates, "templates"),
+    route(paths.settings, "settings"),
+    route(paths.ai, "settings", "ai"),
+    route(paths.project, "overview"),
+    route(paths.context, "context"),
+    route(paths.resolved, "resolved"),
+    route(paths.enhance, "enhance"),
+    route(paths.projectSkills, "skills"),
+    route(paths.projectSettings, "settings"),
+    route(paths.projectAi, "settings", "ai"),
+    route(paths.export, "settings", "export"),
+    route("$"),
+  ]),
+});
+
+export function isContextPage(page?: Page): page is "context" | "resolved" | "enhance" {
+  return page === "context" || page === "resolved" || page === "enhance";
+}
+
+export function useWorkspaceLocation(): Location | undefined {
+  const match = useMatches().at(-1);
+  const page = match?.staticData.page;
+  if (!match || !page) return undefined;
+  return {
+    id: "projectId" in match.params ? match.params.projectId : "",
+    page,
+    file: "file" in match.search ? match.search.file : undefined,
+    settingsTab: match.staticData.settingsTab,
+  };
+}
+
+export function workspaceLink({ id, page, file, settingsTab }: Location) {
+  const search = { file: isContextPage(page) ? file : undefined };
+  if (!id) {
+    const to = page === "settings"
+      ? (settingsTab === "ai" ? paths.ai : paths.settings)
+      : page === "skills" || page === "templates"
+        ? paths[page]
+        : paths.overview;
+    return { to, search };
+  }
+  const to = isContextPage(page)
+    ? paths[page]
+    : page === "settings"
+      ? (settingsTab === "ai" ? paths.projectAi : settingsTab === "export" ? paths.export : paths.projectSettings)
+      : page === "skills" ? paths.projectSkills : paths.project;
+  return { to, params: { projectId: id }, search };
+}

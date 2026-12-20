@@ -1,3 +1,5 @@
+import { diffArrays, diffLines } from "diff";
+
 type DiffEvent =
   | {
       readonly kind: "equal";
@@ -23,73 +25,21 @@ function splitLines(text: string): string[] {
   return text.split("\n").map((line) => line.replace(/\r$/, ""));
 }
 
-function diffEvents(
-  oldLines: readonly string[],
-  newLines: readonly string[],
-): DiffEvent[] {
-  const m = oldLines.length;
-  const n = newLines.length;
-  // lcs[i][j] = panjang LCS suffix oldLines[i:] dan newLines[j:]
-  const lcs: number[][] = Array.from({ length: m + 1 }, () =>
-    Array.from({ length: n + 1 }, () => 0),
-  );
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      lcs[i]![j] =
-        oldLines[i] === newLines[j]
-          ? lcs[i + 1]![j + 1]! + 1
-          : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-    }
-  }
-
+function diffEvents(oldLines: string[], newLines: string[]): DiffEvent[] {
+  const parts = diffArrays(oldLines, newLines, { maxEditLength: 1000 }) ?? [
+    { value: oldLines, removed: true, added: false },
+    { value: newLines, added: true, removed: false },
+  ];
   const events: DiffEvent[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < m && j < n) {
-    if (oldLines[i] === newLines[j]) {
-      events.push({
-        kind: "equal",
-        oldLine: i + 1,
-        newLine: j + 1,
-        text: oldLines[i]!,
-      });
-      i++;
-      j++;
-    } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) {
-      events.push({
-        kind: "delete",
-        oldLine: i + 1,
-        newLine: j + 1,
-        text: oldLines[i]!,
-      });
-      i++;
-    } else {
-      events.push({
-        kind: "add",
-        oldLine: i + 1,
-        newLine: j + 1,
-        text: newLines[j]!,
-      });
-      j++;
+  let oldLine = 1;
+  let newLine = 1;
+  for (const part of parts) {
+    const kind = part.added ? "add" : part.removed ? "delete" : "equal";
+    for (const text of part.value) {
+      events.push({ kind, oldLine, newLine, text });
+      if (kind !== "add") oldLine++;
+      if (kind !== "delete") newLine++;
     }
-  }
-  while (i < m) {
-    events.push({
-      kind: "delete",
-      oldLine: i + 1,
-      newLine: j + 1,
-      text: oldLines[i]!,
-    });
-    i++;
-  }
-  while (j < n) {
-    events.push({
-      kind: "add",
-      oldLine: i + 1,
-      newLine: j + 1,
-      text: newLines[j]!,
-    });
-    j++;
   }
   return events;
 }
@@ -154,4 +104,49 @@ export function renderDiff(
       return lines.join("\n");
     })
     .join("\n...\n");
+}
+
+export interface TextChange {
+  start: number;
+  end: number;
+  replacement: string;
+}
+
+export function textChanges(before: string, after: string): TextChange[] {
+  if (before === after) return [];
+  const parts = diffLines(before, after, { maxEditLength: 1000 });
+  if (!parts) return [{ start: 0, end: before.length, replacement: after }];
+  const changes: TextChange[] = [];
+  let offset = 0;
+  let current: TextChange | undefined;
+  for (const part of parts) {
+    if (!part.added && !part.removed) {
+      offset += part.value.length;
+      current = undefined;
+      continue;
+    }
+    if (!current) {
+      current = { start: offset, end: offset, replacement: "" };
+      changes.push(current);
+    }
+    if (part.added) current.replacement += part.value;
+    else {
+      offset += part.value.length;
+      current.end = offset;
+    }
+  }
+  return changes;
+}
+
+export function applyTextChanges(
+  before: string,
+  changes: readonly TextChange[],
+): string {
+  let offset = 0;
+  let result = "";
+  for (const change of changes) {
+    result += before.slice(offset, change.start) + change.replacement;
+    offset = change.end;
+  }
+  return result + before.slice(offset);
 }

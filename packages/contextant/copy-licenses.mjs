@@ -16,7 +16,7 @@ async function addNotice(root, dependency) {
   notices.push(`${dependency}\n\n${license.trim()}`);
 }
 
-for (const workspace of ["core", "server"]) {
+for (const workspace of ["core", "server", "storage"]) {
   const root = new URL(`../${workspace}/`, import.meta.url);
   const manifest = JSON.parse(
     await readFile(new URL("package.json", root), "utf8"),

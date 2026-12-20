@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
-import { api, type DraftHandle } from "./workspace";
+import { api, type DraftContinuation, type DraftHandle } from "./workspace";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,7 +48,7 @@ export function ContextEditor({
   const [review, setReview] = useState<{
     diff: string;
     body: string;
-    afterSave?: () => void;
+    continuation?: DraftContinuation;
   }>();
   const dirty = source !== undefined && draft !== source.body;
 
@@ -78,9 +78,12 @@ export function ContextEditor({
   async function submit(
     method: "POST" | "PUT",
     body: string,
-    afterSave?: () => void,
+    continuation?: DraftContinuation,
   ) {
-    if (!source) return;
+    if (!source || busy) {
+      continuation?.cancelled();
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -95,7 +98,7 @@ export function ContextEditor({
     try {
       if (method === "POST") {
         const { diff } = await contextRequest<{ diff: string }>(url, options);
-        setReview({ body, diff, afterSave });
+        setReview({ body, diff, continuation });
       } else {
         const { revision } = await contextRequest<{ revision: string }>(
           url,
@@ -104,10 +107,11 @@ export function ContextEditor({
         setSource({ ...source, body, revision });
         setNotice("Tersimpan di disk.");
         toast.add({ title: "Document saved", type: "success" });
-        afterSave?.();
+        continuation?.saved();
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : "Permintaan gagal.");
+      continuation?.cancelled();
     } finally {
       if (method === "PUT") setReview(undefined);
       setBusy(false);
@@ -115,8 +119,8 @@ export function ContextEditor({
   }
 
   useImperativeHandle(draftHandle, () => ({
-    review: (afterSave) => {
-      void submit("POST", draft, afterSave);
+    review: (continuation) => {
+      void submit("POST", draft, continuation);
     },
     discard: reload,
   }));
@@ -309,7 +313,10 @@ export function ContextEditor({
       <AlertDialog
         open={review !== undefined}
         onOpenChange={(open) => {
-          if (!open && !busy) setReview(undefined);
+          if (!open && !busy) {
+            review?.continuation?.cancelled();
+            setReview(undefined);
+          }
         }}
       >
         <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-2xl">
@@ -331,7 +338,7 @@ export function ContextEditor({
             <AlertDialogAction
               disabled={busy || !review}
               onClick={() => {
-                if (review) void submit("PUT", review.body, review.afterSave);
+                if (review) void submit("PUT", review.body, review.continuation);
               }}
             >
               {busy ? "Menyimpan…" : "Simpan ke disk"}

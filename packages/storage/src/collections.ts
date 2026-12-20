@@ -5,13 +5,13 @@ import { safePath, exists } from "./workspace.js";
 import { ContextStoreError } from "./context-store.js";
 import { findMarkdownFiles, writeFileAtomic } from "./files.js";
 
-export type Collection = "skills" | "rules" | "templates";
+export type Collection = "skills" | "templates";
 export function collectionKind(value: unknown): Collection {
-  if (value === "skills" || value === "rules" || value === "templates") return value;
+  if (value === "skills" || value === "templates") return value;
   throw new ContextStoreError(400, "Unknown collection.");
 }
 export function createCollectionStore(root: string, project: boolean, kind: Collection) {
-  if ((kind === "rules" && !project) || (kind === "templates" && project)) throw new ContextStoreError(400,"Unsupported collection for this scope.");
+  if (kind === "templates" && project) throw new ContextStoreError(400,"Unsupported collection for this scope.");
   const directory = join(root,kind);
   async function pathFor(name: string) {
     const valid = kind === "skills" ? /^[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/ : /^[a-zA-Z0-9_-]+\.md$/;
@@ -37,7 +37,7 @@ export function createCollectionStore(root: string, project: boolean, kind: Coll
       if (scanSecrets(source).length) throw new ContextStoreError(422, "Remove credentials before saving.");
       try {
         if(kind==="skills") parseSkill(source,path,project?"project":"global");
-        else if(parseContext(source).frontmatter.scope !== "project") throw new Error("Rules and project templates require scope: project.");
+        else if(parseContext(source).frontmatter.scope !== "project") throw new Error("Project templates require scope: project.");
       } catch (error) { throw new ContextStoreError(422,error instanceof Error ? error.message : "Invalid Markdown metadata."); }
       if(before===null) {
         await mkdir(dirname(path),{recursive:true});

@@ -249,6 +249,14 @@ export function createSettingsStore(home: string) {
         revision: state.revision,
         values,
         policies: section === "ai" ? policyNames : undefined,
+        globalDefaults:
+          global?.section === "ai"
+            ? {
+                policy: global.policy ?? "disabled",
+                provider: global.provider,
+                model: global.model,
+              }
+            : undefined,
         globalProviders:
           global?.section === "ai"
             ? Object.keys(global.providers ?? {})

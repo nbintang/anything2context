@@ -82,11 +82,8 @@ it("setup uses the user home from any cwd without changing the project", () => {
     "context",
     "preferences.md",
   );
-  expect(existsSync(contextPath)).toBe(true);
-  const content = readFileSync(contextPath, "utf8");
-  expect(content).toMatch(/^---\n/);
-  expect(content).toContain("schema_version: 1");
-  expect(content).toContain("scope: global");
+  expect(existsSync(contextPath)).toBe(false);
+  expect(existsSync(join(userHome, ".contextant", "projects.yaml"))).toBe(true);
   expect(existsSync(join(dir, ".contextant"))).toBe(false);
   expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("keep\n");
   const another = mkdtempSync(join(tmpdir(), "contextant-another-"));
@@ -117,7 +114,10 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   mkdirSync(nested, { recursive: true });
   const resolution = runCli(["resolve"], nested);
   expect(resolution.status).toBe(0);
-  expect(resolution.stdout).toContain("Global Context");
+  expect(resolution.stdout).not.toContain("Global Context");
+  const global = runCli(["resolve", "--global"], nested);
+  expect(global.status).toBe(1);
+  expect(global.stderr).toContain("Context now requires a project.");
   expect(resolution.stdout).toContain("Project Context");
   expect(runCli(["resolve", "--project-only"], nested).stdout).not.toContain(
     "Global Context",
@@ -181,7 +181,7 @@ it("exports project Markdown to an explicit ZIP, never overwrites, and leaves ag
   );
 });
 
-it("rejects a project with secrets without creating an archive", () => {
+it("exports safe Markdown and warns about files with possible secrets", () => {
   const dir = mkdtempSync(join(tmpdir(), "contextant-secret-"));
   expect(runCli(["init"], dir).status).toBe(0);
   writeFileSync(
@@ -189,10 +189,16 @@ it("rejects a project with secrets without creating an archive", () => {
     'api_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
   );
   const result = runCli(["export"], dir);
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain("Possible secret in Markdown: leak.md");
+  expect(result.status).toBe(0);
+  expect(result.stderr).toContain(
+    "Skipped 1 Markdown file with possible secrets.",
+  );
   expect(result.stderr).not.toContain("sk-proj-");
-  expect(existsSync(join(dir, basename(dir) + "-context.zip"))).toBe(false);
+  const files = archiveText(
+    readFileSync(join(dir, basename(dir) + "-context.zip")),
+  );
+  expect(files[".contextant/context/project.md"]).toBeDefined();
+  expect(files["leak.md"]).toBeUndefined();
 });
 
 it.each(["--output", "--output=", "--dir", "--dir=", "--home", "--home="])(

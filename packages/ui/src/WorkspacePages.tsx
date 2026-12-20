@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   BookOpen,
@@ -8,12 +9,11 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  Globe2,
   RefreshCw,
   Settings2,
   Download,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -24,19 +24,16 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
 import { InlineError } from "./WorkspaceDialogs";
-import { contextRequest } from "./context-api";
 import {
   api,
-  json,
   useResource,
   type Location,
   type ProjectRecord,
 } from "./workspace";
 import { ProjectMenu, type ProjectControls } from "./WorkspaceNav";
+import { workspaceLink } from "./routes";
 
 interface Summary {
   documents: number;
@@ -121,7 +118,6 @@ export function WorkspaceOverview(
     refreshKey: number;
     activeId: string;
     add: () => void;
-    newDocument: () => void;
   },
 ) {
   const { records, navigate, add, activeId } = props;
@@ -139,7 +135,7 @@ export function WorkspaceOverview(
     {
       label: "Context documents",
       value: complete
-        ? summaries.reduce((sum, item) => sum + item.documents, 0)
+        ? info.projects.reduce((sum, item) => sum + (item.summary?.documents ?? 0), 0)
         : undefined,
       icon: FileText,
     },
@@ -218,21 +214,20 @@ export function WorkspaceOverview(
                     </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="link"
-                          className="h-auto p-0"
-                          onClick={() =>
-                            navigate({ id: record.id, page: "overview" })
-                          }
+                        <Link
+                          {...workspaceLink({ id: record.id, page: "overview" })}
+                          className={buttonVariants({ variant: "link", size: "sm", className: "h-auto p-0" })}
                         >
                           {record.name}
-                        </Button>
+                        </Link>
                         <Badge
                           variant={record.available ? "secondary" : "outline"}
                         >
                           {record.available ? "Initialized" : "Unavailable"}
                         </Badge>
+                        {record.available && record.id === activeId && (
+                          <Badge variant="outline">Last opened</Badge>
+                        )}
                       </div>
                       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
                         {record.path}
@@ -248,16 +243,13 @@ export function WorkspaceOverview(
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:justify-end">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        navigate({ id: record.id, page: "overview" })
-                      }
+                    <Link
+                      {...workspaceLink({ id: record.id, page: "overview" })}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
                     >
                       Open Project
                       <ArrowUpRight data-icon="inline-end" />
-                    </Button>
+                    </Link>
                     <ProjectMenu {...props} record={record} />
                   </div>
                 </article>
@@ -268,18 +260,10 @@ export function WorkspaceOverview(
           <EmptyPanel
             title="Add your first project"
             action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button onClick={add}>
-                  <FolderPlus data-icon="inline-start" />
-                  Add Project
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => navigate({ id: "", page: "context" })}
-                >
-                  Global Context
-                </Button>
-              </div>
+              <Button onClick={add}>
+                <FolderPlus data-icon="inline-start" />
+                Add Project
+              </Button>
             }
           >
             A Contextant project connects a local directory to its context
@@ -295,18 +279,6 @@ export function WorkspaceOverview(
           <Button size="sm" variant="outline" onClick={add}>
             <FolderPlus data-icon="inline-start" />
             Add Project
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate({ id: "", page: "context" })}
-          >
-            <Globe2 data-icon="inline-start" />
-            Edit Global Context
-          </Button>
-          <Button size="sm" variant="outline" onClick={props.newDocument}>
-            <FilePlus data-icon="inline-start" />
-            Create Context Document
           </Button>
           <Button
             size="sm"
@@ -384,7 +356,7 @@ export function ProjectOverview({
           {data && (
             <dl className="grid grid-cols-2 gap-4 border-b pb-5 lg:grid-cols-4">
               <div>
-                <dt>Global inheritance</dt>
+                <dt>Shared settings and skills</dt>
                 <dd>{local?.config.inherit_global ? "Enabled" : "Disabled"}</dd>
               </div>
               <div>
@@ -571,80 +543,11 @@ export function ResolvedContextView({ data }: { data: WorkspaceData }) {
   );
 }
 
-export function ProfilesPage({
-  id,
-  refresh,
-  reload,
-}: {
-  id: string;
-  refresh: number;
-  reload: () => void;
-}) {
-  const resource = useResource<{
-    profile: string;
-    profiles: string[];
-    blocks: WorkspaceData["blocks"];
-  }>(api("profile", id), refresh);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (resource.error) return <InlineError>{resource.error}</InlineError>;
-  if (!resource.data) return <LoadingPanel label="Loading profiles" />;
-  const { profile, profiles, blocks } = resource.data;
-  async function save(next: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await contextRequest(api("profile", id), json("PUT", { profile: next }));
-      reload();
-      toast.add({ title: "Active profile updated", type: "success" });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="flex flex-col gap-4">
-      <FieldGroup>
-        <Field className="max-w-xs">
-          <FieldLabel htmlFor="profile">Context profile</FieldLabel>
-          <select
-            className="workspace-select"
-            id="profile"
-            disabled={busy}
-            value={profile}
-            onChange={(e) => save(e.target.value)}
-          >
-            {profiles.map((item) => (
-              <option key={item} value={item}>
-                {item.replaceAll("-", " ")}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </FieldGroup>
-      <p className="text-sm text-muted-foreground">
-        The choice applies to this worktree. Documents without a profile apply
-        to every profile.
-      </p>
-      {error && <InlineError>{error}</InlineError>}
-      {blocks
-        .filter((block) => !block.pin.endsWith("@" + block.latest))
-        .map((block) => (
-          <p key={block.source + block.pin} className="text-sm">
-            <code>{block.pin}</code>{" "}
-            <Badge variant="secondary">{block.latest} available</Badge>
-          </p>
-        ))}
-    </section>
-  );
-}
-
 export function SkillsPage({
   data,
   goSettings,
 }: {
-  data: WorkspaceData;
+  data: Pick<WorkspaceData, "skills">;
   goSettings: () => void;
 }) {
   return (

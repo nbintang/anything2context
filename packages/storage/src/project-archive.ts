@@ -87,13 +87,14 @@ export function projectArchiveName(project: string): string {
 export async function createProjectArchive(
   project: string,
   options: { exclude?: readonly string[]; includePrivate?: boolean } = {},
-): Promise<Uint8Array> {
+) {
   const root = await safePath(project);
   const files: Zippable = Object.create(null);
   const paths = new Map<string, string>();
   const excluded = options.exclude ?? [];
   let scanned = 0;
   let readBytes = 0;
+  let skippedSecrets = 0;
 
   function limit() {
     return new ContextStoreError(
@@ -112,6 +113,7 @@ export async function createProjectArchive(
         continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (relative(root, path).replaceAll(sep, "/").toLowerCase() === ".contextant/rules") continue;
         if (!excluded.some((other) => relative(path, other) === ""))
           await walk(path);
         continue;
@@ -123,25 +125,28 @@ export async function createProjectArchive(
         throw new ContextStoreError(422, `Unsafe archive path: ${name}`);
       if (++scanned > maxArchiveFiles) throw limit();
       const file = await safePath(root, path);
-      const stat = await lstat(file);
+      const stat = await lstat(file, { bigint: true });
       if (!stat.isFile()) continue;
       const available = maxArchiveBytes - readBytes;
       if (stat.size > available) throw limit();
       const handle = await open(file, "r");
       let bytes: Buffer;
       try {
-        const opened = await handle.stat();
-        if (
-          !opened.isFile() ||
-          stat.dev !== opened.dev ||
-          stat.ino !== opened.ino
-        )
+        const opened = await handle.stat({ bigint: true });
+        // Some Windows runtimes omit the volume serial in path-based stats.
+        const sameDevice =
+          stat.dev === opened.dev ||
+          (process.platform === "win32" &&
+            stat.dev === 0n &&
+            stat.ino !== 0n &&
+            stat.birthtimeNs === opened.birthtimeNs);
+        if (!opened.isFile() || !sameDevice || stat.ino !== opened.ino)
           throw new ContextStoreError(
             412,
             `File changed while preparing download: ${name}`,
           );
         if (opened.size > available) throw limit();
-        bytes = Buffer.allocUnsafe(opened.size);
+        bytes = Buffer.allocUnsafe(Number(opened.size));
         let offset = 0;
         while (offset < bytes.length) {
           const { bytesRead } = await handle.read(
@@ -157,8 +162,8 @@ export async function createProjectArchive(
             );
           offset += bytesRead;
         }
-        const current = await handle.stat();
-        if (current.size !== opened.size || current.mtimeMs !== opened.mtimeMs)
+        const current = await handle.stat({ bigint: true });
+        if (current.size !== opened.size || current.mtimeNs !== opened.mtimeNs)
           throw new ContextStoreError(
             412,
             `File changed while preparing download: ${name}`,
@@ -178,7 +183,10 @@ export async function createProjectArchive(
       }
       let privateFile: boolean;
       try {
-        privateFile = isPrivateMarkdown(source);
+        privateFile = isPrivateMarkdown(
+          source,
+          name.toLowerCase().startsWith(".contextant/context/"),
+        );
       } catch {
         throw new ContextStoreError(
           422,
@@ -186,11 +194,10 @@ export async function createProjectArchive(
         );
       }
       if (privateFile && !options.includePrivate) continue;
-      if (scanSecrets(source).length)
-        throw new ContextStoreError(
-          422,
-          `Possible secret in Markdown: ${name}`,
-        );
+      if (scanSecrets(source).length) {
+        skippedSecrets++;
+        continue;
+      }
       rememberArchivePath(paths, segments);
       files[name] = bytes;
     }
@@ -200,7 +207,11 @@ export async function createProjectArchive(
   if (!paths.size)
     throw new ContextStoreError(
       422,
-      "No Markdown files are eligible for download.",
+      "No Markdown files are eligible for download." +
+        (skippedSecrets ? ` ${skippedSecrets} may contain secrets.` : ""),
     );
-  return zipSync(files, { level: 1, mtime: new Date(2000, 0, 1) });
+  return {
+    zip: zipSync(files, { level: 1, mtime: new Date(2000, 0, 1) }),
+    skippedSecrets,
+  };
 }

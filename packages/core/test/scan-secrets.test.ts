@@ -42,3 +42,20 @@ it("reports multiple occurrences on the same line in source order", () => {
     { rule: "credential-assignment", line: 1, column: 61 },
   ]);
 });
+
+it("recognizes TypeScript config examples without exempting literal credentials", () => {
+  const input = [
+    "```typescript",
+    "  DB_PASSWORD: Joi.string().required(),",
+    "  JWT_SECRET: Joi.string().min(32).required(),",
+    "  password: config.get('database.password'),",
+    "  password: string;",
+    "  password: 'string',",
+    "  JWT_SECRET: Joi.string().default('local-test-value').required(),",
+    "  password: config.get('database.password') || 'local-test-value',",
+    "```",
+    "password: string;",
+  ].join("\n");
+
+  expect(scanSecrets(input).map(({ line }) => line)).toEqual([6, 7, 8, 10]);
+});

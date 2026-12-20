@@ -1,25 +1,21 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Archive,
   BookOpen,
   Boxes,
   ChevronRight,
   Ellipsis,
-  FileText,
   FileArchive,
   Folder,
   FolderOpen,
-  Globe2,
   Layers3,
   LayoutDashboard,
-  ListChecks,
   Pencil,
-  Plus,
   RefreshCw,
   Settings2,
   Trash2,
   Download,
-  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,20 +46,17 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import { ContextFiles } from "@/components/app-sidebar";
+import { isContextPage, workspaceLink } from "./routes";
 import type { Location, Page, ProjectAction, ProjectRecord } from "./workspace";
 
 const general = [
   ["overview", "Overview", LayoutDashboard],
-  ["context", "Global Context", Globe2],
   ["skills", "Skills Library", Boxes],
   ["templates", "Templates & Blocks", BookOpen],
 ] as const;
 const projectPages = [
-  ["overview", "Overview", LayoutDashboard],
-  ["context", "Context Editor", FileText],
-  ["profiles", "Profiles", SlidersHorizontal],
   ["skills", "Skills", Boxes],
-  ["rules", "Rules", ListChecks],
   ["settings", "Settings", Settings2],
 ] as const;
 
@@ -154,6 +147,15 @@ export function WorkspaceNav(
     add: () => void;
     importProject: () => void;
     reload: () => void;
+    contextRefresh: number;
+    newContextItem: (projectId: string, kind: "document" | "folder", folder?: string) => void;
+    changeContextItem: (
+      projectId: string,
+      action: "rename" | "delete",
+      kind: "document" | "folder",
+      path: string,
+      selected?: string,
+    ) => void;
   },
 ) {
   const [search, setSearch] = useState("");
@@ -181,7 +183,7 @@ export function WorkspaceNav(
             )
           }
         >
-          <Plus aria-hidden="true" />
+          <Ellipsis aria-hidden="true" />
           {!compact && <span>Add Project</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -214,8 +216,7 @@ export function WorkspaceNav(
   ) {
     const active =
       id === location.id &&
-      (location.page === page ||
-        (page === "context" && location.page === "resolved"));
+      (location.page === page || (page === "context" && isContextPage(location.page)));
     return (
       <SidebarMenuItem key={page}>
         <SidebarMenuButton
@@ -224,8 +225,9 @@ export function WorkspaceNav(
           tooltip={label}
           aria-label={label}
           aria-current={active ? "page" : undefined}
-          className={cn(child && "pl-3")}
-          onClick={() => open({ id, page })}
+          className={cn(child && "pl-9")}
+          render={<Link {...workspaceLink({ id, page })} />}
+          onClick={() => setOpenMobile(false)}
         >
           <Icon aria-hidden="true" />
           <span>{label}</span>
@@ -246,7 +248,8 @@ export function WorkspaceNav(
             <SidebarMenuButton
               tooltip="Contextant Overview"
               aria-label="Contextant Overview"
-              onClick={() => open({ id: "", page: "overview" })}
+              render={<Link to="/" />}
+              onClick={() => setOpenMobile(false)}
             >
               <span className="workspace-mark">
                 <Layers3 aria-hidden="true" />
@@ -332,13 +335,17 @@ export function WorkspaceNav(
                               : props.toggle(record.id)
                           }
                         >
-                          {expanded ? <FolderOpen /> : <Folder />}
-                          <span>{record.name}</span>
                           {!collapsed && (
                             <ChevronRight
-                              className={cn("ml-auto", expanded && "rotate-90")}
+                              aria-hidden="true"
+                              className={cn(
+                                "transition-transform",
+                                expanded && "rotate-90",
+                              )}
                             />
                           )}
+                          {expanded ? <FolderOpen /> : <Folder />}
+                          <span>{record.name}</span>
                         </SidebarMenuButton>
                         <ProjectMenu
                           {...props}
@@ -352,14 +359,23 @@ export function WorkspaceNav(
                           aria-label={record.name + " pages"}
                           className="my-1 ml-3 w-auto border-l border-sidebar-border pl-1"
                         >
-                          {projectPages
-                            .filter(
-                              ([page]) =>
-                                record.available || page === "overview",
-                            )
-                            .map(([page, label, icon]) =>
-                              link(record.id, page, label, icon, true),
-                            )}
+                          {link(record.id, "overview", "Overview", LayoutDashboard, true)}
+                          {record.available && <>
+                            <ContextFiles projectId={record.id} refresh={props.contextRefresh}
+                              active={location.id === record.id && (location.page === "context" || location.page === "resolved" || location.page === "enhance")}
+                              file={location.file}
+                              editorOpen={location.id === record.id && location.page === "context"}
+                              onNavigate={() => setOpenMobile(false)}
+                              onOpen={() => open({ id: record.id, page: "context" })}
+                              onEnhance={() => open({ id: record.id, page: "enhance" })}
+                              onCreate={(kind, folder) => { setOpenMobile(false); props.newContextItem(record.id, kind, folder); }}
+                              onChangeItem={(action, kind, path, selected) => {
+                                setOpenMobile(false);
+                                props.changeContextItem(record.id, action, kind, path, selected);
+                              }}
+                            />
+                            {projectPages.map(([page, label, icon]) => link(record.id, page, label, icon, true))}
+                          </>}
                         </SidebarMenu>
                       )}
                     </SidebarMenuItem>

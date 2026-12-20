@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { AiSettingsForm, GeneralSettingsForm } from "@contextant/core";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -145,13 +146,13 @@ export function GeneralSettingsFields({
     <>
       {project && (
         <SettingsPanel
-          title="Context inheritance"
-          description="Choose which context layers this project uses."
+          title="Shared defaults"
+          description="Use shared configuration and skill activation defaults for this project."
         >
           <FieldGroup>
             <Field orientation="horizontal">
               <FieldLabel htmlFor={id + "-inherit"}>
-                Inherit global context
+                Inherit shared settings and skills
               </FieldLabel>
               <Switch
                 id={id + "-inherit"}
@@ -249,12 +250,14 @@ export function GeneralSettingsFields({
 export function AiSettingsFields({
   value,
   project,
+  globalDefaults,
   globalProviders,
   policies,
   onChange,
 }: {
   value: AiSettingsForm;
   project: boolean;
+  globalDefaults?: Pick<AiSettingsForm, "policy" | "provider" | "model">;
   globalProviders: string[];
   policies: Record<string, string>;
   onChange: (value: AiSettingsForm) => void;
@@ -263,6 +266,19 @@ export function AiSettingsFields({
   const providers = value.providers ?? {};
   const trusted = value.trusted ?? [];
   const choices = project ? globalProviders : Object.keys(providers);
+  const globalPolicy =
+    policies[globalDefaults?.policy ?? "disabled"] ?? "Disabled";
+  const hasOverrides = [value.policy, value.provider, value.model].some(
+    (field) => field !== undefined,
+  );
+  const sourceBadge = (field: "policy" | "provider" | "model") =>
+    project && (
+      <Badge variant={value[field] === undefined ? "secondary" : "outline"}>
+        {value[field] === undefined
+          ? "Inherited from Global"
+          : "Project override"}
+      </Badge>
+    );
   const setProvider = (
     name: string,
     provider: NonNullable<AiSettingsForm["providers"]>[string],
@@ -270,16 +286,23 @@ export function AiSettingsFields({
   return (
     <>
       <SettingsPanel
-        title="Model access"
+        title={
+          project
+            ? "Project enhancement settings"
+            : "Global enhancement defaults"
+        }
         description={
           project
-            ? "Choose a global provider and set project overrides."
-            : "Set defaults for projects and control when AI requests can run."
+            ? "This project follows Global unless you override a field here."
+            : "Projects inherit these settings for AI enhancement."
         }
       >
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor={id + "-policy"}>Privacy policy</FieldLabel>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldLabel htmlFor={id + "-policy"}>Privacy policy</FieldLabel>
+              {sourceBadge("policy")}
+            </div>
             <NativeSelect
               id={id + "-policy"}
               value={value.policy ?? ""}
@@ -292,7 +315,9 @@ export function AiSettingsFields({
               }
             >
               <NativeSelectOption value="">
-                {project ? "Use global policy" : "Default (Disabled)"}
+                {project
+                  ? `Use global policy (${globalPolicy})`
+                  : "Default (Disabled)"}
               </NativeSelectOption>
               {Object.entries(policies).map(([policy, label]) => (
                 <NativeSelectOption key={policy} value={policy}>
@@ -302,12 +327,15 @@ export function AiSettingsFields({
             </NativeSelect>
             {project && (
               <FieldDescription>
-                Both global and project policies apply.
+                The Global policy ({globalPolicy}) also applies to this project.
               </FieldDescription>
             )}
           </Field>
           <Field>
-            <FieldLabel htmlFor={id + "-provider"}>Provider</FieldLabel>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldLabel htmlFor={id + "-provider"}>Provider</FieldLabel>
+              {sourceBadge("provider")}
+            </div>
             <NativeSelect
               id={id + "-provider"}
               value={value.provider ?? ""}
@@ -319,7 +347,9 @@ export function AiSettingsFields({
               }
             >
               <NativeSelectOption value="">
-                {project ? "Use global provider" : "Choose a provider"}
+                {project
+                  ? `Use global provider (${globalDefaults?.provider ?? "unset"})`
+                  : "Choose a provider"}
               </NativeSelectOption>
               {value.provider && !choices.includes(value.provider) && (
                 <NativeSelectOption value={value.provider}>
@@ -334,9 +364,12 @@ export function AiSettingsFields({
             </NativeSelect>
           </Field>
           <Field>
-            <FieldLabel htmlFor={id + "-model"}>
-              {project ? "Model override" : "Default model"}
-            </FieldLabel>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldLabel htmlFor={id + "-model"}>
+                {project ? "Model override" : "Default model"}
+              </FieldLabel>
+              {sourceBadge("model")}
+            </div>
             <Input
               id={id + "-model"}
               maxLength={128}
@@ -346,8 +379,42 @@ export function AiSettingsFields({
               onChange={(event) =>
                 onChange({ ...value, model: event.target.value || undefined })
               }
+              aria-describedby={project ? id + "-model-default" : undefined}
             />
+            {project && (
+              <FieldDescription
+                id={id + "-model-default"}
+                className="break-all"
+              >
+                {globalDefaults?.model ? (
+                  <>
+                    Global model <code>{globalDefaults.model}</code>
+                  </>
+                ) : (
+                  "Global model is unset."
+                )}
+              </FieldDescription>
+            )}
           </Field>
+          {project && hasOverrides && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    policy: undefined,
+                    provider: undefined,
+                    model: undefined,
+                  })
+                }
+              >
+                Use global defaults
+              </Button>
+            </div>
+          )}
         </FieldGroup>
       </SettingsPanel>
       {!project && (

@@ -43,7 +43,6 @@ function newer(a: string, b: string) {
 export async function expandBlocks(
   home: string,
   layers: ContextLayer[],
-  inherit: boolean,
   profile: ContextProfile,
 ) {
   const sources = new Map<
@@ -54,7 +53,7 @@ export async function expandBlocks(
     const cached = sources.get(pin);
     if (cached) return cached;
     const parsed = reference.exec(pin);
-    if (!parsed || !inherit)
+    if (!parsed)
       throw new Error("Invalid or unavailable global block: " + pin);
     const [, id, version] = parsed;
     const folder = await safePath(home, join(home, "blocks", id!));

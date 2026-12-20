@@ -5,7 +5,12 @@ export * from "./skills.js";
 export * from "./layering/resolve-context.js";
 export { parseContext, readContextSource } from "./document/parse-context.js";
 export { isPrivateMarkdown } from "./document/markdown-visibility.js";
-export { renderDiff } from "./diff/render-diff.js";
+export {
+  renderDiff,
+  textChanges,
+  applyTextChanges,
+  type TextChange,
+} from "./diff/render-diff.js";
 export {
   resolveProjectContext,
   resolveGlobalContext,
@@ -16,6 +21,9 @@ export { scanSecrets, type SecretFinding } from "./secrets/scan-secrets.js";
 export { resolveAiSettings } from "./ai-settings.js";
 export {
   prepareMarkdownEnhancement,
+  enhancementOutput,
+  enhancementResponseInstruction,
+  type EnhancementOutput,
   assembleEnhancedSections,
   reviewMarkdownEnhancement,
 } from "./markdown-enhancement.js";

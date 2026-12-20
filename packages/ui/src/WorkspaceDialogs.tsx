@@ -1,5 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { FileArchive, FolderOpen } from "lucide-react";
+import { FileArchive, FolderOpen, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -369,7 +378,7 @@ export function AddProjectDialog({
                   onCheckedChange={setInheritGlobal}
                 />
                 <FieldLabel htmlFor="inherit-global">
-                  Inherit global context
+                  Inherit shared settings and skills
                 </FieldLabel>
               </Field>
             </div>
@@ -509,21 +518,37 @@ export function ProjectActionDialog({
   );
 }
 
-export function NewDocumentDialog({
+export function ContextItemNameDialog({
   projectId,
+  kind,
+  folder,
+  path,
   close,
-  created,
+  saved,
 }: {
   projectId: string;
+  kind: "document" | "folder";
+  folder?: string;
+  path?: string;
   close: () => void;
-  created: (path: string) => void;
+  saved: (path: string) => void;
 }) {
-  const [id, setId] = useState("");
+  const document = kind === "document";
+  const noun = document ? "Document" : "Folder";
+  const parent = path?.slice(0, path.lastIndexOf("/") + 1) ?? "";
+  const currentLeaf = path?.slice(parent.length) ?? "";
+  const [value, setValue] = useState(document ? currentLeaf.slice(0, -3) : currentLeaf);
   const { busy, error, run } = useOperation();
+  const name = value.trim();
+  const nextLeaf = document ? name.replace(/\.md$/i, "") + ".md" : name;
   return (
     <FormDialog
-      title="New Context Document"
-      description="Create a private Markdown source in this workspace scope."
+      title={`${path ? "Rename" : "New"} Context ${noun}`}
+      description={path
+        ? `Rename .contextant/${path}.`
+        : document
+          ? `Create a private Markdown document in context${folder ? "/" + folder : ""}.`
+          : "Create a folder directly inside Context."}
       close={close}
       busy={busy}
     >
@@ -532,21 +557,26 @@ export function NewDocumentDialog({
         onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
-            const result = await contextRequest<{ path: string }>(
-              api("contexts", projectId),
-              json("POST", { id: id.trim() }),
-            );
-            created(result.path);
+            const result = path
+              ? await contextRequest<{ path: string }>(
+                  api(document ? "context" : "context-folders", projectId, { path }),
+                  json("PATCH", { name }),
+                )
+              : await contextRequest<{ path: string }>(
+                  api(document ? "contexts" : "context-folders", projectId),
+                  json("POST", document ? { id: name, folder } : { name }),
+                );
+            saved(result.path);
           });
         }}
       >
         <FieldGroup>
           <Field data-invalid={Boolean(error)}>
-            <FieldLabel htmlFor="context-name">Document name</FieldLabel>
+            <FieldLabel htmlFor="context-name">{document ? "Document name" : "Folder name"}</FieldLabel>
             <Input
               id="context-name"
-              value={id}
-              onChange={(e) => setId(e.target.value)}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
               disabled={busy}
               aria-invalid={Boolean(error)}
               placeholder="architecture"
@@ -555,6 +585,11 @@ export function NewDocumentDialog({
             <FieldDescription>
               Use lowercase letters, numbers, and hyphens.
             </FieldDescription>
+            {path && name && (
+              <FieldDescription className="break-all">
+                New path <code>.contextant/{parent}{nextLeaf}</code>
+              </FieldDescription>
+            )}
           </Field>
         </FieldGroup>
         {error && <InlineError>{error}</InlineError>}
@@ -567,11 +602,60 @@ export function NewDocumentDialog({
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || !id.trim()}>
-            {busy && <Spinner data-icon="inline-start" />}Create Document
+          <Button type="submit" disabled={busy || !name || (Boolean(path) && nextLeaf === currentLeaf)}>
+            {busy && <Spinner data-icon="inline-start" />}
+            {path ? `Rename ${noun}` : `Create ${noun}`}
           </Button>
         </DialogFooter>
       </form>
     </FormDialog>
+  );
+}
+
+export function DeleteContextItemDialog({
+  projectId,
+  kind,
+  path,
+  close,
+  deleted,
+}: {
+  projectId: string;
+  kind: "document" | "folder";
+  path: string;
+  close: () => void;
+  deleted: (trashPath: string) => void;
+}) {
+  const { busy, error, run } = useOperation();
+  const folder = kind === "folder";
+  return (
+    <AlertDialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{folder ? "Delete Context folder?" : "Delete Context document?"}</AlertDialogTitle>
+          <AlertDialogDescription className="break-words">
+            Move <code>.contextant/{path}</code>
+            {folder && " and all its contents"} to this project's local Trash.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && <InlineError>{error}</InlineError>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={busy}
+            onClick={() => void run(async () => {
+              const { trashPath } = await contextRequest<{ trashPath: string }>(
+                api(folder ? "context-folders" : "context", projectId, { path }),
+                { method: "DELETE" },
+              );
+              deleted(trashPath);
+            })}
+          >
+            {busy ? <Spinner data-icon="inline-start" /> : <Trash2 data-icon="inline-start" aria-hidden="true" />}
+            {folder ? "Delete folder" : "Delete document"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,20 +1,24 @@
 import { parseYaml } from "../config.js";
+import { frontmatterOpening } from "./parse-context.js";
 
-export function isPrivateMarkdown(source: string): boolean {
-  const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(source);
-  if (!opening) return false;
+export function isPrivateMarkdown(
+  source: string,
+  defaultPrivate = false,
+): boolean {
+  const opening = frontmatterOpening.exec(source);
+  if (!opening) return defaultPrivate;
   const header = source.slice(opening[0].length);
   const closing = /^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m.exec(header);
   if (!closing) {
     if (/^\s*visibility\s*:/m.test(header))
       throw new Error("Unclosed visibility metadata.");
-    return false;
+    return defaultPrivate;
   }
   const metadata = parseYaml(header.slice(0, closing.index));
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
-    return false;
+    return defaultPrivate;
   const visibility = (metadata as { visibility?: unknown }).visibility;
-  if (visibility === undefined) return false;
+  if (visibility === undefined) return defaultPrivate;
   if (
     visibility !== "private" &&
     visibility !== "shared" &&

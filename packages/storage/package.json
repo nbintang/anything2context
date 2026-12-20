@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.109",
     "@contextant/core": "workspace:*",
+    "ai": "7.1.15",
     "fflate": "^0.8.4"
   }
 }

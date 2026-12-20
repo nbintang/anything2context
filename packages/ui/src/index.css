@@ -255,10 +255,6 @@
     @apply flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted text-muted-foreground;
   }
 
-  .workspace-select {
-    @apply h-8 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50;
-  }
-
   [data-slot="sidebar-menu-button"][data-active="true"] {
     color: var(--sidebar-accent-foreground);
     background: var(--sidebar-accent);

@@ -1,6 +1,10 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Download, SlidersHorizontal, Sparkles } from "lucide-react";
-import type { SettingsChange, SettingsForm } from "@contextant/core";
+import type {
+  AiSettingsForm,
+  SettingsChange,
+  SettingsForm,
+} from "@contextant/core";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -10,6 +14,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
@@ -22,12 +37,14 @@ import {
   SettingsPanel,
 } from "./SettingsFields";
 import { InlineError } from "./WorkspaceDialogs";
-import { api, json, useResource, type DraftHandle } from "./workspace";
+import type { WorkspaceData } from "./WorkspacePages";
+import { api, json, useResource, type DraftContinuation, type DraftHandle, type SettingsTab } from "./workspace";
 
 interface Snapshot {
   path: string;
   revision: string;
   values: SettingsForm;
+  globalDefaults?: Pick<AiSettingsForm, "policy" | "provider" | "model">;
   globalProviders?: string[];
   policies?: Record<string, string>;
 }
@@ -36,35 +53,113 @@ interface Review {
   changes: SettingsChange[];
   removedProviders: string[];
   token: string;
-  afterSave?: () => void;
+  continuation?: DraftContinuation;
+}
+
+function ContextProfileSettings({
+  id,
+  refresh,
+  onSaved,
+}: {
+  id: string;
+  refresh: number;
+  onSaved: () => void;
+}) {
+  const url = api("profile", id);
+  const { data, error: loadError } = useResource<
+    Pick<WorkspaceData, "profile" | "blocks"> & { profiles: string[] }
+  >(url, refresh);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(profile: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await contextRequest(url, json("PUT", { profile }));
+      onSaved();
+      toast.add({ title: "Active profile updated", type: "success" });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SettingsPanel
+      title="Context profile"
+      description="Choose which tagged documents appear in Resolved Context for this project."
+    >
+      {loadError ? (
+        <InlineError>{loadError}</InlineError>
+      ) : !data ? (
+        <Spinner aria-label="Loading context profile" />
+      ) : (
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="context-profile" className="sr-only">
+              Context profile
+            </FieldLabel>
+            <NativeSelect
+              id="context-profile"
+              aria-describedby="context-profile-description"
+              disabled={busy}
+              value={data.profile}
+              onChange={(event) => void save(event.target.value)}
+            >
+              {data.profiles.map((profile) => (
+                <NativeSelectOption key={profile} value={profile}>
+                  {profile.replaceAll("-", " ")}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <FieldDescription id="context-profile-description">
+              Applies to this worktree. Documents without a profile appear in
+              every profile.
+            </FieldDescription>
+          </Field>
+          {error && <InlineError>{error}</InlineError>}
+          {data.blocks
+            .filter((block) => !block.pin.endsWith("@" + block.latest))
+            .map((block) => (
+              <p
+                key={block.source + block.pin}
+                className="flex flex-wrap items-center gap-2 text-sm"
+              >
+                <code className="break-all">{block.pin}</code>
+                <Badge variant="secondary">{block.latest} available</Badge>
+              </p>
+            ))}
+        </FieldGroup>
+      )}
+    </SettingsPanel>
+  );
 }
 
 export function SettingsWorkspace({
   id,
   projectName,
-  initialSection = "general",
+  section,
+  onSectionChange,
   theme,
   setTheme,
   setDirty,
   draftHandle,
-  guard,
   onSaved,
   refresh,
 }: {
   id: string;
   projectName?: string;
-  initialSection?: "general" | "export";
+  section: SettingsTab;
+  onSectionChange: (section: SettingsTab) => void;
   theme: boolean;
   setTheme: (dark: boolean) => void;
   setDirty: (dirty: boolean) => void;
   draftHandle: Ref<DraftHandle>;
-  guard: (action: () => void) => void;
   onSaved: () => void;
   refresh: number;
 }) {
-  const [section, setSection] = useState<SettingsForm["section"] | "export">(
-    initialSection,
-  );
   const url =
     section === "export" ? undefined : api("settings/form", id, { section });
   const resource = useResource<Snapshot>(url, refresh);
@@ -106,8 +201,16 @@ export function SettingsWorkspace({
     setStale(message.startsWith("Configuration changed."));
   }
 
-  async function reviewDraft(afterSave?: () => void) {
-    if (!url || !draft || busy || !form.current?.reportValidity()) return;
+  function closeReview() {
+    review?.continuation?.cancelled();
+    setReview(undefined);
+  }
+
+  async function reviewDraft(continuation?: DraftContinuation) {
+    if (!url || !draft || busy || !form.current?.reportValidity()) {
+      continuation?.cancelled();
+      return;
+    }
     setBusy(true);
     setError("");
     const controller = new AbortController();
@@ -121,13 +224,16 @@ export function SettingsWorkspace({
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      if (result.changes.length) setReview({ ...result, afterSave });
+      if (result.changes.length) setReview({ ...result, continuation });
       else {
         discard();
-        afterSave?.();
+        continuation?.saved();
       }
     } catch (error) {
-      if (!controller.signal.aborted) report(error);
+      if (!controller.signal.aborted) {
+        report(error);
+        continuation?.cancelled();
+      }
     } finally {
       if (reviewing.current === controller) {
         reviewing.current = null;
@@ -157,9 +263,11 @@ export function SettingsWorkspace({
       discard();
       toast.add({ title: "Configuration saved", type: "success" });
       onSaved();
-      review.afterSave?.();
+      review.continuation?.saved();
     } catch (error) {
       report(error);
+      review.continuation?.cancelled();
+      setReview({ ...review, continuation: undefined });
     } finally {
       setBusy(false);
     }
@@ -174,10 +282,7 @@ export function SettingsWorkspace({
           !busy &&
           (next === "general" || next === "ai" || (id && next === "export"))
         )
-          guard(() => {
-            discard();
-            setSection(next);
-          });
+          onSectionChange(next);
       }}
     >
       <TabsList variant="line" className="max-w-full">
@@ -197,6 +302,9 @@ export function SettingsWorkspace({
         )}
       </TabsList>
       <TabsContent value={section} className="flex min-w-0 flex-col gap-4">
+        {section === "general" && id && (
+          <ContextProfileSettings id={id} refresh={refresh} onSaved={onSaved} />
+        )}
         {section === "export" && id && (
           <ProjectArchive id={id} projectName={projectName ?? "this project"} />
         )}
@@ -250,6 +358,7 @@ export function SettingsWorkspace({
                 <AiSettingsFields
                   value={values}
                   project={!!id}
+                  globalDefaults={snapshot?.globalDefaults}
                   globalProviders={snapshot?.globalProviders ?? []}
                   policies={snapshot?.policies ?? {}}
                   onChange={change}
@@ -290,14 +399,28 @@ export function SettingsWorkspace({
             </div>
           </form>
         )}
-        {section === "ai" && id && (
-          <ProviderSettings key={id} id={id} refresh={refresh} />
+        {section === "ai" && (
+          <ProviderSettings
+            key={id}
+            id={id}
+            refresh={refresh}
+            globalProviders={
+              snapshot?.values.section === "ai"
+                ? Object.keys(snapshot.values.providers ?? {})
+                : undefined
+            }
+            defaultProvider={
+              snapshot?.values.section === "ai"
+                ? snapshot.values.provider
+                : undefined
+            }
+          />
         )}
       </TabsContent>
       <AlertDialog
         open={!!review}
         onOpenChange={(open) => {
-          if (!open && !busy) setReview(undefined);
+          if (!open && !busy) closeReview();
         }}
       >
         <AlertDialogContent className="max-w-[calc(100%-2rem)]! sm:max-w-2xl!">
@@ -346,7 +469,7 @@ export function SettingsWorkspace({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => setReview(undefined)}
+              onClick={closeReview}
             >
               Back to settings
             </Button>
