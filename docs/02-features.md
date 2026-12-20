@@ -67,7 +67,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 - Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
 - Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.
 - Jatuhkan satu arsip ZIP di halaman Skills atau pilih lewat Browse files untuk langsung mengimpor paket.
-- Jika paket bentrok dengan skill yang sudah ada, pilih timpa dengan backup privat, simpan kedua paket dengan nama berbeda, atau batalkan seluruh impor.
+- Jika ada nama skill yang sudah terdeteksi atau folder tujuan yang sudah terisi, satu modal meninjau semua konflik ZIP sebelum paket apa pun ditulis. Timpa menampilkan diff `SKILL.md` dan perubahan berkas pendukung, serta menyimpan paket lama di `.agents/private/skill-backups/`. Timpa memerlukan satu target yang dapat ditulis dan versi yang sesuai dengan pin aktif. Tambah Duplikat memakai nama unik dan membiarkan salinan nonaktif. Jika paket berubah saat ditinjau, pilih ulang ZIP untuk memperbarui review.
 
 - **Detected Skill Sources** memindai direktori agent di root proyek dan sumber kustom. Hasil menampilkan paket valid, duplikat, konflik, dan paket invalid.
 - Pilih satu sumber untuk dipakai di tempatnya, gabungkan semua atau sebagian sumber, pilih paket individual, atau lewati skills.

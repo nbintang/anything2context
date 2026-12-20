@@ -44,7 +44,7 @@ export function importSkillArchive(
     throw new ContextStoreError(413, "The ZIP exceeds 72 MiB.");
   return installSkillArchivePackages(
     project,
-    readArchive(archive, "skills"),
+    () => readArchive(archive, "skills"),
     review,
   );
 }

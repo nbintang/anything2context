@@ -1064,11 +1064,7 @@ function duplicateImportName(name: string, reserved: Set<string>) {
   }
 }
 
-function reviewImportedReplacement(
-  previous: Package,
-  incoming: Package,
-  configuration: string | undefined,
-) {
+function reviewImportedReplacement(previous: Package, incoming: Package) {
   const previousManifest = previous.files.find(
     (file) => file.path === "SKILL.md",
   )!;
@@ -1080,22 +1076,7 @@ function reviewImportedReplacement(
     skillResourceHasSecret(previousManifest.bytes)
   )
     throw invalid(
-      "The existing manifest cannot be safely previewed. Keep both packages instead.",
-    );
-  let activation;
-  try {
-    activation = parseConfiguration(configuration).skills;
-  } catch {
-    throw invalid("Fix the project skill configuration before overwriting.");
-  }
-  const rule = activation[incoming.skill.name];
-  if (
-    rule?.enabled &&
-    rule.version &&
-    rule.version !== incoming.skill.metadata.version
-  )
-    throw invalid(
-      "The incoming skill does not match the activated version pin.",
+      "The existing manifest cannot be safely previewed. Add a duplicate to continue.",
     );
   const oldFiles = new Map(previous.files.map((file) => [file.path, file]));
   const newFiles = new Map(incoming.files.map((file) => [file.path, file]));
@@ -1174,7 +1155,7 @@ async function replaceImportedSkill(
 
 export async function installSkillArchivePackages(
   project: string,
-  archive: {
+  readArchive: () => {
     files: Map<string, Uint8Array>;
     modes: Map<string, number>;
     directories: string[];
@@ -1182,6 +1163,7 @@ export async function installSkillArchivePackages(
   review?: { resolution: SkillImportResolution; token: string },
 ): Promise<SkillImportResult> {
   return withManagerLock(project, async () => {
+    const archive = readArchive();
     const state = await settings(project);
     const result = await inventory(
       project,
@@ -1209,12 +1191,12 @@ export async function installSkillArchivePackages(
       if (group && parts.length > 3)
         group.directories.push(parts.slice(3).join("/"));
     }
-    const occupied = new Map(
-      result.destinationNames.map((name) => [
-        key(name),
-        canonicalSkillSource + "/" + name,
-      ]),
-    );
+    const occupied = new Map<string, string[]>();
+    for (const name of result.destinationNames) {
+      const paths = occupied.get(key(name)) ?? [];
+      paths.push(canonicalSkillSource + "/" + name);
+      occupied.set(key(name), paths);
+    }
     const known = new Map<string, Package[]>();
     for (const item of result.packages) {
       const name = key(item.skill.name);
@@ -1237,6 +1219,12 @@ export async function installSkillArchivePackages(
       };
     });
     const configuration = await configSource(project);
+    let activation;
+    try {
+      activation = parseConfiguration(configuration).skills;
+    } catch {
+      // Imports that do not replace a skill can still proceed.
+    }
     const invalidPaths = new Map<string, string[]>();
     for (const { path } of result.errors) {
       const name = key(basename(path));
@@ -1247,22 +1235,25 @@ export async function installSkillArchivePackages(
       ...known.keys(),
       ...invalidPaths.keys(),
       ...packages.map((item) => key(item.skill.name)),
+      ...Object.keys(activation ?? {}).map(key),
     ]);
     const conflicts: SkillImportConflict[] = [];
     const replacements = new Map<string, Package>();
     const duplicates = new Map<string, string>();
     const conflictRevisions = [];
+    const unrecognizedBudget = { files: 0, bytes: 0 };
     for (const pkg of packages) {
       const name = pkg.skill.name;
       const matches = known.get(key(name)) ?? [];
-      const occupiedPath = occupied.get(key(name));
+      const occupiedPaths = occupied.get(key(name)) ?? [];
       const unreadable = invalidPaths.get(key(name)) ?? [];
-      if (!matches.length && !occupiedPath && !unreadable.length) continue;
+      if (!matches.length && !occupiedPaths.length && !unreadable.length)
+        continue;
       const existingPaths = [
         ...new Set([
           ...matches.map((item) => item.path),
           ...unreadable,
-          ...(occupiedPath ? [occupiedPath] : []),
+          ...occupiedPaths,
         ]),
       ].sort(order);
       const duplicateName = duplicateImportName(name, reserved);
@@ -1272,43 +1263,75 @@ export async function installSkillArchivePackages(
         existingPaths,
         duplicatePath: canonicalSkillSource + "/" + duplicateName,
       };
-      const writable = matches.filter(
-        (item) =>
-          basename(item.path) === name && writableSource(item.source, state),
-      );
-      const previous = writable[0];
-      if (
-        writable.length === 1 &&
-        previous &&
-        (!occupiedPath || occupiedPath === previous.path) &&
-        (await access(
-          dirname(join(project, previous.path)),
-          constants.W_OK,
-        ).then(
-          () => true,
-          () => false,
-        ))
-      ) {
-        try {
-          conflict.replacement = reviewImportedReplacement(
-            previous,
-            pkg,
-            configuration,
+      const previous = matches[0];
+      try {
+        if (existingPaths.length !== 1)
+          throw invalid("Multiple matches prevent an unambiguous overwrite.");
+        if (!previous || basename(previous.path) !== name)
+          throw invalid(
+            "The existing path is not a valid target for this skill.",
           );
-          replacements.set(pkg.path, previous);
-        } catch (error) {
-          if (!(error instanceof ContextStoreError)) throw error;
-          conflict.overwriteBlocked = error.message;
-        }
-      } else {
-        conflict.overwriteBlocked =
-          "Overwrite requires one writable target with an unambiguous package path.";
+        const target = join(project, previous.path);
+        if (
+          !writableSource(previous.source, state) ||
+          !(await Promise.all([
+            access(target, constants.W_OK),
+            access(dirname(target), constants.W_OK),
+          ]).then(
+            () => true,
+            () => false,
+          ))
+        )
+          throw invalid("The existing package is read-only.");
+        if (!activation)
+          throw invalid(
+            "Fix the project skill configuration before overwriting.",
+          );
+        const rule = activation[name];
+        if (
+          rule?.enabled &&
+          rule.version &&
+          rule.version !== pkg.skill.metadata.version
+        )
+          throw invalid(
+            "The incoming skill does not match the activated version pin.",
+          );
+        conflict.replacement = reviewImportedReplacement(previous, pkg);
+        replacements.set(pkg.path, previous);
+      } catch (error) {
+        if (!(error instanceof ContextStoreError)) throw error;
+        conflict.overwriteBlocked = error.message;
       }
       conflicts.push(conflict);
-      conflictRevisions.push([
-        pkg.path,
+      const revisions = new Map(
         matches.map((item) => [item.path, resourceRevision(item)]),
-      ]);
+      );
+      for (const path of existingPaths) {
+        if (revisions.has(path)) continue;
+        const target = join(project, path);
+        // Inspect occupied entries without following a link at the package path.
+        const stat = await lstat(
+          join(await safePath(project, dirname(target)), basename(target)),
+          { bigint: true },
+        ).catch((error) => {
+          if (error.code === "ENOENT") throw stale();
+          throw error;
+        });
+        const resources = stat.isDirectory()
+          ? await readPackageResources(project, path, unrecognizedBudget).catch(
+              () => undefined,
+            )
+          : undefined;
+        revisions.set(
+          path,
+          JSON.stringify([
+            String(stat.ino),
+            String(stat.ctimeNs),
+            resources && resourceRevision(resources),
+          ]),
+        );
+      }
+      conflictRevisions.push([pkg.path, [...revisions]]);
     }
     const token = digest(
       JSON.stringify([
@@ -1327,7 +1350,7 @@ export async function installSkillArchivePackages(
       replacements.size !== conflicts.length
     )
       throw invalid(
-        "Some packages cannot be overwritten. Keep both packages instead.",
+        "Some packages cannot be overwritten. Add duplicates to continue.",
       );
     const copies = packages.map((pkg) => {
       const duplicate = duplicates.get(pkg.path);

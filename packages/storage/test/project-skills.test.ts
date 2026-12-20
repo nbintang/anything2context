@@ -25,6 +25,7 @@ import {
   importSkillArchive,
   initialize,
   loadWorkspace,
+  manageProjectSkills,
   migrate,
   previewProjectSkills,
   projectSkills,
@@ -113,45 +114,158 @@ it("reviews the whole ZIP before writing and keeps repeated copies under indepen
   });
 });
 
+it("reserves configured activation names and occupied paths when adding duplicates", async () => {
+  const review = await skill(".agents/skills", "review");
+  const other = ".agents/skills/other";
+  await put(other + "/notes.md", "Existing folder without a manifest");
+  const config =
+    "schema_version: 1\nskills:\n  review-copy:\n    enabled: true\n";
+  await put(".contextant/config.yaml", config);
+  const archive = archiveBytes({
+    [review + "/SKILL.md"]: metadata("review"),
+    [review + "/assets/empty/"]: "",
+    [review + "/assets/symbols.txt"]: "🧪",
+    [other + "/SKILL.md"]: metadata("other"),
+  });
+  const preview = await importSkillArchive(project, archive);
+  if (!("conflicts" in preview)) throw new Error("Expected import review");
+  expect(preview.conflicts).toMatchObject([
+    { duplicatePath: review + "-copy-2" },
+    { existingPaths: [other], overwriteBlocked: expect.any(String) },
+  ]);
+  await put(other + "/notes.md", "Changed while reviewing");
+  await expect(
+    importSkillArchive(project, archive, {
+      resolution: "duplicate",
+      token: preview.token,
+    }),
+  ).rejects.toMatchObject({ status: 412 });
+  const fresh = await importSkillArchive(project, archive);
+  if (!("conflicts" in fresh)) throw new Error("Expected fresh import review");
+  expect(
+    await importSkillArchive(project, archive, {
+      resolution: "duplicate",
+      token: fresh.token,
+    }),
+  ).toEqual({ imported: [review + "-copy-2", other + "-copy"] });
+  expect(
+    await readFile(
+      join(project, review + "-copy-2/assets/symbols.txt"),
+      "utf8",
+    ),
+  ).toBe("🧪");
+  expect(await readdir(join(project, review + "-copy-2/assets/empty"))).toEqual(
+    [],
+  );
+  expect(await readFile(join(project, ".contextant/config.yaml"), "utf8")).toBe(
+    config,
+  );
+  expect((await manageProjectSkills(project)).skills).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "review-copy-2", active: false }),
+      expect.objectContaining({ name: "other-copy", active: false }),
+    ]),
+  );
+});
+
 it("overwrites a reviewed complete package and backs up its original files", async () => {
   const path = await skill(".agents/skills", "review");
-  const incoming = metadata("review").replace("Fixture package", "Updated package");
-  const archive = archiveBytes({ [path + "/SKILL.md"]: incoming, [path + "/notes.md"]: "New resource" });
+  const incoming = metadata("review").replace(
+    "Fixture package",
+    "Updated package",
+  );
+  const archive = archiveBytes({
+    [path + "/SKILL.md"]: incoming,
+    [path + "/notes.md"]: "New resource",
+  });
   const preview = await importSkillArchive(project, archive);
   if (!("conflicts" in preview)) throw new Error("Expected overwrite review");
   expect(preview.conflicts).toEqual([
-    expect.objectContaining({ replacement: {
-      path,
-      manifestDiff: expect.stringContaining("+description: Updated package"),
-      files: [{ path: "SKILL.md", status: "changed" }, { path: "notes.md", status: "added" }, { path: "scripts/run.js", status: "removed" }],
-    } }),
+    expect.objectContaining({
+      replacement: {
+        path,
+        manifestDiff: expect.stringContaining("+description: Updated package"),
+        files: [
+          { path: "SKILL.md", status: "changed" },
+          { path: "notes.md", status: "added" },
+          { path: "scripts/run.js", status: "removed" },
+        ],
+      },
+    }),
   ]);
-  expect(await importSkillArchive(project, archive, { resolution: "overwrite", token: preview.token })).toEqual({ imported: [path] });
-  expect(await readFile(join(project, path, "SKILL.md"), "utf8")).toBe(incoming);
-  await expect(lstat(join(project, path, "scripts/run.js"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(
+    await importSkillArchive(project, archive, {
+      resolution: "overwrite",
+      token: preview.token,
+    }),
+  ).toEqual({ imported: [path] });
+  expect(await readFile(join(project, path, "SKILL.md"), "utf8")).toBe(
+    incoming,
+  );
+  await expect(
+    lstat(join(project, path, "scripts/run.js")),
+  ).rejects.toMatchObject({ code: "ENOENT" });
   const backups = join(project, ".agents/private/skill-backups");
   const [batch] = await readdir(backups);
-  expect(await readFile(join(backups, batch!, "original", "SKILL.md"), "utf8")).toBe(metadata("review"));
-  expect(await readFile(join(backups, batch!, "original", "scripts/run.js"), "utf8")).toContain("Do not execute");
+  expect(
+    await readFile(join(backups, batch!, "original", "SKILL.md"), "utf8"),
+  ).toBe(metadata("review"));
+  expect(
+    await readFile(join(backups, batch!, "original", "scripts/run.js"), "utf8"),
+  ).toContain("Do not execute");
 });
 
 it("blocks overwrites for read-only, ambiguous, and pinned matches", async () => {
   const external = await skill(".claude/skills", "review");
   const canonical = ".agents/skills/review";
-  const archive = archiveBytes({ [canonical + "/SKILL.md"]: metadata("review").replace("1.0.0", "2.0.0") });
+  const archive = archiveBytes({
+    [canonical + "/SKILL.md"]: metadata("review").replace("1.0.0", "2.0.0"),
+  });
   const readOnly = await importSkillArchive(project, archive);
-  if (!("conflicts" in readOnly)) throw new Error("Expected cross-source conflict");
-  expect(readOnly.conflicts).toMatchObject([{ existingPaths: [external], overwriteBlocked: expect.any(String) }]);
-  await expect(importSkillArchive(project, archive, { resolution: "overwrite", token: readOnly.token })).rejects.toThrow("cannot be overwritten");
+  if (!("conflicts" in readOnly))
+    throw new Error("Expected cross-source conflict");
+  expect(readOnly.conflicts).toMatchObject([
+    { existingPaths: [external], overwriteBlocked: expect.any(String) },
+  ]);
+  await expect(
+    importSkillArchive(project, archive, {
+      resolution: "overwrite",
+      token: readOnly.token,
+    }),
+  ).rejects.toThrow("cannot be overwritten");
 
   await skill(".agents/skills", "review");
-  await put(".contextant/skill-sources.yaml", "schema_version: 1\nmode: merge\ncustom: []\nsources: [.agents/skills, .claude/skills]\n");
+  const singleWritable = await importSkillArchive(project, archive);
+  expect(singleWritable).toMatchObject({
+    conflicts: [
+      {
+        existingPaths: [canonical, external],
+        overwriteBlocked: expect.stringContaining("unambiguous"),
+      },
+    ],
+  });
+  await put(
+    ".contextant/skill-sources.yaml",
+    "schema_version: 1\nmode: merge\ncustom: []\nsources: [.agents/skills, .claude/skills]\n",
+  );
   const ambiguous = await importSkillArchive(project, archive);
   expect(ambiguous).toMatchObject({
-    conflicts: [{ existingPaths: [canonical, external], overwriteBlocked: expect.stringContaining("unambiguous") }],
+    conflicts: [
+      {
+        existingPaths: [canonical, external],
+        overwriteBlocked: expect.stringContaining("unambiguous"),
+      },
+    ],
   });
-  await put(".contextant/skill-sources.yaml", "schema_version: 1\nmode: single\ncustom: []\nsources: [.agents/skills]\n");
-  await put(".contextant/config.yaml", "schema_version: 1\nskills:\n  review:\n    enabled: true\n    version: 1.0.0\n");
+  await rm(join(project, external), { recursive: true });
+  await put(
+    ".contextant/skill-sources.yaml",
+    "schema_version: 1\nmode: single\ncustom: []\nsources: [.agents/skills]\n",
+  );
+  await put(
+    ".contextant/config.yaml",
+    "schema_version: 1\nskills:\n  review:\n    enabled: true\n    version: 1.0.0\n",
+  );
   expect(await importSkillArchive(project, archive)).toMatchObject({
     conflicts: [{ overwriteBlocked: expect.stringContaining("version pin") }],
   });

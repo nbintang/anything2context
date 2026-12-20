@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useFileUpload } from "@/hooks/use-file-upload";
-import { contextRequest } from "./context-api";
+import { ContextRequestError, contextRequest } from "./context-api";
 import { api } from "./workspace";
 
 const maxZipSize = 72 * 1024 * 1024;
@@ -81,7 +81,9 @@ export function SkillZipImport({
     } catch (error) {
       setPending(undefined);
       setFailure(
-        error instanceof Error ? error.message : "Could not import the ZIP.",
+        review && error instanceof ContextRequestError && error.status === 412
+          ? "Skills changed since you opened the review. Choose the ZIP again to review the current packages."
+          : error instanceof Error ? error.message : "Could not import the ZIP.",
       );
     } finally {
       importing.current = false;
@@ -96,7 +98,7 @@ export function SkillZipImport({
     maxSize: maxZipSize,
     generatePreview: false,
     onFilesAdded: ([entry]) => {
-      if (entry?.file instanceof File) void importZip(entry.file);
+      if (!pending && entry?.file instanceof File) void importZip(entry.file);
     },
     onError: () => setFailure(""),
   });
@@ -159,7 +161,8 @@ export function SkillZipImport({
             <AlertDialogTitle>Duplicate skills found</AlertDialogTitle>
             <AlertDialogDescription>
               Your choice applies to every conflict in {pending?.file.name}.
-              Overwriting replaces complete packages and saves private backups.
+              Continuing also imports any new packages. Overwriting replaces
+              complete packages and saves private backups.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto">
@@ -178,7 +181,7 @@ export function SkillZipImport({
                   ))}
                 </ul>
                 <p className="break-all text-muted-foreground">
-                  Keep Both adds <code>{conflict.duplicatePath}</code>.
+                  Add Duplicate saves <code>{conflict.duplicatePath}</code>.
                 </p>
                 {conflict.replacement ? (
                   <details open={pending.conflicts.length === 1}>
@@ -221,7 +224,7 @@ export function SkillZipImport({
             </Button>
             <Button disabled={busy} onClick={() => confirm("duplicate")}>
               {busy && <Spinner aria-hidden="true" data-icon="inline-start" />}
-              Keep Both
+              Add Duplicate
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

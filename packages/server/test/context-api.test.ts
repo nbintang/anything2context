@@ -634,26 +634,38 @@ it("edits project skill files through reviewed revisions, protects sources, and 
 
 it("requires a reviewed skill ZIP before overwriting or keeping both", async () => {
   const records = await projectRecords(localHome);
-  const base = host + "/api/projects/skills/import?" + new URLSearchParams({ projectId: records[0]!.id });
+  const base =
+    host +
+    "/api/projects/skills/import?" +
+    new URLSearchParams({ projectId: records[0]!.id });
   const path = ".agents/skills/zip-review";
   const manifest = "---\nname: zip-review\ndescription: ZIP review\n---\n";
   const archive = archiveBytes({ [path + "/SKILL.md"]: manifest });
-  const send = (resolution?: string, token?: string) => app.request(
-    resolution ? base + "&resolution=" + resolution : base,
-    {
+  const send = (resolution?: string, token?: string, zip = archive) =>
+    app.request(resolution ? base + "&resolution=" + resolution : base, {
       method: "POST",
-      headers: { "Content-Type": "application/zip", ...(token ? { "If-Match": token } : {}) },
-      body: Uint8Array.from(archive),
-    },
-  );
+      headers: {
+        "Content-Type": "application/zip",
+        ...(token ? { "If-Match": token } : {}),
+      },
+      body: Uint8Array.from(zip),
+    });
   expect((await send()).status).toBe(201);
   expect((await send("overwrite")).status).toBe(400);
   const review = await send();
   expect(review.status).toBe(200);
   const { token, conflicts } = await review.json();
-  expect(conflicts).toMatchObject([{ existingPaths: [path], replacement: { path } }]);
+  expect(conflicts).toMatchObject([
+    { existingPaths: [path], replacement: { path } },
+  ]);
   expect((await send("overwrite", "stale")).status).toBe(412);
-  expect(await readFile(join(project, path, "SKILL.md"), "utf8")).toBe(manifest);
+  const changedArchive = archiveBytes({
+    [path + "/SKILL.md"]: manifest + "\nChanged archive.",
+  });
+  expect((await send("overwrite", token, changedArchive)).status).toBe(412);
+  expect(await readFile(join(project, path, "SKILL.md"), "utf8")).toBe(
+    manifest,
+  );
   const applied = await send("duplicate", token);
   expect(applied.status).toBe(201);
   expect(await applied.json()).toEqual({ imported: [path + "-copy"] });
