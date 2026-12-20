@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { FileArchive, FolderOpen, Trash2 } from "lucide-react";
+import { formatContextName } from "@contextant/core/context-name";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -553,7 +554,7 @@ export function ContextItemNameDialog({
   const [value, setValue] = useState(document ? currentLeaf.slice(0, -3) : currentLeaf);
   const { busy, error, run } = useOperation();
   const name = value.trim();
-  const nextLeaf = document ? name.replace(/\.md$/i, "") + ".md" : name;
+  const nextLeaf = formatContextName(name, kind) + (document ? ".md" : "");
   return (
     <FormDialog
       title={`${path ? "Rename" : "New"} Context ${noun}`}
@@ -595,11 +596,11 @@ export function ContextItemNameDialog({
               placeholder="architecture"
               required
             />
-            <FieldDescription>
-              {path
-                ? "Use lowercase letters, numbers, and hyphens."
-                : "The name is formatted automatically when created."}
-            </FieldDescription>
+            {!path && (
+              <FieldDescription>
+                The name is formatted automatically when created.
+              </FieldDescription>
+            )}
             {path && name && (
               <FieldDescription className="break-all">
                 New path <code>.contextant/{parent}{nextLeaf}</code>

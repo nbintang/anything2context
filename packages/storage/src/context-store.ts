@@ -10,7 +10,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
-import { readContextSource, serializeYaml } from "@contextant/core";
+import {
+  contextFolder,
+  contextSegment,
+  formatContextName,
+  readContextSource,
+  serializeYaml,
+} from "@contextant/core";
 import {
   ContextStoreError,
   exists,
@@ -20,46 +26,12 @@ import {
 export { ContextStoreError } from "./files.js";
 import { resolveContextHome } from "./context-home.js";
 import {
-  contextFolder,
-  contextSegment,
   projectContextSources,
   projectContextId,
   readProjectContextSource,
 } from "./project-context-source.js";
 
 const maxFileBytes = 512 * 1024;
-const maxNameLength = 80;
-
-function formatNewName(name: string, kind: "document" | "folder") {
-  const label = name.trim().normalize("NFKD").toLowerCase();
-  const stem = (kind === "document" ? label.replace(/\.md$/, "") : label)
-    .replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-/, "")
-    .slice(0, maxNameLength)
-    .replace(/-$/, "");
-  if (!stem) return kind;
-  if (
-    !contextFolder(stem) ||
-    stem === "context" ||
-    (kind === "document" && stem === "skill")
-  )
-    return `${kind}-${stem}`;
-  return stem;
-}
-
-function validateName(name: string) {
-  if (
-    name.length > maxNameLength ||
-    !/^[a-z0-9][a-z0-9-]*$/.test(name) ||
-    !contextFolder(name) ||
-    name === "context"
-  )
-    throw new ContextStoreError(
-      400,
-      "Use 1–80 lowercase letters, numbers or hyphens for the name.",
-    );
-}
 
 function isContextPath(parts: string[]) {
   return (
@@ -235,7 +207,7 @@ export function createContextStore(home?: string) {
   return {
     createFolder(label: string, folder?: string) {
       return mutate(async () => {
-        const name = formatNewName(label, "folder");
+        const name = formatContextName(label, "folder");
         await checkRoot();
         const parent =
           folder === undefined ? root : await contextItem(folder, "folder");
@@ -249,7 +221,7 @@ export function createContextStore(home?: string) {
     },
     create(label: string, folder?: string) {
       return mutate(async () => {
-        const id = formatNewName(label, "document");
+        const id = formatContextName(label, "document");
         await checkRoot();
         const parent =
           folder === undefined ? root : await contextItem(folder, "folder");
@@ -305,9 +277,12 @@ export function createContextStore(home?: string) {
     readVersion,
     renameItem(name: string, nextName: string, kind: "document" | "folder") {
       return mutate(async () => {
-        const stem =
-          kind === "document" ? nextName.replace(/\.md$/i, "") : nextName;
-        validateName(stem);
+        if (!nextName.trim() || /[/\\]/.test(nextName))
+          throw new ContextStoreError(
+            400,
+            "Enter a Context item name without a folder path.",
+          );
+        const stem = formatContextName(nextName, kind);
         const source = await contextItem(name, kind);
         // Derived IDs use the on-disk spelling even on case-insensitive volumes.
         let parent = root;

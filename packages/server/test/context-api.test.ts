@@ -150,7 +150,6 @@ it("renames Context documents and folders without rewriting or overwriting files
   expect((await rename("document", "context.md", "../outside")).status).toBe(
     400,
   );
-  expect((await rename("document", "context.md", "con.md")).status).toBe(400);
   expect((await rename("folder", "context", "new-root")).status).toBe(400);
   expect((await rename("folder", "context/linked", "new-folder")).status).toBe(
     400,
@@ -179,30 +178,32 @@ it("renames Context documents and folders without rewriting or overwriting files
   );
   expect((await app.request(endpoint)).status).toBe(404);
 
-  const folder = await rename("folder", "context/nested", "archive");
+  const folder = await rename("folder", "context/nested", "  ARCHIVE  ");
   expect(folder.status).toBe(200);
   expect(await folder.json()).toEqual({ path: "context/archive" });
   const renamed = await rename(
     "document",
     "context/archive/notes.md",
-    "updated.md",
+    "  Updated Notes.MD  ",
   );
   expect(renamed.status).toBe(200);
-  expect(await renamed.json()).toEqual({ path: "context/archive/updated.md" });
+  expect(await renamed.json()).toEqual({
+    path: "context/archive/updated-notes.md",
+  });
   const renamedPlain = await rename(
     "document",
     "context/archive/plain.md",
-    "plain-notes",
+    "CON.md",
   );
   expect(renamedPlain.status).toBe(200);
   expect(await renamedPlain.json()).toEqual({
-    path: "context/archive/plain-notes.md",
+    path: "context/archive/document-con.md",
   });
   expect(
-    await readFile(join(root, "context", "archive", "updated.md"), "utf8"),
+    await readFile(join(root, "context", "archive", "updated-notes.md"), "utf8"),
   ).toBe(prefix + initialBody);
   expect(
-    await readFile(join(root, "context", "archive", "plain-notes.md"), "utf8"),
+    await readFile(join(root, "context", "archive", "document-con.md"), "utf8"),
   ).toBe(plain);
   expect(
     await readFile(join(root, "context", "archive", "asset.txt"), "utf8"),
@@ -212,8 +213,8 @@ it("renames Context documents and folders without rewriting or overwriting files
     files: [
       "README.md",
       "context/archive/Taken.md",
-      "context/archive/plain-notes.md",
-      "context/archive/updated.md",
+      "context/archive/document-con.md",
+      "context/archive/updated-notes.md",
       "context/other.md",
       "legacy.md",
     ],

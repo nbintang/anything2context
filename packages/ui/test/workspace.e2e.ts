@@ -508,7 +508,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await firstGroup.getByRole("button", { name: "scratch folder actions" }).click();
     await itemAction("Rename").click();
     const renameFolder = page.getByRole("dialog", { name: "Rename Context Folder" });
-    await renameFolder.getByLabel("Folder name").fill("archive");
+    await renameFolder.getByLabel("Folder name").fill("Archive");
+    await expect(
+      renameFolder.getByText(".contextant/archive", { exact: true }),
+    ).toBeVisible();
     await renameFolder.getByRole("button", { name: "Rename Folder" }).click();
     await expect(page).toHaveURL(/file=archive%2Frenamed\.md$/);
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
@@ -536,7 +539,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
 
     await documentActions("project.md").click();
     await itemAction("Rename").click();
-    await renameDocument.getByLabel("Document name").fill("project-notes");
+    await renameDocument.getByLabel("Document name").fill("Project Notes.MD");
+    await expect(
+      renameDocument.getByText(".contextant/project-notes.md", { exact: true }),
+    ).toBeVisible();
     await renameDocument.getByRole("button", { name: "Rename Document" }).click();
     await expect(page).toHaveURL(/file=project-notes\.md$/);
     await expect(content.getByRole("heading", { name: "Project Context", exact: true })).toBeVisible();

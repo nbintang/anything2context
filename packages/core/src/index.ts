@@ -1,5 +1,10 @@
 export * from "./profiles.js";
 export type { ContextDocument } from "./document/context-document.js";
+export {
+  contextFolder,
+  contextSegment,
+  formatContextName,
+} from "./document/context-name.js";
 export * from "./config.js";
 export * from "./skills.js";
 export * from "./layering/resolve-context.js";

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./context-name": "./src/document/context-name.ts",
     "./context-form": "./src/context-form/index.ts",
     "./diff": "./src/diff/render-diff.ts",
     "./skills": "./src/skills.ts"

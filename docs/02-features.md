@@ -26,7 +26,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize �
 ## A. Context Manager (Inti)
 
 ### Pembuatan dan Struktur Konteks
-- Nama folder dan dokumen Context diformat otomatis saat dibuat. Contoh `Desain API.md` disimpan sebagai `desain-api.md`.
+- Nama folder dan dokumen Context diformat otomatis saat dibuat atau diganti. Contoh `Desain API.md` disimpan sebagai `desain-api.md`.
 - Editor WYSIWYG dengan toggle ke raw Markdown (dilengkapi tombol aksi cepat enhancement di toolbar dan menu klik kanan saat teks diseleksi).
 - Form khusus untuk bagian umum: tech stack, konvensi, larangan, perintah build/test.
 - Layering: **Global → Workspace → Project → Folder → Task**. Layer lebih bawah menimpa layer atas (seperti CSS).

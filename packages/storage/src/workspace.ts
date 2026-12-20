@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  contextFolder,
   parseConfiguration,
   parseProfile,
   parseYaml,
@@ -34,7 +35,6 @@ import {
 } from "./files.js";
 export { exists, safePath } from "./files.js";
 import {
-  contextFolder,
   layoutMarker,
   legacyContext,
   projectContextSources,

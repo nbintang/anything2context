@@ -1,46 +1,14 @@
-import { readContextSource } from "@contextant/core";
+import {
+  contextFolder,
+  contextSegment,
+  readContextSource,
+} from "@contextant/core";
 import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { exists, safePath } from "./files.js";
 
 export const layoutMarker = "layout.yaml";
 export const legacyContext = "context";
-const reserved = new Set([
-  "ai",
-  "blocks",
-  "cache",
-  "history",
-  "profiles",
-  "private",
-  "rules",
-  "skills",
-  "snapshots",
-  "templates",
-  "node_modules",
-  "dist",
-  "build",
-  "out",
-  "coverage",
-  "credentials",
-  "secrets",
-  "global",
-  "registries",
-]);
-
-export function contextSegment(name: string) {
-  return (
-    !!name &&
-    !name.startsWith(".") &&
-    !/[<>:"/\\|?*]|[. ]$|^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(
-      name,
-    ) &&
-    !Array.from(name).some((character) => character.charCodeAt(0) < 32)
-  );
-}
-
-export function contextFolder(name: string) {
-  return contextSegment(name) && !reserved.has(name.toLowerCase());
-}
 
 export function projectContextId(name: string) {
   return name.replace(/^context\//, "").replace(/\.md$/i, "");
