@@ -58,39 +58,24 @@ Hono menyajikan build UI dan API dari alamat loopback yang sama. API memakai rev
 pnpm add --filter @contextant/mcp @modelcontextprotocol/sdk
 ```
 
-## 7. Cara pengguna memasang (rencana distribusi)
+## 7. Instal paket alpha
+
+Paket CLI memerlukan Node.js minimal 26.13.0 dalam seri 26.x. Distribusi npm mendukung Windows dan Linux. Paket masih mengecualikan macOS. Jalankan perintah berikut saat tag `alpha` sudah tersedia di npm.
 
 ```bash
-npx contextant setup     # buat ~/.contextant
-npx contextant ui        # buka UI di localhost
-npm i -g contextant      # instal global; perintah: contextant atau ctxt
+npm install -g contextant@alpha
+ctxt --version
+ctxt setup
+cd my-project
+ctxt init
+ctxt ui
 ```
 
-Hubungkan ke agent lewat MCP (stdio):
-
-```bash
-claude mcp add contextant -- npx -y contextant mcp
-```
-
-Klien lain:
-
-```json
-{
-  "mcpServers": {
-    "contextant": { "command": "npx", "args": ["-y", "contextant", "mcp"] }
-  }
-}
-```
-
-Self-host dengan Docker:
-
-```bash
-docker run -p 3000:3000 -v ~/.contextant:/data ghcr.io/<org>/contextant
-```
+Gunakan `npx contextant@alpha` untuk menjalankan CLI tanpa instalasi global. Dukungan MCP dan distribusi Docker mengikuti [roadmap](06-roadmap.md).
 
 ## 8. Pengemasan dan rilis
 
-- Satu paket npm `contextant` berisi CLI, server, MCP, dan hasil build UI.
+- Satu paket npm `contextant` berisi CLI, server lokal, dan hasil build UI.
 - `tsup` membundel semua package internal ke dalam paket itu.
 - `package.json` paket rilis:
 
@@ -98,9 +83,10 @@ docker run -p 3000:3000 -v ~/.contextant:/data ghcr.io/<org>/contextant
 { "bin": { "contextant": "dist/cli.js", "ctxt": "dist/cli.js" } }
 ```
 
-- Versi dikelola dengan Changesets: `pnpm changeset` lalu `pnpm changeset version` dan publish.
-- Sebelum rilis pertama: cek `npm view contextant`. Jika nama terpakai, pakai scope seperti `@namamu/contextant`.
-- Pastikan `npx contextant` jalan di Windows, macOS, dan Linux.
+- GitHub memakai `README.md` di root. npm memakai `packages/contextant/README.md` dan menyertakan changelog serta lisensi bundel.
+- Changesets mengelola seri prerelease `alpha`. Untuk perubahan berikutnya, tambahkan changeset lalu jalankan `pnpm changeset version`. Untuk keluar dari seri prerelease, gunakan `pnpm changeset pre exit` sebelum membuat versi stabil.
+- Periksa tag registry dengan `npm view contextant dist-tags --json`. Kemas dengan `pnpm --filter contextant pack`, lalu coba instal arsip di direktori terpisah. Jalankan smoke test CLI pada Node.js 26.13.0 di Windows dan Linux.
+- Publikasikan arsip yang sudah diperiksa dengan `npm publish ./contextant-<version>.tgz --tag alpha`. Verifikasi dengan `npm view contextant@alpha version`.
 
 ### Enhancement AI (pengembangan v0.4)
 

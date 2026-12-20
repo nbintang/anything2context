@@ -28,4 +28,4 @@
 
 - Contexter sudah dipakai produk lain dengan niche yang sama (server MCP hosted). Hindari.
 - Contextant tidak ditemukan sebagai produk di pencarian awal, tapi bunyinya mirip Contexter. Tegaskan "open source, self-hosted, berbasis file" di README.
-- Pada 30 November 2026, paket `contextant` belum ditemukan di npm, repo proyek tersedia di `nbintang/contextant`, dan `contextant.com` sudah terdaftar. Gunakan [GitHub](https://github.com/nbintang/contextant) sebagai halaman proyek. Cek ulang nama npm sebelum rilis.
+- Paket publik memakai nama `contextant` di [npm](https://www.npmjs.com/package/contextant). Gunakan [GitHub](https://github.com/nbintang/contextant) sebagai halaman proyek. Catat ketersediaan versi lewat tag registry.

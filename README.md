@@ -2,22 +2,40 @@
 
 *Bring your own AI. Own your context. Use any agent.*
 
-Contextant is an open-source, local-first context manager for AI coding agents. Organize, maintain, and reuse your Markdown context, instructions, and skills across projects without being locked into a specific AI provider or coding tool.
+Contextant is an open-source, local-first context manager for AI coding agents. Organize and reuse your Markdown instructions, project context, and skills across coding tools.
+
+**Alpha preview.** The current source targets `0.4.0-alpha.0`. Check the [npm package](https://www.npmjs.com/package/contextant) for available versions. Windows and Linux are supported by the package. macOS is currently excluded.
 
 ## Features
 
 - **Context Management** — Manage project instructions and open Markdown directly from the sidebar.
-- **Visual Editor** — Create and edit context documents through a local web interface.
+- **Visual Editor** — Edit context in Visual, Markdown, or Form mode. Review a diff before saving.
 - **Context Inheritance** — Inherit global context and settings with explicit overrides.
 - **Context Profiles** — Switch between context configurations for different workflows.
 - **Reusable Context** — Share versioned context blocks across projects.
-- **Skills Management** — Organize, inspect, and activate global and project skills.
+- **Skills Management** — Discover sources, search packages, edit skill Markdown, and review ZIP conflicts.
 - **Context Validation** — Detect duplicate instructions, ambiguous overrides, and overlapping content.
 - **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
 - **Import & Export** — Import and export context and skill packages as independent resources.
+- **Repository Evidence & Handoff** — Draft a Memory Bank update from local evidence or generate an offline Markdown handoff.
 - **Privacy & Security** — Keep context local, protect credentials, and control private content.
 
 ## Getting Started
+
+### Install the npm alpha
+
+Requires Node.js 26.13.0 or newer within the 26.x line. Once the `alpha` tag is available on npm:
+
+```sh
+npm install -g contextant@alpha
+ctxt --version
+ctxt setup
+cd my-project
+ctxt init
+ctxt ui
+```
+
+Open the local URL printed in the terminal. Both `ctxt` and `contextant` run the same CLI.
 
 ### Run from source
 
@@ -27,30 +45,15 @@ Requirements:
 - pnpm (version specified in `packageManager`)
 
 ```sh
+git clone https://github.com/nbintang/contextant.git
+cd contextant
 pnpm install --frozen-lockfile
 pnpm --filter contextant... run build
 node packages/contextant/dist/cli.js setup
-pnpm ui
+node packages/contextant/dist/cli.js ui
 ```
 
-Open the local URL displayed in your terminal.
-
-### Install via npm
-
-Once the updated CLI is published:
-
-```sh
-npm install -g contextant
-ctxt setup
-```
-
-Initialize a project:
-
-```sh
-cd my-project
-ctxt init
-ctxt ui
-```
+Use **Projects → Add Project** to register or initialize a local directory.
 
 ## Context Structure
 
@@ -89,7 +92,7 @@ Expand **Context** in the project sidebar to open documents or create files and 
 
 Plain UTF-8 Markdown defaults to private visibility. Include private Markdown explicitly when exporting it.
 
-Open the three-dot menu beside a document or folder to rename or delete it. Rename changes the path and preserves the Markdown contents. After you confirm Delete, Contextant moves the item to `.contextant/private/trash/`. Move the item back to its original path to restore it.
+Open the three-dot menu beside a document or folder to rename or delete it. Create and Rename format names automatically. For example, `Design Notes.MD` becomes `design-notes.md`. Rename preserves the Markdown contents and rejects conflicts. After you confirm Delete, Contextant moves the item to `.contextant/private/trash/`. Move the item back to its original path to restore it.
 
 ## Context Resolution
 
@@ -144,11 +147,13 @@ Reusable context blocks can be shared across projects through versioned referenc
 
 ## Skills Management
 
-Project **Skills** discovers packages in project-root agent directories and custom sources such as `.clauder/skills`. A package contains `SKILL.md` with a name and description, plus any scripts, references, assets, or templates it needs.
+Project **Skills** discovers packages in project-root agent directories such as `.claude/skills` and in custom sources. A package contains `SKILL.md` with a name and description, plus any scripts, references, assets, or templates it needs. Search, filter by status or source, and sort packages before opening the editor. Review a diff before saving skill Markdown.
 
 Choose **Use Single Source** to select one directory in place. Choose **Merge Sources** to copy all sources, selected sources, or individual packages to `.agents/skills/`. Choose **Skip Skills** to leave project skills out of resolution. Preview shows full-package duplicates, conflicts, invalid packages, copy paths, and affected files. Apply saves the reviewed selection or copies. A replacement backs up the existing package first. Global skills use a separate, explicitly configured `settings.skill_source` directory. Existing shared-home skills remain readable.
 
 Discovery paths are candidates. Verify the directories supported by the agent you use. Contextant only reads or copies packages. It never runs scripts or installs dependencies.
+
+Drop a skill ZIP on the **Skills** page or choose **Browse files**. If any package conflicts, review the entire batch before changes are written. **Overwrite** previews the Markdown and supporting files and keeps a private backup when replacement is available. **Add Duplicate** imports under a unique name and leaves the copy inactive. If the ZIP or a package changes during review, select the ZIP again.
 
 ## AI Enhancement
 
@@ -164,13 +169,13 @@ The enhancement workflow includes:
 - Selective approval of proposed changes.
 - Preservation of document headings, Markdown code, and links. Enhance withholds protected code and links from the provider and restores the originals before review.
 
-Global provider settings can be inherited or overridden by individual projects. API keys are stored separately from YAML configuration.
+Open **Project Settings → AI Providers** to configure the endpoint, test the connection, list models, and choose the project's model. Projects can inherit a global provider or use their own configuration. A project API key is stored separately from YAML and only used for its saved endpoint. AI is disabled by default. Choose a privacy policy before enabling it.
 
 Choose **Enhance Project Context** from the project's Context menu to review root and nested documents in order. Approve each request before sending it, then review the diff before applying changes. You can skip any document.
 
 ## Import & Export
 
-In **Settings → Export**, select **Context**, **Skills**, or both. The portable ZIP stores managed context in `.contextant/` and complete selected packages in `.agents/skills/`. Import a ZIP through the **Projects** menu and select the resources to restore. **Import Context** in Settings copies selected local agent instructions into `.contextant/` after preview.
+In **Settings → Export**, select **Context**, **Skills**, or both. The portable ZIP stores managed context in `.contextant/` and complete selected packages in `.agents/skills/`. Import a ZIP through the **Projects** menu and select the resources to restore. **Import Context** on the Export tab copies selected local agent instructions into `.contextant/` after preview.
 
 ```sh
 ctxt export --context-only --output context.zip
@@ -206,7 +211,10 @@ Preview `ctxt migrate --dir <project>` or use **Preview Legacy Migration** in Se
 | `ctxt profile use <name>` | Activate a context profile |
 | `ctxt export` | Export project Markdown |
 | `ctxt migrate` | Preview legacy context migration |
+| `ctxt handoff` | Print an offline Markdown handoff |
 | `ctxt ui` | Launch the local web interface |
+
+Run `ctxt --help` for flags such as `--home`, `--dir`, and `--port`. Set `CONTEXTANT_HOME` to use a different shared home across commands.
 
 ## Privacy & Security
 
@@ -235,8 +243,11 @@ Browser tests require an installed Playwright browser.
 ## Documentation
 
 - [Architecture](docs/03-architecture.md)
+- [Features](docs/02-features.md)
 - [Data Model](docs/04-data-model.md)
 - [Roadmap](docs/06-roadmap.md)
+- [Setup and release](docs/10-setup.md)
+- [Package changelog](packages/contextant/CHANGELOG.md)
 - [Hybrid Architecture](docs/12-hybrid-refactor.md)
 
 ## License
