@@ -1,5 +1,22 @@
 import { object, parseYaml, type Configuration } from "./config.js";
 import { parseDocument } from "yaml";
+
+export type SkillImportResolution = "overwrite" | "duplicate";
+
+export interface SkillImportConflict {
+  name: string;
+  existingPaths: string[];
+  duplicatePath: string;
+  replacement?: {
+    path: string;
+    manifestDiff: string;
+    files: { path: string; status: "added" | "changed" | "removed" }[];
+  };
+  overwriteBlocked?: string;
+}
+
+export type SkillImportResult =
+  { imported: string[] } | { conflicts: SkillImportConflict[]; token: string };
 export const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const skillHeader = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
 

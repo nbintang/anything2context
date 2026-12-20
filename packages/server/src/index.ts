@@ -1097,7 +1097,15 @@ export function createApp(contextHome: string, uiRoot: string) {
     const project = await selectedProject(c);
     if (c.req.header("content-type") !== "application/zip")
       return c.json({ error: "Choose a ZIP with complete skill packages." }, 415);
-    return c.json(await importSkillArchive(project, new Uint8Array(await c.req.arrayBuffer())), 201);
+    const resolution = c.req.query("resolution");
+    const token = c.req.header("If-Match");
+    if ((resolution !== undefined || token !== undefined) &&
+      ((resolution !== "overwrite" && resolution !== "duplicate") || !token))
+      return c.json({ error: "Approve a skill import preview first." }, 400);
+    const review = token && (resolution === "overwrite" || resolution === "duplicate")
+      ? { resolution, token } : undefined;
+    const result = await importSkillArchive(project, new Uint8Array(await c.req.arrayBuffer()), review);
+    return "conflicts" in result ? c.json(result) : c.json(result, 201);
   });
   app.post("/api/projects/skill/copy", bodyLimit({ maxSize: 4096 }), async (c) => {
     const project = await selectedProject(c);

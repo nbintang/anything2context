@@ -804,10 +804,28 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(content.getByRole("button", { name: "Open browse-fixture", exact: true })).toBeVisible();
     const droppedManifest = join(first, ".agents/skills/drop-fixture/SKILL.md");
     const existingSkill = await readFile(droppedManifest, "utf8");
+    const duplicates = page.getByRole("alertdialog", { name: "Duplicate skills found" });
     await skillDrop.drop({ files: dropped });
-    await expect(content.getByRole("alert")).toContainText("Skill already exists");
+    await expect(duplicates).toBeVisible();
+    await expect(duplicates.getByText(".agents/skills/drop-fixture-copy", { exact: true })).toBeVisible();
+    await duplicates.getByRole("button", { name: "Cancel" }).click();
+    await expect(duplicates).toBeHidden();
     expect(await readFile(droppedManifest, "utf8")).toBe(existingSkill);
-    await expect(page.getByRole("dialog", { name: "Import Skills" })).toHaveCount(0);
+    await expect(readFile(join(first, ".agents/skills/drop-fixture-copy/SKILL.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    await skillDrop.drop({ files: dropped });
+    await duplicates.getByRole("button", { name: "Keep Both" }).click();
+    await expect(content.getByRole("button", { name: "Open drop-fixture-copy", exact: true })).toBeVisible();
+    expect(await readFile(droppedManifest, "utf8")).toBe(existingSkill);
+
+    const updatedSkill = existingSkill.replace("Imported example", "Overwrite example");
+    await skillDrop.drop({
+      files: { ...dropped, buffer: Buffer.from(archiveBytes({ ".agents/skills/drop-fixture/SKILL.md": updatedSkill })) },
+    });
+    await expect(duplicates.getByText("+description: Overwrite example", { exact: false })).toBeVisible();
+    await duplicates.getByRole("button", { name: "Overwrite", exact: true }).click();
+    await expect(duplicates).toBeHidden();
+    await expect(content.getByRole("button", { name: "Open drop-fixture", exact: true })).toContainText("Overwrite example");
+    expect(await readFile(droppedManifest, "utf8")).toBe(updatedSkill);
     await content.getByLabel("Search skills").fill("missing");
     await expect(content.getByText("No matching skills")).toBeVisible();
     await content.getByRole("button", { name: "New Skill", exact: true }).click();

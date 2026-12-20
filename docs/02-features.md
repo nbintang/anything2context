@@ -67,6 +67,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 - Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
 - Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.
 - Jatuhkan satu arsip ZIP di halaman Skills atau pilih lewat Browse files untuk langsung mengimpor paket.
+- Jika paket bentrok dengan skill yang sudah ada, pilih timpa dengan backup privat, simpan kedua paket dengan nama berbeda, atau batalkan seluruh impor.
 
 - **Detected Skill Sources** memindai direktori agent di root proyek dan sumber kustom. Hasil menampilkan paket valid, duplikat, konflik, dan paket invalid.
 - Pilih satu sumber untuk dipakai di tempatnya, gabungkan semua atau sebagian sumber, pilih paket individual, atau lewati skills.

@@ -9,11 +9,12 @@ import {
   readFile,
   readdir,
   rename,
+  rm,
   rmdir,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import {
   classifySkills,
   selectSkillSources,
@@ -23,10 +24,14 @@ import {
   parseYaml,
   parseConfiguration,
   resolveSkills,
+  renderDiff,
   setSkillProperty,
   skillNamePattern as skillName,
   scanSecrets,
   serializeYaml,
+  type SkillImportConflict,
+  type SkillImportResolution,
+  type SkillImportResult,
 } from "@contextant/core";
 import {
   ContextStoreError,
@@ -1048,6 +1053,125 @@ export async function copyManagedSkill(
   });
 }
 
+function duplicateImportName(name: string, reserved: Set<string>) {
+  for (let number = 1; ; number++) {
+    const suffix = number === 1 ? "-copy" : `-copy-${number}`;
+    const candidate =
+      name.slice(0, 64 - suffix.length).replace(/-+$/, "") + suffix;
+    if (reserved.has(key(candidate))) continue;
+    reserved.add(key(candidate));
+    return candidate;
+  }
+}
+
+function reviewImportedReplacement(
+  previous: Package,
+  incoming: Package,
+  configuration: string | undefined,
+) {
+  const previousManifest = previous.files.find(
+    (file) => file.path === "SKILL.md",
+  )!;
+  const incomingManifest = incoming.files.find(
+    (file) => file.path === "SKILL.md",
+  )!;
+  if (
+    previousManifest.bytes.length + incomingManifest.bytes.length > 64 * 1024 ||
+    skillResourceHasSecret(previousManifest.bytes)
+  )
+    throw invalid(
+      "The existing manifest cannot be safely previewed. Keep both packages instead.",
+    );
+  let activation;
+  try {
+    activation = parseConfiguration(configuration).skills;
+  } catch {
+    throw invalid("Fix the project skill configuration before overwriting.");
+  }
+  const rule = activation[incoming.skill.name];
+  if (
+    rule?.enabled &&
+    rule.version &&
+    rule.version !== incoming.skill.metadata.version
+  )
+    throw invalid(
+      "The incoming skill does not match the activated version pin.",
+    );
+  const oldFiles = new Map(previous.files.map((file) => [file.path, file]));
+  const newFiles = new Map(incoming.files.map((file) => [file.path, file]));
+  const files: NonNullable<SkillImportConflict["replacement"]>["files"] = [];
+  for (const path of [
+    ...new Set([...oldFiles.keys(), ...newFiles.keys()]),
+  ].sort(order)) {
+    const oldFile = oldFiles.get(path);
+    const newFile = newFiles.get(path);
+    if (!oldFile) files.push({ path, status: "added" });
+    else if (!newFile) files.push({ path, status: "removed" });
+    else if (
+      oldFile.mode !== newFile.mode ||
+      !oldFile.bytes.equals(newFile.bytes)
+    )
+      files.push({ path, status: "changed" });
+  }
+  return {
+    path: previous.path,
+    manifestDiff: renderDiff(
+      decodeMarkdown(previousManifest.bytes),
+      decodeMarkdown(incomingManifest.bytes),
+    ),
+    files,
+  };
+}
+
+async function replaceImportedSkill(
+  project: string,
+  previous: Package,
+  incoming: Package,
+) {
+  const target = await safePath(project, join(project, previous.path));
+  const backupRoot = await safePath(
+    project,
+    join(project, privateSkillRoot, "skill-backups"),
+  );
+  await mkdir(backupRoot, { recursive: true, mode: 0o700 });
+  const backup = await mkdtemp(join(backupRoot, "replaced-"));
+  const staged = join(backup, "incoming");
+  const previousPath = join(backup, "original");
+  try {
+    await writePackage(project, relative(project, staged), incoming);
+    const current = await readPackage(project, previous.source, previous.path, {
+      files: 0,
+      bytes: 0,
+    });
+    if (resourceRevision(current) !== resourceRevision(previous)) throw stale();
+    const siblings = async () =>
+      (await readdir(dirname(await safePath(project, target)))).filter(
+        (name) => key(name) === key(basename(target)),
+      );
+    const existing = await siblings();
+    if (existing.length !== 1 || existing[0] !== basename(target))
+      throw stale();
+    await rename(target, previousPath);
+    try {
+      if ((await siblings()).length) throw stale();
+      await rename(await safePath(project, staged), target);
+    } catch (error) {
+      try {
+        if ((await siblings()).length) throw stale();
+        await rename(previousPath, target);
+      } catch {
+        throw invalid(
+          `Could not restore ${previous.path}. Its backup is at ${previousPath}.`,
+        );
+      }
+      throw error;
+    }
+  } finally {
+    await rm(staged, { recursive: true, force: true });
+    await rmdir(backup).catch(() => undefined);
+  }
+}
+
 export async function installSkillArchivePackages(
   project: string,
   archive: {
@@ -1055,7 +1179,8 @@ export async function installSkillArchivePackages(
     modes: Map<string, number>;
     directories: string[];
   },
-) {
+  review?: { resolution: SkillImportResolution; token: string },
+): Promise<SkillImportResult> {
   return withManagerLock(project, async () => {
     const state = await settings(project);
     const result = await inventory(
@@ -1084,28 +1209,157 @@ export async function installSkillArchivePackages(
       if (group && parts.length > 3)
         group.directories.push(parts.slice(3).join("/"));
     }
-    const reserved = new Set(result.destinationNames.map(key));
-    const known = new Set(result.packages.map((item) => item.skill.name));
+    const occupied = new Map(
+      result.destinationNames.map((name) => [
+        key(name),
+        canonicalSkillSource + "/" + name,
+      ]),
+    );
+    const known = new Map<string, Package[]>();
+    for (const item of result.packages) {
+      const name = key(item.skill.name);
+      const matches = known.get(name) ?? [];
+      matches.push(item);
+      known.set(name, matches);
+    }
     const packages = Array.from(groups, ([path, entry]) => {
       const name = basename(path);
       const manifest = entry.files.find((file) => file.path === "SKILL.md")!;
       const text = decodeMarkdown(manifest.bytes);
       const issue = manifestIssue(path, name, text);
       if (issue) throw invalid(issue);
-      if (reserved.has(key(name)) || known.has(name))
-        throw invalid(`Skill already exists: ${path}`);
-      return { path, ...entry };
+      return {
+        path,
+        ...entry,
+        hash: resourceRevision(entry),
+        source: canonicalSkillSource,
+        skill: parseSkill(text, path + "/SKILL.md", "project"),
+      };
     });
-    const destination = await writableCanonicalDirectory(project);
-    if (packages.some((pkg) => destination.has(key(basename(pkg.path)))))
-      throw stale();
+    const configuration = await configSource(project);
+    const invalidPaths = new Map<string, string[]>();
+    for (const { path } of result.errors) {
+      const name = key(basename(path));
+      invalidPaths.set(name, [...(invalidPaths.get(name) ?? []), path]);
+    }
+    const reserved = new Set([
+      ...occupied.keys(),
+      ...known.keys(),
+      ...invalidPaths.keys(),
+      ...packages.map((item) => key(item.skill.name)),
+    ]);
+    const conflicts: SkillImportConflict[] = [];
+    const replacements = new Map<string, Package>();
+    const duplicates = new Map<string, string>();
+    const conflictRevisions = [];
+    for (const pkg of packages) {
+      const name = pkg.skill.name;
+      const matches = known.get(key(name)) ?? [];
+      const occupiedPath = occupied.get(key(name));
+      const unreadable = invalidPaths.get(key(name)) ?? [];
+      if (!matches.length && !occupiedPath && !unreadable.length) continue;
+      const existingPaths = [
+        ...new Set([
+          ...matches.map((item) => item.path),
+          ...unreadable,
+          ...(occupiedPath ? [occupiedPath] : []),
+        ]),
+      ].sort(order);
+      const duplicateName = duplicateImportName(name, reserved);
+      duplicates.set(pkg.path, duplicateName);
+      const conflict: SkillImportConflict = {
+        name,
+        existingPaths,
+        duplicatePath: canonicalSkillSource + "/" + duplicateName,
+      };
+      const writable = matches.filter(
+        (item) =>
+          basename(item.path) === name && writableSource(item.source, state),
+      );
+      const previous = writable[0];
+      if (
+        writable.length === 1 &&
+        previous &&
+        (!occupiedPath || occupiedPath === previous.path) &&
+        (await access(
+          dirname(join(project, previous.path)),
+          constants.W_OK,
+        ).then(
+          () => true,
+          () => false,
+        ))
+      ) {
+        try {
+          conflict.replacement = reviewImportedReplacement(
+            previous,
+            pkg,
+            configuration,
+          );
+          replacements.set(pkg.path, previous);
+        } catch (error) {
+          if (!(error instanceof ContextStoreError)) throw error;
+          conflict.overwriteBlocked = error.message;
+        }
+      } else {
+        conflict.overwriteBlocked =
+          "Overwrite requires one writable target with an unambiguous package path.";
+      }
+      conflicts.push(conflict);
+      conflictRevisions.push([
+        pkg.path,
+        matches.map((item) => [item.path, resourceRevision(item)]),
+      ]);
+    }
+    const token = digest(
+      JSON.stringify([
+        project,
+        state.source,
+        configuration,
+        packages.map(({ path, hash }) => [path, hash]),
+        conflictRevisions,
+        conflicts,
+      ]),
+    );
+    if (review && (review.token !== token || !conflicts.length)) throw stale();
+    if (conflicts.length && !review) return { conflicts, token };
+    if (
+      review?.resolution === "overwrite" &&
+      replacements.size !== conflicts.length
+    )
+      throw invalid(
+        "Some packages cannot be overwritten. Keep both packages instead.",
+      );
+    const copies = packages.map((pkg) => {
+      const duplicate = duplicates.get(pkg.path);
+      if (review?.resolution === "duplicate" && duplicate) {
+        const path = canonicalSkillSource + "/" + duplicate;
+        const copy = renameSkillManifest(pkg, duplicate);
+        checkResources(copy);
+        return { item: copy, path };
+      }
+      const previous = replacements.get(pkg.path);
+      return { item: pkg, path: previous?.path ?? pkg.path, previous };
+    });
+    if (copies.some((copy) => !copy.previous)) {
+      const destination = await writableCanonicalDirectory(project);
+      if (
+        copies.some(
+          (copy) => !copy.previous && destination.has(key(basename(copy.path))),
+        )
+      )
+        throw stale();
+    }
     const applied: string[] = [];
     try {
-      for (const pkg of packages) {
-        await writePackage(project, pkg.path, pkg);
-        applied.push(pkg.path);
+      for (const copy of copies) {
+        if (copy.previous) {
+          if ((await configSource(project)) !== configuration) throw stale();
+          await replaceImportedSkill(project, copy.previous, copy.item);
+        } else await writePackage(project, copy.path, copy.item);
+        applied.push(copy.path);
       }
     } catch (error) {
+      if (!applied.length && error instanceof ContextStoreError) throw error;
       throw invalid(
         `Import interrupted. Completed: ${applied.join(", ") || "none"}. ${(error as Error).message}`,
       );
@@ -1184,10 +1438,9 @@ function checkResources(item: Package) {
     );
 }
 
-function renamePackage(item: Package, name: string): Package {
+function renameSkillManifest(item: Package, name: string): Package {
   if (!skillName.test(name) || isUnsafeArchiveSegment(name))
     throw invalid(`Invalid skill identity: ${name}`);
-  const previous = item.skill.name;
   const files = item.files.map((file) => {
     if (file.path !== "SKILL.md") return file;
     const source = decodeMarkdown(file.bytes);
@@ -1196,13 +1449,25 @@ function renamePackage(item: Package, name: string): Package {
       bytes: encodeSkillText(setSkillProperty(source, "name", name), file),
     };
   });
+  const markdown = files.find((file) => file.path === "SKILL.md")!;
+  const skill = parseSkill(
+    decodeMarkdown(markdown.bytes),
+    item.skill.source,
+    "project",
+  );
+  return { ...item, files, skill };
+}
+
+function renamePackage(item: Package, name: string): Package {
+  const previous = item.skill.name;
+  const copy = renameSkillManifest(item, name);
   // A new identity must not strand references to the old package directory.
   const reference = new RegExp(
     `(?:^|[^a-z0-9-])${previous}(?:$|[^a-z0-9-])`,
     "i",
   );
   if (
-    files.some(
+    copy.files.some(
       (file) =>
         reference.test(file.path) ||
         reference.test(
@@ -1215,13 +1480,7 @@ function renamePackage(item: Package, name: string): Package {
     throw invalid(
       `Review references to ${previous} in ${item.path} before renaming.`,
     );
-  const markdown = files.find((file) => file.path === "SKILL.md")!;
-  const skill = parseSkill(
-    decodeMarkdown(markdown.bytes),
-    item.skill.source,
-    "project",
-  );
-  return { ...item, files, skill };
+  return copy;
 }
 
 async function prepare(project: string, input: unknown, legacy = false) {

@@ -1,7 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { unzipSync } from "fflate";
-import { isPrivateMarkdown, parseSkill } from "@contextant/core";
+import {
+  isPrivateMarkdown,
+  parseSkill,
+  type SkillImportResolution,
+} from "@contextant/core";
 import { ContextStoreError } from "./context-store.js";
 import { projectContextSources } from "./project-context-source.js";
 import {
@@ -31,10 +35,18 @@ import { initialize, loadLayer, safePath } from "./workspace.js";
 // Leave space for ZIP headers, path names and incompressible content.
 export const maxProjectImportBytes = 72 * 1024 * 1024;
 
-export function importSkillArchive(project: string, archive: Uint8Array) {
+export function importSkillArchive(
+  project: string,
+  archive: Uint8Array,
+  review?: { resolution: SkillImportResolution; token: string },
+) {
   if (archive.byteLength > maxProjectImportBytes)
     throw new ContextStoreError(413, "The ZIP exceeds 72 MiB.");
-  return installSkillArchivePackages(project, readArchive(archive, "skills"));
+  return installSkillArchivePackages(
+    project,
+    readArchive(archive, "skills"),
+    review,
+  );
 }
 
 function readArchive(archive: Uint8Array, mode: ResourceMode) {
@@ -126,10 +138,7 @@ function readArchive(archive: Uint8Array, mode: ResourceMode) {
           "The ZIP has inconsistent file sizes.",
         );
       if (skillResourceHasSecret(bytes))
-        throw new ContextStoreError(
-          422,
-          `Possible secret in archive: ${name}`,
-        );
+        throw new ContextStoreError(422, `Possible secret in archive: ${name}`);
       if (!skillPrefix(name)) {
         try {
           const source = decodeMarkdown(bytes);
