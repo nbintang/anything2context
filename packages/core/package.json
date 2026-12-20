@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./context-form": "./src/context-form/index.ts",
-    "./diff": "./src/diff/render-diff.ts"
+    "./diff": "./src/diff/render-diff.ts",
+    "./skills": "./src/skills.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -25,6 +25,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ContextWorkspace } from "./ContextWorkspace";
+import { ProjectSkills } from "./ProjectSkills";
+import { SkillEditor } from "./SkillEditor";
 import { ProjectEnhancement } from "./ProjectEnhancement";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import {
@@ -134,6 +136,8 @@ export default function App() {
       if (pendingDraft.current) return true;
       if (!dirty || (
         current.pathname === next.pathname &&
+        ("skill" in current.search ? current.search.skill : undefined) ===
+          ("skill" in next.search ? next.search.skill : undefined) &&
         ("file" in current.search ? current.search.file : undefined) ===
           ("file" in next.search ? next.search.file : undefined)
       )) return false;
@@ -157,7 +161,7 @@ export default function App() {
     viewRefresh,
   );
   const skills = useResource<Pick<WorkspaceData, "skills">>(
-    started && !unavailable && location.page === "skills"
+    started && !unavailable && location.page === "skills" && !location.id
       ? api("skills", location.id)
       : undefined,
     viewRefresh,
@@ -415,13 +419,28 @@ export default function App() {
           {!scope.data && waitForScope()}
         </div>
       );
-    if (location.page === "skills")
-      return skills.data ? (
-        <SkillsPage
-          data={skills.data}
-          goSettings={() => navigate({ ...location, page: "settings" })}
+    if (location.page === "skills" && record)
+      return location.skill ? (
+        <SkillEditor
+          key={JSON.stringify([record.id, location.skill, location.file])}
+          id={record.id} path={location.skill} file={location.file}
+          onDirtyChange={setDirty} draftHandle={draft}
+          back={() => navigate({ id: record.id, page: "skills" })}
+          openFile={(file) => navigate({ id: record.id, page: "skills", skill: location.skill, file })}
+          openSkill={(skill) => navigate({ id: record.id, page: "skills", skill })}
         />
-      ) : waitForScope(skills.error);
+      ) : (
+        <ProjectSkills key={record.id} id={record.id} open={(skill) => navigate({ id: record.id, page: "skills", skill })} />
+      );
+    if (location.page === "skills")
+      return (
+        <div className="flex flex-col gap-5">
+          {skills.data ? <SkillsPage
+            data={skills.data}
+            goSettings={() => navigate({ ...location, page: "settings" })}
+          /> : waitForScope(skills.error)}
+        </div>
+      );
     return null;
   }
 
@@ -448,6 +467,8 @@ export default function App() {
       ? record
         ? "Manage context, profiles, and exports for this project."
         : "Manage local projects, context documents, and skills."
+      : location.page === "skills" && location.id && !location.skill
+      ? "Manage reusable capabilities across your AI agents."
       : location.page === "context"
         ? "Edit instructions owned by this project."
         : location.page === "resolved"

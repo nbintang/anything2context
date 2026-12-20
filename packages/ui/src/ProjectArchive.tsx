@@ -14,6 +14,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { ProjectContextImport } from "./ProjectContextImport";
 import { api, json } from "./workspace";
 
 export function ProjectArchive({
@@ -23,6 +24,8 @@ export function ProjectArchive({
   id: string;
   projectName: string;
 }) {
+  const [context, setContext] = useState(true);
+  const [skills, setSkills] = useState(false);
   const [includePrivate, setIncludePrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +42,7 @@ export function ProjectArchive({
     setStatus("");
     try {
       const response = await fetch(api("projects/archive", id), {
-        ...json("POST", { includePrivate }),
+        ...json("POST", { includePrivate: context && includePrivate, mode: context ? skills ? "both" : "context" : "skills" }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -62,11 +65,13 @@ export function ProjectArchive({
       link.remove();
       setTimeout(() => URL.revokeObjectURL(href), 30_000);
       const skipped = Number(response.headers.get("X-Contextant-Skipped-Secrets"));
-      setStatus(
-        skipped
-          ? `ZIP download started. Skipped ${skipped} Markdown ${skipped === 1 ? "file" : "files"} with possible secrets.`
-          : "ZIP download started.",
-      );
+      const skippedSkills = Number(response.headers.get("X-Contextant-Skipped-Skills"));
+      const status = [
+        "ZIP download started.",
+        skipped ? `Skipped ${skipped} Markdown ${skipped === 1 ? "file" : "files"} with possible secrets.` : "",
+        skippedSkills ? `Skipped ${skippedSkills} skill ${skippedSkills === 1 ? "package" : "packages"} with possible secrets or excluded resources.` : "",
+      ];
+      setStatus(status.filter(Boolean).join(" "));
     } catch (failure) {
       if (!controller.signal.aborted)
         setError(
@@ -81,27 +86,35 @@ export function ProjectArchive({
   }
 
   return (
+    <div className="flex flex-col gap-4">
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 items-center gap-2">
             <FileArchive aria-hidden className="size-4 shrink-0 text-primary" />
-            Download project Markdown
+            Download project resources
           </CardTitle>
           <Badge variant="outline">ZIP</Badge>
         </div>
         <CardDescription className="break-words">
-          Context, skills, README, and other Markdown from {projectName}.
-          The ZIP keeps the original folder structure.
+          Choose the resources from {projectName} to include in this ZIP.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>
           <Field orientation="horizontal">
+            <Checkbox id="archive-context" checked={context} disabled={busy} onCheckedChange={setContext} />
+            <FieldLabel htmlFor="archive-context">Context · .contextant/</FieldLabel>
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="archive-skills" checked={skills} disabled={busy} onCheckedChange={setSkills} />
+            <FieldLabel htmlFor="archive-skills">Selected skills · .agents/skills/</FieldLabel>
+          </Field>
+          <Field orientation="horizontal">
             <Checkbox
               id="archive-private"
-              checked={includePrivate}
-              disabled={busy}
+              checked={context && includePrivate}
+              disabled={busy || !context}
               onCheckedChange={setIncludePrivate}
             />
             <FieldLabel htmlFor="archive-private">
@@ -116,7 +129,7 @@ export function ProjectArchive({
         )}
       </CardContent>
       <CardFooter className="flex flex-wrap gap-3">
-        <Button disabled={busy} onClick={() => void download()}>
+        <Button disabled={busy || !context && !skills} onClick={() => void download()}>
           {busy ? (
             <Spinner data-icon="inline-start" />
           ) : (
@@ -129,5 +142,7 @@ export function ProjectArchive({
         </span>
       </CardFooter>
     </Card>
+    <ProjectContextImport id={id} />
+    </div>
   );
 }

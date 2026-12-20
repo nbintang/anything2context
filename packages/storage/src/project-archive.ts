@@ -2,79 +2,18 @@ import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import { zipSync, type Zippable } from "fflate";
 import { isPrivateMarkdown, scanSecrets } from "@contextant/core";
-import { ContextStoreError } from "./context-store.js";
-import { safePath } from "./workspace.js";
-
-export const maxArchiveFiles = 5_000;
-export const maxArchiveBytes = 64 * 1024 * 1024;
-const skipped = new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  ".ssh",
-  ".aws",
-  ".gnupg",
-  "node_modules",
-  "dist",
-  "build",
-  "out",
-  "coverage",
-  ".cache",
-  "cache",
-  ".next",
-  ".pnpm-store",
-  "private",
-  "credentials",
-  "secrets",
-]);
-const sensitive =
-  /^(?:\.env(?:\.|$)|credentials?(?:[._-]|$)|secrets?(?:[._-]|$))/i;
-const unsafeSegment =
-  /[<>:"/\\|?*]|[. ]$|^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i;
-
-export function isExcludedArchiveSegment(segment: string): boolean {
-  return skipped.has(segment.toLowerCase()) || sensitive.test(segment);
-}
-
-export function isUnsafeArchiveSegment(segment: string): boolean {
-  return (
-    !segment ||
-    unsafeSegment.test(segment) ||
-    Array.from(segment).some((character) => character.charCodeAt(0) < 32)
-  );
-}
-
-export function rememberArchivePath(
-  paths: Map<string, string>,
-  segments: string[],
-  directory = false,
-) {
-  for (let i = 1; i <= segments.length; i++) {
-    const isDirectory = directory || i < segments.length;
-    const path = segments.slice(0, i).join("/");
-    const entry = isDirectory ? path + "/" : path;
-    const portable = path.normalize("NFC").toLowerCase();
-    const previous = paths.get(portable);
-    if (previous !== undefined && (previous !== entry || !isDirectory))
-      throw new ContextStoreError(
-        422,
-        `Conflicting archive path: ${segments.join("/")}`,
-      );
-    paths.set(portable, entry);
-  }
-}
-
-export function decodeMarkdown(bytes: Uint8Array): string {
-  const encoding =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? "utf-16be"
-        : "utf-8";
-  const source = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-  if (source.includes("\0")) throw new Error("Unexpected NUL");
-  return source;
-}
+import {
+  ContextStoreError,
+  safePath,
+  decodeMarkdown,
+  isExcludedArchiveSegment,
+  isUnsafeArchiveSegment,
+  maxArchiveBytes,
+  maxArchiveFiles,
+  rememberArchivePath,
+} from "./files.js";
+import { projectContextSources } from "./project-context-source.js";
+import { exportSkillPackages, skillSourcePaths } from "./project-skills.js";
 
 export function projectArchiveName(project: string): string {
   const name = basename(project)
@@ -84,22 +23,53 @@ export function projectArchiveName(project: string): string {
   return `${name || "project"}-context.zip`;
 }
 
+export type ResourceMode = "context" | "skills" | "both";
+
 export async function createProjectArchive(
   project: string,
-  options: { exclude?: readonly string[]; includePrivate?: boolean } = {},
+  options: {
+    exclude?: readonly string[];
+    includePrivate?: boolean;
+    mode?: ResourceMode;
+    skillPaths?: unknown;
+  } = {},
 ) {
   const root = await safePath(project);
   const files: Zippable = Object.create(null);
   const paths = new Map<string, string>();
   const excluded = options.exclude ?? [];
+  const contextRoot = join(root, ".contextant");
+  const { canonical, legacy } =
+    options.mode === "skills"
+      ? { canonical: [], legacy: [] }
+      : await projectContextSources(contextRoot);
+  const contexts = new Map(
+    canonical.map((path) => [path, relative(root, path).split(sep).join("/")]),
+  );
+  const current = new Set(contexts.values());
+  for (const path of legacy) {
+    const normalized =
+      ".contextant/" +
+      relative(join(contextRoot, "context"), path).split(sep).join("/");
+    if (!current.has(normalized))
+      contexts.set(
+        path,
+        options.mode ? normalized : relative(root, path).split(sep).join("/"),
+      );
+  }
+  const skillPaths =
+    options.mode === "skills"
+      ? new Set<string>()
+      : await skillSourcePaths(root);
   let scanned = 0;
   let readBytes = 0;
   let skippedSecrets = 0;
+  let skippedSkillPackages = 0;
 
   function limit() {
     return new ContextStoreError(
       413,
-      "Project download exceeds 5,000 Markdown files or 64 MiB.",
+      "Project download exceeds 5,000 files or 64 MiB.",
     );
   }
 
@@ -112,15 +82,27 @@ export async function createProjectArchive(
       if (entry.isSymbolicLink() || isExcludedArchiveSegment(entry.name))
         continue;
       const path = join(dir, entry.name);
+      const relativeName = relative(root, path).split(sep).join("/");
       if (entry.isDirectory()) {
-        if (relative(root, path).replaceAll(sep, "/").toLowerCase() === ".contextant/rules") continue;
+        if (skillPaths.has(relativeName.normalize("NFC").toLowerCase()))
+          continue;
         if (!excluded.some((other) => relative(path, other) === ""))
           await walk(path);
         continue;
       }
-      if (!entry.isFile() || !/\.(?:md|markdown)$/i.test(entry.name)) continue;
-      const segments = relative(root, path).split(sep);
-      const name = segments.join("/");
+      const insideContext = relativeName
+        .toLowerCase()
+        .startsWith(".contextant/");
+      const config = options.mode && relativeName === ".contextant/config.yaml";
+      if (
+        !entry.isFile() ||
+        (!config && !/\.(?:md|markdown)$/i.test(entry.name)) ||
+        (!contexts.has(path) && !config && (insideContext || options.mode)) ||
+        entry.name.toLowerCase() === "skill.md"
+      )
+        continue;
+      const name = contexts.get(path) ?? relativeName;
+      const segments = name.split("/");
       if (segments.some(isUnsafeArchiveSegment))
         throw new ContextStoreError(422, `Unsafe archive path: ${name}`);
       if (++scanned > maxArchiveFiles) throw limit();
@@ -183,10 +165,7 @@ export async function createProjectArchive(
       }
       let privateFile: boolean;
       try {
-        privateFile = isPrivateMarkdown(
-          source,
-          name.toLowerCase().startsWith(".contextant/context/"),
-        );
+        privateFile = isPrivateMarkdown(source, insideContext && !config);
       } catch {
         throw new ContextStoreError(
           422,
@@ -203,15 +182,42 @@ export async function createProjectArchive(
     }
   }
 
-  await walk(root);
+  if (options.mode !== "skills") await walk(options.mode ? contextRoot : root);
+  if (options.mode === "skills" || options.mode === "both") {
+    const { resources, skipped } = await exportSkillPackages(
+      project,
+      options.includePrivate,
+      options.skillPaths,
+    );
+    skippedSkillPackages = skipped;
+    for (const file of resources) {
+      readBytes += file.bytes.length;
+      if (++scanned > maxArchiveFiles || readBytes > maxArchiveBytes)
+        throw limit();
+      rememberArchivePath(
+        paths,
+        file.path.replace(/\/$/, "").split("/"),
+        file.directory,
+      );
+      files[file.path] = [
+        file.bytes,
+        { attrs: ((file.directory ? 0o040000 : 0o100000) | file.mode) << 16 },
+      ];
+    }
+  }
   if (!paths.size)
     throw new ContextStoreError(
       422,
-      "No Markdown files are eligible for download." +
-        (skippedSecrets ? ` ${skippedSecrets} may contain secrets.` : ""),
+      (options.mode
+        ? "No files are eligible for download."
+        : "No Markdown files are eligible for download.") +
+        (skippedSecrets + skippedSkillPackages
+          ? ` ${skippedSecrets + skippedSkillPackages} may contain secrets.`
+          : ""),
     );
   return {
     zip: zipSync(files, { level: 1, mtime: new Date(2000, 0, 1) }),
     skippedSecrets,
+    skippedSkillPackages,
   };
 }

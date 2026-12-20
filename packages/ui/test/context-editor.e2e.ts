@@ -95,6 +95,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(context).toHaveAttribute("aria-current", "page");
     await expect(guides).toHaveAttribute("aria-expanded", "false");
     await guides.click();
+    await files.getByRole("button", { name: "team", exact: true }).click();
     await teamNotes.click();
     await expect(
       page.getByRole("heading", { name: "Team notes" }),
@@ -203,7 +204,9 @@ test("edits in both modes and only writes after diff confirmation", async ({
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Toggle workspace sidebar" }).click();
-    await files.getByRole("button", { name: "guides", exact: true }).click();
+    if ((await guides.getAttribute("aria-expanded")) !== "true") await guides.click();
+    const team = files.getByRole("button", { name: "team", exact: true });
+    if ((await team.getAttribute("aria-expanded")) !== "true") await team.click();
     await teamNotes.click();
     await expect(
       page.getByRole("heading", { name: "Team notes" }),

@@ -1,4 +1,51 @@
 import { object, parseYaml, type Configuration } from "./config.js";
+import { parseDocument } from "yaml";
+export const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const skillHeader = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
+
+export function splitSkillMarkdown(source: string) {
+  const header = skillHeader.exec(source);
+  const prefix = header?.[0] ?? "";
+  return { prefix, body: source.slice(prefix.length), header };
+}
+
+export function parseSkillFrontmatter(source: string) {
+  return object(parseYaml(source));
+}
+
+export function setSkillProperty(
+  source: string,
+  property: "description" | "name",
+  value: string,
+) {
+  const { header, body } = splitSkillMarkdown(source);
+  if (!header)
+    throw new Error("Add YAML frontmatter before editing properties.");
+  const document = parseDocument(header[2]!);
+  if (document.errors.length)
+    throw new Error("Fix the YAML frontmatter first.");
+  object(document.toJS({ maxAliasCount: 0 }));
+  document.set(property, value);
+  const yaml = document.toString().trimEnd();
+  return (
+    header[1] +
+    (header[1]!.endsWith("\r\n") ? yaml.replaceAll("\n", "\r\n") : yaml) +
+    header[3] +
+    body
+  );
+}
+
+export function setSkillActivation(
+  source: string,
+  name: string,
+  enabled: boolean,
+) {
+  const document = parseDocument(source);
+  if (document.errors.length) throw new Error("Invalid project configuration.");
+  document.toJS({ maxAliasCount: 0 });
+  document.setIn(["skills", name, "enabled"], enabled);
+  return document.toString();
+}
 export interface Skill {
   name: string;
   description: string;
@@ -12,14 +59,12 @@ export function parseSkill(
   path: string,
   scope: Skill["scope"],
 ): Skill {
-  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(
-    source,
-  );
+  const { header: match, body } = splitSkillMarkdown(source);
   if (!match) throw new Error(`Invalid SKILL.md: ${path}`);
-  const metadata = object(parseYaml(match[1]!));
+  const metadata = parseSkillFrontmatter(match[2]!);
   if (
     typeof metadata.name !== "string" ||
-    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(metadata.name) ||
+    !skillNamePattern.test(metadata.name) ||
     typeof metadata.description !== "string" ||
     !metadata.description.trim()
   )
@@ -28,7 +73,7 @@ export function parseSkill(
     name: metadata.name,
     description: metadata.description,
     metadata,
-    body: match[2]!,
+    body,
     source: path,
     scope,
   };
@@ -59,4 +104,48 @@ export function resolveSkills(
       throw new Error(`Skill version mismatch: ${skill.name}`);
     return { ...skill, active: rule?.enabled === true };
   });
+}
+
+export function classifySkills(
+  items: readonly { name: string; hash: string; present: boolean }[],
+) {
+  const hashes = new Map<string, Set<string>>();
+  for (const { name, hash } of items) {
+    const group = hashes.get(name) ?? new Set<string>();
+    group.add(hash);
+    hashes.set(name, group);
+  }
+  const seen = new Set(
+    items
+      .filter((item) => item.present)
+      .map((item) => item.name + "/" + item.hash),
+  );
+  return items.map(({ name, hash, present }) => {
+    if (hashes.get(name)!.size > 1) return "conflicting" as const;
+    if (present) return "already present" as const;
+    const identity = name + "/" + hash;
+    if (seen.has(identity)) return "identical duplicate" as const;
+    seen.add(identity);
+    return "unique" as const;
+  });
+}
+
+export interface SkillSourceSelection {
+  mode: "single" | "merge" | "skip";
+  sources?: string[];
+  packages?: string[];
+}
+
+export function selectSkillSources<T extends { source: string; path: string }>(
+  items: readonly T[],
+  selection: SkillSourceSelection,
+): T[] {
+  if (selection.mode === "skip") return [];
+  const sources = selection.sources && new Set(selection.sources);
+  const packages = selection.packages && new Set(selection.packages);
+  return items.filter(
+    (item) =>
+      (!sources || sources.has(item.source)) &&
+      (!packages || packages.has(item.path)),
+  );
 }

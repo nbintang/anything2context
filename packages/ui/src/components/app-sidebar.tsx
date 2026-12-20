@@ -61,6 +61,68 @@ function Actions({
   );
 }
 
+function ContextBranch({
+  name,
+  root = false,
+  active = false,
+  collapsible,
+  expanded,
+  onOpenChange,
+  actions,
+  children,
+}: {
+  name: string;
+  root?: boolean;
+  active?: boolean;
+  collapsible: boolean;
+  expanded: boolean;
+  onOpenChange: (open: boolean) => void;
+  actions: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  const label = (
+    <SidebarMenuButton
+      size="sm"
+      isActive={active}
+      render={collapsible ? <CollapsibleTrigger /> : <div />}
+      className={collapsible
+        ? `${root ? "pr-7 pl-3" : "pr-8"} [&[data-panel-open]>svg:first-child]:rotate-90`
+        : `${root ? "pr-7 pl-9" : "pr-8 pl-8"} cursor-default hover:bg-transparent`}
+    >
+      {collapsible && (
+        <ChevronRight aria-hidden="true" className="transition-transform" />
+      )}
+      <Folder aria-hidden="true" />
+      <span className="truncate">{name}</span>
+    </SidebarMenuButton>
+  );
+  const list = children && (
+    <SidebarMenuSub
+      aria-label={root ? "Context files" : name + " documents"}
+      className="mr-0 pr-0"
+    >
+      {children}
+    </SidebarMenuSub>
+  );
+  return (
+    <SidebarMenuItem>
+      {collapsible ? (
+        <Collapsible open={expanded} onOpenChange={onOpenChange}>
+          {label}
+          {actions}
+          <CollapsibleContent>{list}</CollapsibleContent>
+        </Collapsible>
+      ) : (
+        <>
+          {label}
+          {actions}
+          {list}
+        </>
+      )}
+    </SidebarMenuItem>
+  );
+}
+
 export function ContextFiles({
   projectId,
   refresh,
@@ -88,24 +150,31 @@ export function ContextFiles({
   const expanded = expansion.open || (active && !expansion.active);
   const setExpanded = (open: boolean) => setExpansion({ active, open });
   const { data, error } = useResource<ContextFilesData>(
-    expanded ? api("contexts", projectId) : undefined,
+    api("contexts", projectId),
     refresh,
     true,
   );
   const files = data?.files ?? [];
   const selected = editorOpen ? file ?? defaultContextFile(files) : undefined;
-  const grouped = new Map(
-    (data?.folders ?? []).map((path) => [path, [] as string[]]),
-  );
-  const root: string[] = [];
-  for (const file of files) {
-    const parts = file.split("/");
-    if (parts.length < 3) root.push(file);
-    else {
-      const folder = parts.slice(0, 2).join("/");
-      if (!grouped.has(folder)) grouped.set(folder, []);
-      grouped.get(folder)!.push(file);
+  const folders = data?.folders ?? [];
+  const listed = new Set(folders);
+  function parentOf(path: string) {
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    return listed.has(parent) ? parent : "";
+  }
+  const filesByFolder = new Map<string, string[]>();
+  const foldersByParent = new Map<string, string[]>();
+  const foldersWithFiles = new Set<string>();
+  for (const path of files) {
+    const parent = parentOf(path);
+    filesByFolder.set(parent, [...(filesByFolder.get(parent) ?? []), path]);
+    for (let folder = parent; folder && !foldersWithFiles.has(folder); folder = parentOf(folder)) {
+      foldersWithFiles.add(folder);
     }
+  }
+  for (const path of folders) {
+    const parent = parentOf(path);
+    foldersByParent.set(parent, [...(foldersByParent.get(parent) ?? []), path]);
   }
 
   function fileLink(path: string, label: string) {
@@ -131,22 +200,29 @@ export function ContextFiles({
     );
   }
 
+  function childrenOf(parent: string): React.ReactNode {
+    const folders = foldersByParent.get(parent);
+    const files = filesByFolder.get(parent);
+    if (!folders && !files) return null;
+    return <>
+      {folders?.map(folder => (
+        <FolderRow key={folder} folder={folder} collapsible={foldersWithFiles.has(folder)} selected={selected} onCreate={onCreate} onChangeItem={onChangeItem}>
+          {childrenOf(folder)}
+        </FolderRow>
+      ))}
+      {files?.map(path => fileLink(path, path.split("/").at(-1)!))}
+    </>;
+  }
+
   return (
-    <SidebarMenuItem>
-      <Collapsible open={expanded} onOpenChange={setExpanded}>
-        <SidebarMenuButton
-          size="sm"
-          isActive={active}
-          render={<CollapsibleTrigger />}
-          className="pr-7 pl-3 [&[data-panel-open]>svg:first-child]:rotate-90"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className="transition-transform"
-          />
-          <Folder aria-hidden="true" />
-          <span>Context</span>
-        </SidebarMenuButton>
+    <ContextBranch
+      name="Context"
+      root
+      active={active}
+      collapsible={files.length > 0}
+      expanded={expanded}
+      onOpenChange={setExpanded}
+      actions={
         <Actions label="Context actions">
           <DropdownMenuItem
             onClick={() => {
@@ -176,8 +252,8 @@ export function ContextFiles({
             Enhance Project Context
           </DropdownMenuItem>
         </Actions>
-        <CollapsibleContent>
-          <SidebarMenuSub aria-label="Context files" className="mr-0 pr-0">
+      }
+    >
             {error && (
               <li role="alert" className="break-words px-2 text-sm">
                 {error}
@@ -188,87 +264,61 @@ export function ContextFiles({
                 Loading Context…
               </li>
             )}
-            {data && !grouped.size && !root.length && (
+            {data && !folders.length && !files.length && (
               <li className="px-2 text-sm text-muted-foreground">
                 No documents yet
               </li>
             )}
-            {[...grouped.entries()]
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([folder, paths]) => (
-                <FolderRow
-                  key={folder}
-                  folder={folder}
-                  selected={selected}
-                  onCreate={onCreate}
-                  onChangeItem={onChangeItem}
-                >
-                  {paths.map((path) =>
-                    fileLink(path, path.slice(folder.length + 1)),
-                  )}
-                </FolderRow>
-              ))}
-            {root.map((path) => fileLink(path, path.split("/").at(-1)!))}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </Collapsible>
-    </SidebarMenuItem>
+            {childrenOf("")}
+    </ContextBranch>
   );
 }
 
 function FolderRow({
   folder,
+  collapsible,
   selected,
   onCreate,
   onChangeItem,
   children,
 }: {
   folder: string;
+  collapsible: boolean;
   selected?: string;
   onCreate: CreateItem;
   onChangeItem: ChangeItem;
   children: React.ReactNode;
 }) {
-  const name = folder.split("/")[1]!;
+  const name = folder.split("/").at(-1)!;
   const active = selected?.startsWith(folder + "/") ?? false;
   const [expansion, setExpansion] = useState({ active, open: active });
   const expanded = expansion.open || (active && !expansion.active);
   const setExpanded = (open: boolean) => setExpansion({ active, open });
   return (
-    <SidebarMenuItem>
-      <Collapsible open={expanded} onOpenChange={setExpanded}>
-        <SidebarMenuButton
-          size="sm"
-          render={<CollapsibleTrigger />}
-          className="pr-8 [&[data-panel-open]>svg:first-child]:rotate-90"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className="transition-transform"
-          />
-          <Folder aria-hidden="true" />
-          <span className="truncate">{name}</span>
-        </SidebarMenuButton>
+    <ContextBranch
+      name={name}
+      collapsible={collapsible}
+      expanded={expanded}
+      onOpenChange={setExpanded}
+      actions={
         <Actions label={name + " folder actions"}>
           <DropdownMenuItem
             onClick={() => {
               setExpanded(true);
-              onCreate("document", name);
+              onCreate("document", folder);
             }}
           >
             New Document
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => {
+            setExpanded(true);
+            onCreate("folder", folder);
+          }}>New Folder</DropdownMenuItem>
           <ItemActions change={(action) => onChangeItem(action, "folder", folder, selected)} />
         </Actions>
-        <CollapsibleContent>
-          <SidebarMenuSub
-            aria-label={name + " documents"}
-            className="mr-0 pr-0"
-          >
-            {children}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </Collapsible>
-    </SidebarMenuItem>
+      }
+    >
+      {children}
+    </ContextBranch>
   );
 }

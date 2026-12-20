@@ -8,7 +8,7 @@ import {
   type ContextLayer,
   type ContextDocument,
 } from "@contextant/core";
-import { exists, safePath } from "./workspace.js";
+import { exists, safePath } from "./files.js";
 
 const reference =
   /^([a-z0-9][a-z0-9-]*)@((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))$/;

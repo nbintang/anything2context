@@ -60,6 +60,9 @@ export interface FullEditorProps {
   markdownFilename?: string;
   onEnhanceSelection?: (text: string) => void;
   onChange?: (content: JSONContent, editor: Editor) => void;
+  onReady?: (editor: Editor) => void;
+  readOnly?: boolean;
+  localDocument?: boolean;
   placeholder?: string;
   searchUsers?: (query: string) => MentionItem[] | Promise<MentionItem[]>;
   variant?: RichTextEditorVariant;
@@ -73,6 +76,9 @@ const FullEditorInner = ({
   onEnhanceSelection,
   markdownFilename = "document.md",
   onChange,
+  onReady,
+  readOnly = false,
+  localDocument = false,
   placeholder = "Start typing...",
   searchUsers = () => [],
   variant = "default",
@@ -82,6 +88,7 @@ const FullEditorInner = ({
     content,
     contentType,
     editorProps,
+    editable: !readOnly,
     extensions: [
       StarterKit.configure({
         codeBlock: false,
@@ -107,10 +114,9 @@ const FullEditorInner = ({
       CharacterCount,
       CodeBlock,
       Callout,
-      Mermaid,
+      ...(localDocument ? [] : [Mermaid]),
       Table.configure({ resizable: true }),
-      ResizableImage,
-      ImagePlaceholder,
+      ...(localDocument ? [] : [ResizableImage, ImagePlaceholder]),
       Markdown.configure({ pasteMarkdown: true, markedOptions: { gfm: true } }),
       PasteCleanup,
       Mention.configure({
@@ -120,6 +126,7 @@ const FullEditorInner = ({
       }),
     ],
     immediatelyRender: false,
+    onCreate: ({ editor }) => onReady?.(editor),
     onUpdate: ({ editor: current, transaction }) => {
       // Keep the source intact when plugins normalize the document on mount or selection.
       if (markdownSource && (!current.isInitialized || !transaction.docChanged))
@@ -132,19 +139,24 @@ const FullEditorInner = ({
   return (
     <div className={cn("relative", className)}>
       <RichTextEditor editor={editor} variant={variant}>
-        <FullEditorToolbar
-          editor={editor}
-          markdownFilename={markdownFilename}
-          markdownSource={markdownSource}
-        />
-        <RichTextEditor.BubbleMenu
-          editor={editor}
-          onEnhanceSelection={onEnhanceSelection}
-        />
+        {!readOnly && (
+          <FullEditorToolbar
+            editor={editor}
+            markdownFilename={markdownFilename}
+            markdownSource={markdownSource}
+            localDocument={localDocument}
+          />
+        )}
+        {!readOnly && (
+          <RichTextEditor.BubbleMenu
+            editor={editor}
+            onEnhanceSelection={onEnhanceSelection}
+          />
+        )}
         <RichTextEditor.Content className="px-2 [&_.ProseMirror]:min-h-[27rem]" />
-        <RichTextEditor.Footer showWordCount />
+        {!readOnly && <RichTextEditor.Footer showWordCount />}
       </RichTextEditor>
-      <TableHoverOverlay editor={editor} />
+      {!readOnly && <TableHoverOverlay editor={editor} />}
     </div>
   );
 };

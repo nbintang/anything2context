@@ -111,23 +111,28 @@ export function ImportProjectDialog({
   imported: (record: ProjectRecord) => void;
 }) {
   const [archive, setArchive] = useState<File>();
+  const [context, setContext] = useState(true);
+  const [skills, setSkills] = useState(false);
   const [name, setName] = useState("");
   const { busy, error, run, setError } = useOperation();
 
   return (
     <FormDialog
       title="Import Project"
-      description="Open a Markdown ZIP as a new local Contextant project."
+      description="Open a ZIP as a new local Contextant project."
       close={close}
       busy={busy}
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (busy || !archive || !name.trim()) return;
+          if (busy || !archive || !name.trim() || !context && !skills) return;
           void run(async () => {
             const record = await contextRequest<ProjectRecord>(
-              api("projects/import", "", { name: name.trim() }),
+              api("projects/import", "", {
+                name: name.trim(),
+                mode: context ? skills ? "both" : "context" : "skills",
+              }),
               {
                 method: "POST",
                 headers: { "Content-Type": "application/zip" },
@@ -176,6 +181,14 @@ export function ImportProjectDialog({
               required
             />
           </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="import-context" checked={context} disabled={busy} onCheckedChange={setContext} />
+            <FieldLabel htmlFor="import-context">Context · .contextant/</FieldLabel>
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="import-skills" checked={skills} disabled={busy} onCheckedChange={setSkills} />
+            <FieldLabel htmlFor="import-skills">Skills · .agents/skills/</FieldLabel>
+          </Field>
           {error && <InlineError>{error}</InlineError>}
           <DialogFooter>
             <Button
@@ -186,7 +199,7 @@ export function ImportProjectDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || !archive || !name.trim()}>
+            <Button type="submit" disabled={busy || !archive || !name.trim() || !context && !skills}>
               {busy && <Spinner data-icon="inline-start" />}
               {busy ? "Importing…" : "Import and open"}
             </Button>
@@ -547,8 +560,8 @@ export function ContextItemNameDialog({
       description={path
         ? `Rename .contextant/${path}.`
         : document
-          ? `Create a private Markdown document in context${folder ? "/" + folder : ""}.`
-          : "Create a folder directly inside Context."}
+          ? `Create a private Markdown document in .contextant/${folder ? folder + "/" : ""}.`
+          : `Create a folder in .contextant/${folder ? folder + "/" : ""}.`}
       close={close}
       busy={busy}
     >
@@ -564,7 +577,7 @@ export function ContextItemNameDialog({
                 )
               : await contextRequest<{ path: string }>(
                   api(document ? "contexts" : "context-folders", projectId),
-                  json("POST", document ? { id: name, folder } : { name }),
+                  json("POST", document ? { id: name, folder } : { name, folder }),
                 );
             saved(result.path);
           });
@@ -583,7 +596,9 @@ export function ContextItemNameDialog({
               required
             />
             <FieldDescription>
-              Use lowercase letters, numbers, and hyphens.
+              {path
+                ? "Use lowercase letters, numbers, and hyphens."
+                : "The name is formatted automatically when created."}
             </FieldDescription>
             {path && name && (
               <FieldDescription className="break-all">

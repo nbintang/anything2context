@@ -4,6 +4,15 @@ export interface ContextSource {
   metadata?: { scope: string; visibility: string; updated_at: string };
 }
 
+export class ContextRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function contextRequest<T>(
   url: string,
   options?: RequestInit,
@@ -13,8 +22,9 @@ export async function contextRequest<T>(
     const data: { error?: string } | null = await response
       .json()
       .catch(() => null);
-    throw new Error(
+    throw new ContextRequestError(
       data?.error ?? `Permintaan gagal (HTTP ${response.status}).`,
+      response.status,
     );
   }
   return response.json() as Promise<T>;

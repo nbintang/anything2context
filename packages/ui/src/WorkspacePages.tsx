@@ -583,8 +583,7 @@ export function SkillsPage({
         </ul>
       ) : (
         <EmptyPanel title="No local skills discovered">
-          Place a SKILL.md file in a skill folder under your Contextant skills
-          directory.
+          Skill packages in the current scope appear here after selection.
         </EmptyPanel>
       )}
     </section>

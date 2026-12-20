@@ -62,11 +62,7 @@ it("archives project Markdown byte for byte across scopes and skips excluded pat
   ];
   const { zip } = await createProjectArchive(project, { exclude });
   expect(Object.keys(unzipSync(zip)).sort()).toEqual([
-    ".agents/skills/example/README.md",
-    ".agents/skills/example/SKILL.md",
     ".contextant/context/project.md",
-    ".contextant/skills/inactive/SKILL.md",
-    ".contextant/skills/inactive/references/detail.md",
     ".github/README.markdown",
   ]);
   expect(
@@ -118,7 +114,8 @@ it("includes Markdown containing TypeScript configuration examples", async () =>
   ].join("\n");
   await put(path, source);
 
-  const { zip, skippedSecrets } = await createProjectArchive(project);
+  await put(".agents/skills/example/SKILL.md", "---\nname: example\ndescription: Example skill\n---\n# Skill");
+  const { zip, skippedSecrets } = await createProjectArchive(project, { mode: "skills" });
   expect(archiveText(zip)[path]).toBe(source);
   expect(skippedSecrets).toBe(0);
 });

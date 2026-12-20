@@ -11,33 +11,49 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { readContextSource, serializeYaml } from "@contextant/core";
-import { writeFileAtomic } from "./files.js";
+import {
+  ContextStoreError,
+  exists,
+  safePath,
+  writeFileAtomic,
+} from "./files.js";
+export { ContextStoreError } from "./files.js";
 import { resolveContextHome } from "./context-home.js";
 import {
+  contextFolder,
+  contextSegment,
+  projectContextSources,
   projectContextId,
   readProjectContextSource,
 } from "./project-context-source.js";
-import { projectContextSources, safePath } from "./workspace.js";
 
 const maxFileBytes = 512 * 1024;
-const ignoredDirectories = new Set(["node_modules", "dist", "build"]);
-const reservedName = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i;
+const maxNameLength = 80;
 
-function safeSegment(name: string) {
-  return (
-    !!name &&
-    !name.startsWith(".") &&
-    !/[<>:"/\\|?*]|[. ]$/.test(name) &&
-    !Array.from(name).some((character) => character.charCodeAt(0) < 32) &&
-    !reservedName.test(name)
-  );
+function formatNewName(name: string, kind: "document" | "folder") {
+  const label = name.trim().normalize("NFKD").toLowerCase();
+  const stem = (kind === "document" ? label.replace(/\.md$/, "") : label)
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, maxNameLength)
+    .replace(/-$/, "");
+  if (!stem) return kind;
+  if (
+    !contextFolder(stem) ||
+    stem === "context" ||
+    (kind === "document" && stem === "skill")
+  )
+    return `${kind}-${stem}`;
+  return stem;
 }
 
 function validateName(name: string) {
   if (
-    !/^[a-z0-9][a-z0-9-]{0,79}$/.test(name) ||
-    !safeSegment(name) ||
-    ignoredDirectories.has(name)
+    name.length > maxNameLength ||
+    !/^[a-z0-9][a-z0-9-]*$/.test(name) ||
+    !contextFolder(name) ||
+    name === "context"
   )
     throw new ContextStoreError(
       400,
@@ -47,12 +63,10 @@ function validateName(name: string) {
 
 function isContextPath(parts: string[]) {
   return (
-    (parts.length === 1 || parts[0] === "context") &&
-    parts.at(-1)!.endsWith(".md") &&
-    parts.every(safeSegment) &&
-    !parts
-      .slice(0, -1)
-      .some((part) => ignoredDirectories.has(part.toLowerCase()))
+    /\.md$/i.test(parts.at(-1)!) &&
+    parts.at(-1)!.toLowerCase() !== "skill.md" &&
+    contextSegment(parts.at(-1)!) &&
+    parts.slice(0, -1).every(contextFolder)
   );
 }
 
@@ -61,15 +75,6 @@ function validatePath(name: string) {
   if (!isContextPath(parts))
     throw new ContextStoreError(400, "Path konteks tidak valid.");
   return parts;
-}
-
-export class ContextStoreError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 412 | 413 | 422,
-    message: string,
-  ) {
-    super(message);
-  }
 }
 
 async function inspect(path: string) {
@@ -89,7 +94,6 @@ function makeRevision(source: string): string {
 
 export function createContextStore(home?: string) {
   const root = resolveContextHome(home);
-  const contextRoot = join(root, "context");
   let lastWrite: Promise<unknown> = Promise.resolve();
 
   function mutate<T>(change: () => Promise<T>) {
@@ -111,16 +115,12 @@ export function createContextStore(home?: string) {
   async function contextItem(name: string, kind: "document" | "folder") {
     const parts = name.split("/");
     if (kind === "folder") {
-      const [directory, leaf] = parts;
-      if (
-        directory !== "context" ||
-        parts.length !== 2 ||
-        !safeSegment(leaf!) ||
-        ignoredDirectories.has(leaf!.toLowerCase())
-      )
+      if (!parts.every(contextFolder) || name.toLowerCase() === "context")
         throw new ContextStoreError(400, "Invalid Context folder path.");
+      await checkLegacyPath(parts);
     } else {
       validatePath(name);
+      await checkLegacyPath(parts);
     }
     await checkRoot();
     const target = await safePath(root, join(root, ...parts)).catch(() => {
@@ -132,22 +132,29 @@ export function createContextStore(home?: string) {
     const info = await inspect(target);
     if (kind === "folder" ? !info.isDirectory() : !info.isFile())
       throw new ContextStoreError(404, "Context item not found.");
-    if (parts.length === 1) {
-      const { legacy } = await projectContextSources(root);
-      if (!legacy.some(({ source }) => source === target))
-        throw new ContextStoreError(404, "Context document not found.");
-    }
+    if (
+      kind === "folder" &&
+      !(await projectContextSources(root)).folders.includes(name)
+    )
+      throw new ContextStoreError(404, "Context folder not found.");
     return target;
   }
 
+  async function checkLegacyPath(parts: string[]) {
+    if (
+      parts.length > 1 &&
+      parts[0]!.toLowerCase() === "context" &&
+      (parts[0] !== "context" ||
+        (await exists(await safePath(root, join(root, "layout.yaml")))))
+    )
+      throw new ContextStoreError(404, "Legacy Context is no longer active.");
+  }
+
   async function checkRenamedIds(from: string, to: string) {
-    if (!from.startsWith("context/")) return;
     const { canonical, legacy } = await projectContextSources(root);
-    const unchanged = new Set(
-      legacy.map(({ document }) => document.frontmatter.id),
-    );
+    const unchanged = new Set<string>();
     const renamed: string[] = [];
-    for (const file of canonical) {
+    for (const file of [...canonical, ...legacy]) {
       const name = relative(root, file).split(sep).join("/");
       const path = await safePath(root, file);
       const bytes = await readFile(path);
@@ -175,6 +182,7 @@ export function createContextStore(home?: string) {
 
   async function read(name: string) {
     const parts = validatePath(name);
+    await checkLegacyPath(parts);
     const file = parts.pop()!;
     await checkRoot();
     let parent = root;
@@ -225,42 +233,30 @@ export function createContextStore(home?: string) {
   }
 
   return {
-    createFolder(name: string) {
+    createFolder(label: string, folder?: string) {
       return mutate(async () => {
-        validateName(name);
+        const name = formatNewName(label, "folder");
         await checkRoot();
-        await mkdir(await safePath(root, contextRoot), { recursive: true });
-        const path = await newPath(contextRoot, name);
+        const parent =
+          folder === undefined ? root : await contextItem(folder, "folder");
+        const path = await newPath(parent, name);
         await createExclusive(
           () => mkdir(path),
           "A folder with that name already exists.",
         );
-        return `context/${name}`;
+        return relative(root, path).split(sep).join("/");
       });
     },
-    create(id: string, folder?: string) {
+    create(label: string, folder?: string) {
       return mutate(async () => {
-        validateName(id);
+        const id = formatNewName(label, "document");
         await checkRoot();
-        let parent = await safePath(root, contextRoot);
-        if (folder !== undefined) {
-          if (
-            !safeSegment(folder) ||
-            ignoredDirectories.has(folder.toLowerCase())
-          )
-            throw new ContextStoreError(400, "Choose a single Context folder.");
-          const actual = await readdir(parent).catch((error): string[] => {
-            if (error.code === "ENOENT") return [];
-            throw error;
-          });
-          if (!actual.includes(folder))
-            throw new ContextStoreError(404, "Context folder not found.");
-          parent = join(parent, folder);
-          if (!(await inspect(parent)).isDirectory())
-            throw new ContextStoreError(400, "Choose a Context folder.");
-        } else await mkdir(parent, { recursive: true });
+        const parent =
+          folder === undefined ? root : await contextItem(folder, "folder");
         const path = await newPath(parent, id + ".md");
-        const documentId = folder ? `${folder}/${id}` : id;
+        const documentId = projectContextId(
+          relative(root, path).split(sep).join("/"),
+        );
         const { canonical, legacy } = await projectContextSources(root);
         const hasId = (metadata: { scope: string; id: string }) =>
           metadata.scope === "project" && metadata.id === documentId;
@@ -269,13 +265,15 @@ export function createContextStore(home?: string) {
             412,
             "A Context document already uses this ID.",
           );
-        if (legacy.some(({ document }) => hasId(document.frontmatter)))
-          throw idConflict();
-        for (const source of canonical) {
-          const text = await readFile(await safePath(root, source), "utf8");
+        for (const source of [...canonical, ...legacy]) {
+          const path = await safePath(root, source);
           let metadata;
           try {
-            metadata = readContextSource(text).document.frontmatter;
+            metadata = readProjectContextSource(
+              await readFile(path),
+              relative(root, path).split(sep).join("/"),
+              (await lstat(path)).mtime,
+            ).document.frontmatter;
           } catch {
             continue;
           }
@@ -291,25 +289,17 @@ export function createContextStore(home?: string) {
     },
     async list() {
       await checkRoot();
-      const { canonical, legacy } = await projectContextSources(root);
-      const entries = await readdir(await safePath(root, contextRoot), {
-        withFileTypes: true,
-      }).catch((error) => {
-        if (error.code === "ENOENT") return [];
-        throw error;
-      });
-      const files = [...canonical, ...legacy.map(({ source }) => source)]
-        .map((path) => relative(root, path).split(sep).join("/"))
-        .filter((path) => isContextPath(path.split("/")));
-      const folders = entries
-        .filter(
-          (entry) =>
-            entry.isDirectory() &&
-            safeSegment(entry.name) &&
-            !ignoredDirectories.has(entry.name.toLowerCase()),
-        )
-        .map(({ name }) => `context/${name}`);
-      return { files: files.sort(), folders: folders.sort() };
+      const { canonical, legacy, folders } = await projectContextSources(root);
+      const names = canonical.map((path) =>
+        relative(root, path).split(sep).join("/"),
+      );
+      const canonicalPaths = new Set(names);
+      for (const path of legacy) {
+        const name = relative(root, path).split(sep).join("/");
+        if (!canonicalPaths.has(name.slice("context/".length)))
+          names.push(name);
+      }
+      return { files: names.sort(), folders };
     },
     read,
     readVersion,

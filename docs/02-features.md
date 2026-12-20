@@ -26,6 +26,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize �
 ## A. Context Manager (Inti)
 
 ### Pembuatan dan Struktur Konteks
+- Nama folder dan dokumen Context diformat otomatis saat dibuat. Contoh `Desain API.md` disimpan sebagai `desain-api.md`.
 - Editor WYSIWYG dengan toggle ke raw Markdown (dilengkapi tombol aksi cepat enhancement di toolbar dan menu klik kanan saat teks diseleksi).
 - Form khusus untuk bagian umum: tech stack, konvensi, larangan, perintah build/test.
 - Layering: **Global → Workspace → Project → Folder → Task**. Layer lebih bawah menimpa layer atas (seperti CSS).
@@ -46,8 +47,9 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize �
 
 ## B. Export dan Sync
 
-- **Download ZIP** di Settings proyek mengemas context, rules, skills, README, dan dokumentasi Markdown proyek dengan path asli. CLI `ctxt export` membuat arsip yang sama.
-- Pemindaian rahasia memeriksa nilai kredensial literal, termasuk di contoh kode. ZIP memuat file yang lolos pemindaian. Settings dan CLI melaporkan jumlah file yang dilewati karena kemungkinan mengandung rahasia.
+- **Download ZIP** di Settings proyek dan CLI `ctxt export` mendukung Context, Skills, atau keduanya. Context berada di `.contextant/` dan paket skill di `.agents/skills/`.
+- **Import Context** mempratinjau penyalinan instruksi agent ke `.contextant/`. Impor ZIP mendukung pemilihan kedua resource secara terpisah.
+- Pemindaian rahasia memeriksa nilai kredensial literal. Unduhan melewati Markdown atau paket skill yang berpotensi mengandung rahasia.
 - Jika file berubah saat ZIP disiapkan, ulangi unduhan setelah file selesai disimpan.
 - Sinkron dua arah masih direncanakan.
 - **Selective Sync:** menentukan konteks tertentu saja yang disinkronkan per proyek.
@@ -55,11 +57,21 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize �
 - JSON/JSONL dan SQLite direncanakan untuk alur sinkron.
 - Unduhan ZIP tidak menulis atau menimpa file sumber. Operasi sinkron yang mengubah file menampilkan diff.
 
-**Kriteria selesai:** ZIP berisi Markdown dari proyek terpilih dengan isi dan path asli. Private Markdown memerlukan persetujuan eksplisit.
+**Kriteria selesai:** ZIP portabel mempertahankan berkas terpilih dalam direktori project context dan skills yang terpisah. Private Markdown memerlukan persetujuan eksplisit.
 
 ---
 
 ## C. Skills Manager
+
+- Workspace Skills proyek memiliki pencarian, filter, pengurutan, pengaturan sumber, dan tautan langsung ke editor paket.
+- Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
+- Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.
+- Jatuhkan satu arsip ZIP di halaman Skills atau pilih lewat Browse files untuk langsung mengimpor paket.
+
+- **Detected Skill Sources** memindai direktori agent di root proyek dan sumber kustom. Hasil menampilkan paket valid, duplikat, konflik, dan paket invalid.
+- Pilih satu sumber untuk dipakai di tempatnya, gabungkan semua atau sebagian sumber, pilih paket individual, atau lewati skills.
+- Konsolidasi menyalin paket lengkap ke `.agents/skills/` setelah pengguna menyetujui preview. Sumber tetap tersedia. Versi tujuan yang diganti disimpan di backup privat.
+- Skills global tetap di scope global. Dukungan agent terhadap direktori bersama bergantung pada agent dan versinya.
 
 - Library skills dengan tag, versi, dan dependensi.
 - Validasi format `SKILL.md` (frontmatter `name` dan `description`).
@@ -143,7 +155,7 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 - **CLI (`contextant` dengan alias `ctxt`):** `init | pull | push | export | lint | test | profile | handoff`.
 - **Web UI Lokal:** dapat di-host sendiri dengan struktur navigasi terpadu:
   - **General:** Overview, Skills Library, Templates & Reusable Blocks.
-  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context (pohon folder dan dokumen Markdown), Skills, Settings).
+  - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context, Skills, Settings). Di pohon Context, tombol buka/tutup hanya muncul pada folder yang berisi dokumen Markdown, termasuk di subfoldernya.
   - Menu tiga titik pada Markdown dan subfolder Context menyediakan **Rename** dan **Delete**. Rename mempertahankan isi file. Delete memindahkan item ke Trash lokal setelah konfirmasi.
   - **Intelligence:** Enhance Context, Context Playground, Context Health, Enhancement History.
   - **Collaboration (Swarm):** Agent Roles, Context Handoff, Shared Context Board, Snapshots.
@@ -185,7 +197,7 @@ Lima kapabilitas pembeda utama setelah fondasi hybrid: **Context Drift Detection
 
 - Setup global dan init proyek idempotent; home dapat diganti lewat environment atau CLI.
 - Resolusi Markdown proyek, pewarisan pengaturan dan aktivasi skill, diagnostik dan sumber dokumen.
-- Discovery dan aktivasi skills dua scope, override nama dan pin versi eksak; instalasi dependensi belum tersedia.
+- Discovery dan aktivasi skills per scope, pemilihan sumber, konflik paket lengkap, dan pin versi eksak.
 - Unduhan ZIP Markdown proyek, pemindaian rahasia, private opt-in, dan pengecualian symlink.
 - Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan unduhan proyek dari Settings.
-- Migrasi preview/copy yang mempertahankan sumber lama. Detail dan batasan di `12-hybrid-refactor.md`.
+- Migrasi layout dengan preview, penyalinan aman, dan cleanup opsional ke Trash. Detail di `04-data-model.md`.

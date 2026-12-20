@@ -7,11 +7,15 @@ import {
   registeredProjects,
   registerProject,
   migrate, buildHandoff, discoverProject,
+  scanProjectSkills, previewProjectSkills, applyProjectSkills, importInstructions,
+  type ResourceMode,
+  cleanLegacyLayout,
+  distributeProjectSkills,
 } from "@contextant/storage";
 import { contextProfiles, renderContextMarkdown } from "@contextant/core";
 import { validateWorkspace } from "@contextant/storage";
 import { join } from "node:path";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import manifest from "../../package.json" with { type: "json" };
@@ -28,7 +32,8 @@ Commands:
   status    Inspect scopes, settings, sources and diagnostics
   resolve   Show resolved project context
   lint      Validate context and report conflicts
-  skills    List skills and activation (--global supported)
+  skills    List skills; scan | sources | use | merge | conflicts | skip | export
+  import    Preview local agent instructions or import selected files
   projects  List registered projects; --dir registers a project
   migrate   Preview legacy migration; --yes copies without deleting originals
   export    Save project Markdown as a ZIP archive
@@ -41,6 +46,13 @@ Options:
   --output <zip>     Destination for the export archive
   --global          Global scope only
   --project-only    Exclude shared settings and skills
+  --context-only | --skills-only | --include-skills   Select ZIP resources
+  --custom <path>    Add a project-relative skill source (repeatable)
+  --plan <json>      Skill selection, choices, and renames from a JSON file
+  --apply <token>    Apply the reviewed preview
+  --destination <path> Copy selected skills to another project
+  --cleanup          Preview moving preserved legacy directories to local Trash
+  --consolidate      Copy the selected single source into .agents/skills/
   --include-private Explicitly include private context in export
   --port <number>    Port server ui (default: 3210)
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
@@ -50,6 +62,14 @@ Options:
 
 function parseArgs(args: string[]): {
   command?: string;
+  operands: string[];
+  custom: string[];
+  mode?: ResourceMode;
+  apply?: string;
+  plan?: string;
+  destination?: string;
+  cleanup: boolean;
+  consolidate: boolean;
   objective?:string;
   summary?:string;
   dir?: string;
@@ -66,6 +86,14 @@ function parseArgs(args: string[]): {
   includePrivate: boolean;
 } {
   const result = {
+    operands: [] as string[],
+    custom: [] as string[],
+    mode: undefined as ResourceMode | undefined,
+    apply: undefined as string | undefined,
+    plan: undefined as string | undefined,
+    destination: undefined as string | undefined,
+    cleanup: false,
+    consolidate: false,
     objective:undefined as string|undefined,
     summary:undefined as string|undefined,
     command: undefined as string | undefined,
@@ -85,6 +113,18 @@ function parseArgs(args: string[]): {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if(arg==="--objective" || arg==="--summary"){const value=args[++i];if(!value || value.startsWith("--"))throw new Error("Missing handoff text"); result[arg==="--objective"?"objective":"summary"]=value;}
+    else if (arg === "--context-only" || arg === "--skills-only" || arg === "--include-skills") {
+      if (result.mode) throw new Error("Choose one export mode.");
+      result.mode = arg === "--context-only" ? "context" : arg === "--skills-only" ? "skills" : "both";
+    } else if (arg === "--plan" || arg === "--custom" || arg === "--apply" || arg === "--destination") {
+      const value = args[++i];
+      if (!value || value.startsWith("--")) throw new Error("Value required for " + arg);
+      if (arg === "--plan") result.plan = value;
+      if (arg === "--apply") result.apply = value;
+      if (arg === "--destination") result.destination = value;
+      if (arg === "--custom") result.custom.push(value);
+    } else if (arg === "--cleanup") result.cleanup = true;
+    else if (arg === "--consolidate") result.consolidate = true;
     else if (arg === "use" && result.command === "profile" && !result.useProfile) {
       const value = args[++i];
       if (!value || value.startsWith("-")) throw new Error("Profile name required");
@@ -121,6 +161,8 @@ function parseArgs(args: string[]): {
       else result.output = value;
     } else if (!arg.startsWith("-") && !result.command) {
       result.command = arg;
+    } else if (!arg.startsWith("-") && (result.command === "skills" || result.command === "import")) {
+      result.operands.push(arg);
     } else {
       throw new Error(`Argumen tidak dikenal: ${arg}`);
     }
@@ -158,7 +200,7 @@ async function main(argv: string[], io: Io): Promise<number> {
     io.stdout(USAGE);
     return args.help ? 0 : 1;
   }
-  if (args.output !== undefined && args.command !== "export")
+  if (args.output !== undefined && args.command !== "export" && !(args.command === "skills" && args.operands[0] === "export"))
     throw new Error("--output is only available for export.");
   if (args.port !== undefined && args.command !== "ui") {
     io.stderr("--port hanya berlaku untuk perintah ui.\n");
@@ -190,20 +232,63 @@ async function main(argv: string[], io: Io): Promise<number> {
       return 0;
     }
     case "migrate": {
-      const project = args.global ? undefined : await discoverProject(args.dir, resolveContextHome(args.home));
-      if (!project) throw new Error("Context now requires a project. Select a project to migrate Context files.");
-      io.stdout(
-        JSON.stringify(await migrate(join(project, ".contextant"), args.assumeYes), null, 2) + "\n",
-      );
+      const home = resolveContextHome(args.home);
+      const project = args.global ? undefined : await discoverProject(args.dir, home);
+      if (!args.global && !project) throw new Error("Select a project to migrate Context files.");
+      const root = project ? join(project, ".contextant") : home;
+      const scope = args.global ? "global" : "project";
+      if (args.cleanup) {
+        io.stdout(JSON.stringify(await cleanLegacyLayout(root, args.apply, scope), null, 2) + "\n");
+        return 0;
+      }
+      const decisions = args.plan ? JSON.parse(await readFile(args.plan, "utf8")) : undefined;
+      const preview = await migrate(root, false, undefined, scope, decisions);
+      io.stdout(JSON.stringify(preview, null, 2) + "\n");
+      const token = args.apply ?? (args.assumeYes ? preview.token : undefined);
+      if (token) io.stdout(JSON.stringify(await migrate(root, true, token, scope, decisions), null, 2) + "\n");
+      return 0;
+    }
+    case "import": {
+      const project = await discoverProject(args.dir, resolveContextHome(args.home));
+      if (!project) throw new Error("Initialize a project before importing instructions.");
+      io.stdout(JSON.stringify(await importInstructions(project, args.operands, args.apply), null, 2) + "\n");
       return 0;
     }
     case "status":
     case "resolve":
     case "lint":
     case "skills": {
-      const needsProject = args.command === "resolve" || args.command === "lint";
-      if (needsProject && args.global)
-        throw new Error("Context now requires a project. Select a project with --dir.");
+      if (args.command === "skills" && args.operands.length) {
+        const [action, ...sources] = args.operands;
+        if (args.global) throw new Error("Select a project to manage project skills.");
+        if (action === "export" && !args.destination) return runExport(io, { ...args, mode: "skills" });
+        const project = await discoverProject(args.dir, resolveContextHome(args.home));
+        if (!project) throw new Error("Initialize a project before managing skills.");
+        if (action === "export" && args.destination) {
+          if (args.output) throw new Error("Choose a ZIP output or a destination project.");
+          io.stdout(JSON.stringify(await distributeProjectSkills(project, args.destination, args.includePrivate, args.apply), null, 2) + "\n");
+          return 0;
+        }
+        const scanned = await scanProjectSkills(project, args.custom);
+        if (action === "scan" || action === "sources" || action === "conflicts") {
+          const data = action === "sources" ? scanned.sources : action === "conflicts"
+            ? scanned.skills.filter(item => item.status === "conflicting") : scanned;
+          io.stdout(JSON.stringify(data, null, 2) + "\n");
+          return 0;
+        }
+        if (action !== "use" && action !== "merge" && action !== "skip")
+          throw new Error("Unknown skills action: " + action);
+        const plan = args.plan ? JSON.parse(await readFile(args.plan, "utf8")) : {};
+        const input = { consolidate: action === "merge" || args.consolidate,
+          custom: [...(scanned.policy?.custom ?? []), ...args.custom],
+          sources: sources.length ? sources : undefined, ...plan,
+          mode: action === "use" ? "single" : action === "merge" ? "merge" : "skip" };
+        const data = args.apply ? await applyProjectSkills(project, input, args.apply)
+          : await previewProjectSkills(project, input);
+        io.stdout(JSON.stringify(data, null, 2) + "\n");
+        return 0;
+      }
+      const needsProject = !args.global && (args.command === "resolve" || args.command === "lint");
       const workspace = await loadWorkspace(args);
       if (needsProject && !workspace.project)
         throw new Error("Context now requires a project. Select a project with --dir.");

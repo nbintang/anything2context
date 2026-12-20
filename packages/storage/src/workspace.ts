@@ -1,71 +1,52 @@
+import { createHash } from "node:crypto";
 import {
   lstat,
   mkdir,
   readdir,
   readFile,
+  utimes,
   writeFile,
-  copyFile,
-  constants,
+  rename,
+  mkdtemp,
 } from "node:fs/promises";
-import {
-  dirname,
-  join,
-  parse,
-  relative,
-  resolve,
-  sep,
-  isAbsolute,
-} from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   parseConfiguration,
   parseProfile,
   parseYaml,
   object,
-  parseContext,
   parseSkill,
   resolveContext,
   resolveSkills,
   serializeYaml,
-
-
   scanSecrets,
   type ContextLayer,
 } from "@contextant/core";
+import { ContextStoreError } from "./files.js";
 import { expandBlocks } from "./blocks.js";
 import { resolveContextHome } from "./context-home.js";
-import { findMarkdownFiles, writeFileAtomic } from "./files.js";
-import { readProjectContextSource } from "./project-context-source.js";
+import {
+  exists,
+  findMarkdownFiles,
+  safePath,
+  writeFileAtomic,
+  rememberArchivePath,
+} from "./files.js";
+export { exists, safePath } from "./files.js";
+import {
+  contextFolder,
+  layoutMarker,
+  legacyContext,
+  projectContextSources,
+  readProjectContextSource,
+} from "./project-context-source.js";
+import {
+  applyProjectSkills,
+  legacySkillSources,
+  previewProjectSkills,
+  projectSkills,
+} from "./project-skills.js";
 
-export async function exists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (e) {
-    if (e && typeof e === "object" && "code" in e && e.code === "ENOENT")
-      return false;
-    throw e;
-  }
-}
-/** Reject links in every existing component before any file access. */
-export async function safePath(root: string, target = root): Promise<string> {
-  const base = resolve(root),
-    path = resolve(target),
-    rel = relative(base, path);
-  if (
-    isAbsolute(rel) ||
-    rel === ".." ||
-    rel.startsWith(`..${sep}`) ||
-    resolve(base, rel) !== path
-  )
-    throw new Error("Path outside authorized directory");
-  let current = parse(path).root;
-  for (const part of path.slice(current.length).split(sep).filter(Boolean)) {
-    current = join(current, part);
-    if ((await exists(current)) && (await lstat(current)).isSymbolicLink())
-      throw new Error(`Symbolic links are not allowed: ${current}`);
-  }
-  return path;
-}
 async function optional(path: string) {
   return (await exists(path))
     ? readFile(await safePath(dirname(path), path), "utf8")
@@ -97,14 +78,23 @@ export async function discoverProject(
     current = parent;
   }
 }
-export async function initialize(home: string, scope: "global" | "project", options: {inheritGlobal?: boolean; body?: string; defaultContext?: boolean} = {}) {
+export async function initialize(
+  home: string,
+  scope: "global" | "project",
+  options: {
+    inheritGlobal?: boolean;
+    body?: string;
+    defaultContext?: boolean;
+  } = {},
+) {
   await safePath(home);
   const created: string[] = [];
-  for (const folder of [
-    "skills",
-    ...(scope === "global" ? ["templates", "cache"] : ["context"]),
-  ])
-    await mkdir(await safePath(home, join(home, folder)), { recursive: true });
+  await mkdir(home, { recursive: true });
+  if (scope === "global")
+    for (const folder of ["templates", "cache"])
+      await mkdir(await safePath(home, join(home, folder)), {
+        recursive: true,
+      });
   const files: Record<string, string> = {
     "config.yaml": serializeYaml({
       schema_version: 1,
@@ -115,8 +105,15 @@ export async function initialize(home: string, scope: "global" | "project", opti
     ".gitignore":
       "cache/\nprivate/\ncredentials*\n*.local.yaml\n*.bak\n*.lock\n",
   };
-  if (scope === "project" && options.defaultContext !== false && !(await legacyProjectContexts(home)).length)
-    files["context/project.md"] = `---\nid: project-context\ntype: context\nscope: project\nvisibility: shared\nschema_version: 1\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n${options.body ?? "\n# Project Context\n\nDescribe project instructions here.\n"}`;
+  const sources = await projectContextSources(home);
+  if (
+    scope === "project" &&
+    options.defaultContext !== false &&
+    !sources.canonical.length &&
+    !sources.legacy.length
+  )
+    files["project.md"] =
+      `---\nid: project-context\ntype: context\nscope: project\nvisibility: shared\nschema_version: 1\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n${options.body ?? "\n# Project Context\n\nDescribe project instructions here.\n"}`;
   if (scope === "global") {
     files["registries.yaml"] = serializeYaml({
       schema_version: 1,
@@ -136,60 +133,78 @@ export async function initialize(home: string, scope: "global" | "project", opti
   }
   return created;
 }
-async function legacyProjectContexts(home: string): Promise<ContextLayer["entries"]> {
-  if (!(await exists(home))) return [];
-  const files = await readdir(await safePath(home), { withFileTypes: true });
-  const entries: ContextLayer["entries"] = [];
-  for (const file of files) {
-    if (!file.isFile() || !file.name.endsWith(".md") || file.name.startsWith(".")) continue;
-    const source = await safePath(home, join(home, file.name));
-    const text = await readFile(source, "utf8");
-    try {
-      const document = parseContext(text);
-      if (document.frontmatter.scope === "project") entries.push({ source, document, scope: "project" });
-    } catch {
-      // Root-level Markdown can be ordinary project documentation.
-    }
-  }
-  return entries;
-}
-
-export async function projectContextSources(home: string) {
-  return {
-    canonical: await findMarkdownFiles(await safePath(home, join(home, "context"))),
-    legacy: await legacyProjectContexts(home),
-  };
-}
 export async function loadLayer(
   home: string,
   scope: ContextLayer["scope"],
 ): Promise<ContextLayer> {
   const config = parseConfiguration(await optional(join(home, "config.yaml")));
   const entries: ContextLayer["entries"] = [];
-  if (scope === "global") return { scope, config, entries };
   const { canonical, legacy } = await projectContextSources(home);
-  for (const source of canonical) {
-    await safePath(home, source);
-    const info = await lstat(source);
+  const slots = new Map<string, Buffer>();
+  for (const source of [...canonical, ...legacy]) {
     const name = relative(home, source).split(sep).join("/");
-    const { document } = readProjectContextSource(
-      await readFile(source),
-      name,
-      info.mtime,
-    );
+
+    await safePath(home, source);
+    const { mtime } = await lstat(source);
+    const bytes = await readFile(source);
+    if (
+      name.startsWith("context/") &&
+      slots.get(name.slice("context/".length))?.equals(bytes)
+    )
+      continue;
+    const { document } = readProjectContextSource(bytes, name, mtime, scope);
     entries.push({ source, scope, document });
+    slots.set(name, bytes);
   }
-  const canonicalIds = new Set(entries.map(({ document }) => document.frontmatter.id));
-  entries.push(...legacy.filter(({ document }) => !canonicalIds.has(document.frontmatter.id)));
   return { scope, config, entries };
 }
-export async function setProjectProfile(dir: string | undefined, home: string, value: string) {
+export async function setProjectProfile(
+  dir: string | undefined,
+  home: string,
+  value: string,
+) {
   const profile = parseProfile(value);
   const root = await discoverProject(dir, home);
   if (!root) throw new Error("No initialized project found");
-  const path = await safePath(root, join(root, ".contextant", "profile.local.yaml"));
-  await writeFileAtomic(path, serializeYaml({schema_version: 1, profile}), 0o600);
+  const path = await safePath(
+    root,
+    join(root, ".contextant", "profile.local.yaml"),
+  );
+  await writeFileAtomic(
+    path,
+    serializeYaml({ schema_version: 1, profile }),
+    0o600,
+  );
 }
+export async function globalSkillDirectory(home: string) {
+  const config = parseConfiguration(await optional(join(home, "config.yaml")));
+  const source = config.settings.skill_source;
+  if (source !== undefined) {
+    if (
+      typeof source !== "string" ||
+      !isAbsolute(source) ||
+      (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(source))
+    )
+      throw new ContextStoreError(
+        422,
+        "Global skill_source must be an absolute local path.",
+      );
+    const folder = await safePath(source);
+    if (
+      folder === resolve(home) ||
+      (relative(home, folder).split(sep)[0] !== ".." &&
+        !isAbsolute(relative(home, folder)))
+    )
+      throw new ContextStoreError(
+        422,
+        "Choose a global skill source outside the Contextant home.",
+      );
+    return folder;
+  }
+  const legacy = await safePath(home, join(home, "skills"));
+  return (await exists(legacy)) ? legacy : undefined;
+}
+
 export async function loadWorkspace(
   options: {
     home?: string;
@@ -219,34 +234,45 @@ export async function loadWorkspace(
       : []),
     ...(local ? [local] : []),
   ];
-  const saved = project && options.profile === undefined
-    ? await optional(await safePath(project, join(project, ".contextant", "profile.local.yaml"))) : undefined;
+  const saved =
+    project && options.profile === undefined
+      ? await optional(
+          await safePath(
+            project,
+            join(project, ".contextant", "profile.local.yaml"),
+          ),
+        )
+      : undefined;
   const state = saved === undefined ? undefined : object(parseYaml(saved));
-  if (state && state.schema_version !== 1) throw new Error("Unsupported profile schema_version");
-  const profile = parseProfile(options.profile ?? state?.profile ?? "development");
+  if (state && state.schema_version !== 1)
+    throw new Error("Unsupported profile schema_version");
+  const profile = parseProfile(
+    options.profile ?? state?.profile ?? "development",
+  );
   const blocks = await expandBlocks(home, layers, profile);
   const resolution = resolveContext(layers, profile);
-  const skillSources = [];
-  for (const [root, scope] of [
-    [home, "global"],
-    ...(project ? [[join(project, ".contextant"), "project"]] : []),
-  ] as [string, "global" | "project"][]) {
-    const folder = await safePath(root, join(root, "skills"));
-    for (const path of await findMarkdownFiles(folder))
-      if (path.endsWith(`${sep}SKILL.md`))
+  const skillSources = project ? await projectSkills(project) : [];
+  if (!project) {
+    const folder = await globalSkillDirectory(home);
+    for (const path of folder ? await findMarkdownFiles(folder) : [])
+      if (path.endsWith(sep + "SKILL.md"))
         skillSources.push(
           parseSkill(
-            await readFile(await safePath(root, path), "utf8"),
+            await readFile(await safePath(folder!, path), "utf8"),
             path,
-            scope,
+            "global",
           ),
         );
   }
-  const activation = Object.assign(
-    Object.create(null),
-    ...layers.map((layer) => layer.config.skills),
+  const activation = (project ? local : global)?.config.skills ?? {};
+  const skills = resolveSkills(
+    skillSources,
+    Object.fromEntries(
+      Object.entries(activation).filter(([name]) =>
+        skillSources.some((skill) => skill.name === name),
+      ),
+    ),
   );
-  const skills = resolveSkills(skillSources, activation);
   return {
     home,
     project,
@@ -257,41 +283,243 @@ export async function loadWorkspace(
     skills,
   };
 }
-export async function migrate(home: string, apply = false) {
-  const plan = [];
-  const destinations = new Map<string, string>();
-  for (const { source } of await legacyProjectContexts(home)) {
-    const destination = join(
-      home,
-      "context",
-      relative(home, source),
+export async function migrate(
+  home: string,
+  apply = false,
+  reviewed?: string,
+  scope: "project" | "global" = "project",
+  skillDecisions?: unknown,
+) {
+  const marker = await safePath(home, join(home, layoutMarker));
+  const { canonical, legacy } = await projectContextSources(home);
+  const operations = [];
+  const conflicts: string[] = [];
+  const paths = new Map<string, string>();
+  const ids = new Map<string, string>();
+  for (const source of canonical) {
+    const name = relative(home, source).split(sep).join("/");
+    const { mtime } = await lstat(await safePath(home, source));
+    const { document } = readProjectContextSource(
+      await readFile(source),
+      name,
+      mtime,
+      scope,
     );
-    await safePath(home, destination);
-    const content = await readFile(await safePath(home, source), "utf8");
-    parseContext(content);
-    const key =
-      process.platform === "win32" ? destination.toLowerCase() : destination;
-    const planned = destinations.get(key);
-    if (planned !== undefined) {
-      if (planned !== content)
-        throw new Error(`Migration conflict: ${destination}`);
-      continue;
-    }
-    destinations.set(key, content);
-    if (await exists(destination)) {
-      if ((await readFile(destination, "utf8")) !== content)
-        throw new Error(`Migration conflict: ${destination}`);
-      continue;
-    }
-    plan.push({ source, destination });
+    ids.set(document.frontmatter.id, source);
   }
-  if (apply)
-    for (const item of plan) {
-      await safePath(home, item.destination);
-      await mkdir(dirname(item.destination), { recursive: true });
-      await copyFile(item.source, item.destination, constants.COPYFILE_EXCL);
+  for (const source of legacy) {
+    const name = relative(join(home, legacyContext), source);
+    const destination = await safePath(home, join(home, name));
+    if (
+      name
+        .split(sep)
+        .slice(0, -1)
+        .some(
+          (part) =>
+            !contextFolder(part) || part.toLowerCase() === legacyContext,
+        )
+    ) {
+      conflicts.push(destination);
+      continue;
     }
-  return plan;
+    const bytes = await readFile(await safePath(home, source));
+    const { mtime } = await lstat(source);
+    const { document } = readProjectContextSource(
+      bytes,
+      "context/" + name.split(sep).join("/"),
+      mtime,
+      scope,
+    );
+    const prior = ids.get(document.frontmatter.id);
+    if (prior && prior !== destination)
+      conflicts.push("Duplicate context ID: " + document.frontmatter.id);
+    ids.set(document.frontmatter.id, destination);
+    try {
+      rememberArchivePath(paths, name.split(sep));
+    } catch {
+      conflicts.push(destination);
+    }
+    if (scanSecrets(bytes.toString("utf8")).length) {
+      conflicts.push("Possible secret: " + source);
+      continue;
+    }
+    let parent = home;
+    let collision = false;
+    for (const segment of name.split(sep)) {
+      const names = await readdir(parent).catch((error) => {
+        if (error.code === "ENOENT") return [];
+        if (error.code === "ENOTDIR") {
+          collision = true;
+          return [];
+        }
+        throw error;
+      });
+      if (
+        names.some(
+          (entry) =>
+            entry !== segment &&
+            entry.normalize("NFC").toLowerCase() ===
+              segment.normalize("NFC").toLowerCase(),
+        )
+      )
+        collision = true;
+      parent = join(parent, segment);
+    }
+    const present = !collision && (await exists(destination));
+    if (
+      collision ||
+      (present &&
+        (!(await lstat(destination)).isFile() ||
+          !bytes.equals(await readFile(destination))))
+    )
+      conflicts.push(destination);
+    operations.push({ source, destination, bytes, mtime, present, collision });
+  }
+  const project = dirname(home);
+  const sources: string[] = [];
+  if (scope === "project" && !(await exists(marker))) {
+    for (const path of legacySkillSources) {
+      const folder = await safePath(project, join(project, path));
+      if (await exists(folder)) sources.push(path);
+    }
+  }
+  const decisions = skillDecisions === undefined ? {} : object(skillDecisions);
+  const input = {
+    mode: "merge",
+    sources,
+    consolidate: true,
+    choices: decisions.choices,
+    renames: decisions.renames,
+  };
+  const skills = sources.length
+    ? await previewProjectSkills(project, input, true)
+    : undefined;
+  const token = createHash("sha256")
+    .update(
+      JSON.stringify([
+        home,
+        operations.map(
+          ({ source, destination, bytes, mtime, present, collision }) => [
+            source,
+            destination,
+            createHash("sha256").update(bytes).digest("hex"),
+            mtime,
+            present,
+            collision,
+          ],
+        ),
+        conflicts,
+        skills?.token,
+      ]),
+    )
+    .digest("hex");
+  const files = operations
+    .filter((item) => !item.present)
+    .map(({ source, destination }) => ({ source, destination }));
+  const preview = { files, conflicts, skills, token };
+  if (!apply) return preview;
+  if (reviewed !== token)
+    throw new ContextStoreError(
+      412,
+      "Migration changed. Review a fresh preview.",
+    );
+  if (
+    conflicts.length ||
+    skills?.conflicts.length ||
+    skills?.invalid.some((item) => sources.includes(item.source))
+  )
+    throw new ContextStoreError(
+      422,
+      "Resolve migration conflicts or invalid packages before applying.",
+    );
+  const applied: string[] = [];
+  try {
+    for (const { source, destination, bytes, mtime, present } of operations) {
+      if (present) continue;
+      await safePath(home, destination);
+      if (!bytes.equals(await readFile(await safePath(home, source))))
+        throw new Error("Context source changed: " + source);
+      await mkdir(dirname(destination), { recursive: true });
+      await writeFile(destination, bytes, { flag: "wx", mode: 0o600 });
+      applied.push(destination);
+      await utimes(destination, mtime, mtime);
+    }
+    if (skills) await applyProjectSkills(project, input, skills.token, true);
+    if (!(await exists(marker)))
+      await writeFile(marker, serializeYaml({ schema_version: 1, layout: 2 }), {
+        flag: "wx",
+      });
+  } catch (error) {
+    throw new ContextStoreError(
+      422,
+      `Migration interrupted. Copied: ${applied.join(", ") || "none"}. ${error instanceof Error ? error.message : error}`,
+    );
+  }
+  return { ...preview, applied };
+}
+export async function cleanLegacyLayout(
+  home: string,
+  token?: string,
+  scope: "project" | "global" = "project",
+) {
+  if (!(await exists(await safePath(home, join(home, layoutMarker)))))
+    throw new ContextStoreError(
+      422,
+      "Apply the layout migration before cleanup.",
+    );
+  const candidates =
+    scope === "global"
+      ? [legacyContext]
+      : [
+          legacyContext,
+          ...legacySkillSources
+            .map((path) => path.slice(".contextant/".length))
+            .filter((path) => !path.startsWith("context/")),
+        ];
+  const sources = [];
+  for (const name of candidates) {
+    const path = await safePath(home, join(home, name));
+    if (await exists(path)) {
+      const stat = await lstat(path, { bigint: true });
+      if (stat.isDirectory())
+        sources.push({
+          name,
+          path,
+          version: String(stat.ino) + ":" + String(stat.mtimeNs),
+        });
+    }
+  }
+  const trash = await safePath(home, join(home, "private/trash"));
+  const revision = createHash("sha256")
+    .update(JSON.stringify([home, sources]))
+    .digest("hex");
+  const preview = {
+    token: revision,
+    sources: sources.map(({ path }) => path),
+    destination: trash,
+  };
+  if (token === undefined || !sources.length) return preview;
+  if (token !== revision)
+    throw new ContextStoreError(
+      412,
+      "Legacy paths changed. Review cleanup again.",
+    );
+  await mkdir(trash, { recursive: true, mode: 0o700 });
+  const moved = [];
+  try {
+    for (const { name, path } of sources) {
+      const batch = await mkdtemp(join(trash, "legacy-"));
+      const target = join(batch, name.split("/").at(-1)!);
+      await rename(await safePath(home, path), await safePath(home, target));
+      moved.push({ source: path, destination: target });
+    }
+  } catch (error) {
+    throw new ContextStoreError(
+      422,
+      `Cleanup interrupted. Moved: ${moved.map((item) => item.destination).join(", ")}. ${error instanceof Error ? error.message : error}`,
+    );
+  }
+  return { ...preview, moved };
 }
 export function validateWorkspace(
   workspace: Awaited<ReturnType<typeof loadWorkspace>>,

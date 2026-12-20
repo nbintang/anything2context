@@ -96,8 +96,7 @@ Dibuat oleh `contextant setup` di komputer pengguna. `contextant init` membuat `
 ```
 ~/.contextant/
 ├── config.yaml
-├── context/
-├── skills/
+├── preferences.md
 ├── projects.yaml
 └── cache/              # terpisah dari sumber kanonis
 ```

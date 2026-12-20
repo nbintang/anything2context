@@ -50,7 +50,7 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   ).json();
   const query = new URLSearchParams({
     projectId: records.projects[0].id,
-    path: "context/project.md",
+    path: "project.md",
   });
   const { revision } = await (
     await app.request(host + "/api/context?" + query)

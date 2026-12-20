@@ -44,8 +44,9 @@ function route<const TPath extends string>(
     getParentRoute: () => root,
     path,
     staticData: { page, settingsTab },
-    validateSearch: (search: Record<string, unknown>): { file?: string } => ({
-      file: isContextPage(page) && typeof search.file === "string" && search.file
+    validateSearch: (search: Record<string, unknown>): { skill?: string; file?: string } => ({
+      skill: page === "skills" && typeof search.skill === "string" && search.skill ? search.skill : undefined,
+      file: (isContextPage(page) || page === "skills" && typeof search.skill === "string") && typeof search.file === "string" && search.file
         ? search.file
         : undefined,
     }),
@@ -83,12 +84,16 @@ export function useWorkspaceLocation(): Location | undefined {
     id: "projectId" in match.params ? match.params.projectId : "",
     page,
     file: "file" in match.search ? match.search.file : undefined,
+    skill: "skill" in match.search ? match.search.skill : undefined,
     settingsTab: match.staticData.settingsTab,
   };
 }
 
-export function workspaceLink({ id, page, file, settingsTab }: Location) {
-  const search = { file: isContextPage(page) ? file : undefined };
+export function workspaceLink({ id, page, file, skill, settingsTab }: Location) {
+  const search = {
+    skill: id && page === "skills" ? skill : undefined,
+    file: isContextPage(page) || page === "skills" && skill ? file : undefined,
+  };
   if (!id) {
     const to = page === "settings"
       ? (settingsTab === "ai" ? paths.ai : paths.settings)

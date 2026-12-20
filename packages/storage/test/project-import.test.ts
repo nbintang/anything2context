@@ -34,14 +34,14 @@ it("restores an exported project and registers separately owned copies", async (
   await writeFile(join(source, "README.md"), "# Original readme");
   await mkdir(join(context, "rules"));
   await writeFile(join(context, "rules", "note.markdown"), "# Old Rule");
-  await mkdir(join(context, "context", "backend"));
+  await mkdir(join(context, "backend"));
   const nested = (
-    await readFile(join(context, "context", "project.md"), "utf8")
+    await readFile(join(context, "project.md"), "utf8")
   ).replace("project-context", "backend/api");
-  await writeFile(join(context, "context", "backend", "api.md"), nested);
+  await writeFile(join(context, "backend", "api.md"), nested);
   const plain = "\n# Backend build plan\n";
   await writeFile(
-    join(context, "context", "backend", "09-build-plan.md"),
+    join(context, "backend", "09-build-plan.md"),
     plain,
   );
   const { zip } = await createProjectArchive(source, { includePrivate: true });
@@ -56,7 +56,7 @@ it("restores an exported project and registers separately owned copies", async (
   );
   expect(
     await readFile(
-      join(second.path, ".contextant", "context", "backend", "api.md"),
+      join(second.path, ".contextant", "backend", "api.md"),
       "utf8",
     ),
   ).toBe(nested);

@@ -8,13 +8,13 @@ Contextant is an open-source, local-first context manager for AI coding agents. 
 
 - **Context Management** — Manage project instructions and open Markdown directly from the sidebar.
 - **Visual Editor** — Create and edit context documents through a local web interface.
-- **Context Inheritance** — Share skills and settings across projects with explicit overrides.
+- **Context Inheritance** — Inherit global context and settings with explicit overrides.
 - **Context Profiles** — Switch between context configurations for different workflows.
 - **Reusable Context** — Share versioned context blocks across projects.
 - **Skills Management** — Organize, inspect, and activate global and project skills.
 - **Context Validation** — Detect duplicate instructions, ambiguous overrides, and overlapping content.
 - **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
-- **Import & Export** — Import and export project Markdown as ZIP archives.
+- **Import & Export** — Import and export context and skill packages as independent resources.
 - **Privacy & Security** — Keep context local, protect credentials, and control private content.
 
 ## Getting Started
@@ -54,14 +54,14 @@ ctxt ui
 
 ## Context Structure
 
-Context documents live in each project. The shared home holds libraries and settings.
+Context documents live directly in each scope's Contextant directory. The shared home also holds libraries and settings.
 
 ### Global
 
 ```text
 ~/.contextant/
+├── preferences.md
 ├── config.yaml
-├── skills/
 ├── templates/
 ├── blocks/
 ├── registries.yaml
@@ -74,26 +74,26 @@ The shared home stores project registration, reusable blocks, templates, skills,
 ### Project
 
 ```text
-<project>/.contextant/
-├── config.yaml
-├── context/
+<project>/
+├── .contextant/
 │   ├── project.md
-│   └── backend/api.md
-├── skills/
-└── .gitignore
+│   ├── backend/api.md
+│   ├── config.yaml
+│   └── profiles/
+└── .agents/
+    └── skills/
+        └── review/SKILL.md
 ```
 
-Project Context stores Markdown alongside project skills and configuration. Expand **Context** in a project's sidebar to open a file or create a document or folder. Create one level of folders under `context/`.
+Expand **Context** in the project sidebar to open documents or create files and folders. Organize project Markdown at any depth under `.contextant/`. A document link uses `/projects/<project-id>/context?file=backend%2Fapi.md`. Renaming or relocating the project preserves the link.
 
-The workspace opens at `/`. Bookmark any project view or Markdown document. A document link uses `/projects/<project-id>/context?file=context%2Fbackend%2Fapi.md`. Renaming or relocating the project preserves the link. Browser Back and Forward use the same draft protection as the sidebar.
-
-Plain UTF-8 Markdown in `context/` opens and resolves as private project Context. Include private Markdown when exporting these files to ZIP.
+Plain UTF-8 Markdown defaults to private visibility. Include private Markdown explicitly when exporting it.
 
 Open the three-dot menu beside a document or folder to rename or delete it. Rename changes the path and preserves the Markdown contents. After you confirm Delete, Contextant moves the item to `.contextant/private/trash/`. Move the item back to its original path to restore it.
 
 ## Context Resolution
 
-Resolved Context uses project documents. Projects inherit shared settings and skills by default. Legacy Global Context and Rules files remain on disk outside the active workflow.
+Projects inherit global context and settings by default. Project skills resolve from the project source selection. The shared home has its own skills library.
 
 - Project settings override matching global settings.
 - Documents with different IDs coexist.
@@ -117,7 +117,7 @@ skills:
     version: 1.0.0
 ```
 
-Set `inherit_global: false` to use project settings and skills. Any reusable blocks explicitly pinned by project documents still resolve.
+Set `inherit_global: false` to use project context and settings alone. Any reusable blocks explicitly pinned by project documents still resolve.
 
 ## Profiles & Reusable Context
 
@@ -144,11 +144,11 @@ Reusable context blocks can be shared across projects through versioned referenc
 
 ## Skills Management
 
-Skills are stored in global or project-level `skills/` directories. Each skill requires a `SKILL.md` file containing `name` and `description` metadata.
+Project **Skills** discovers packages in project-root agent directories and custom sources such as `.clauder/skills`. A package contains `SKILL.md` with a name and description, plus any scripts, references, assets, or templates it needs.
 
-Project skills override global skills with matching names. Skills must be explicitly enabled through configuration.
+Choose **Use Single Source** to select one directory in place. Choose **Merge Sources** to copy all sources, selected sources, or individual packages to `.agents/skills/`. Choose **Skip Skills** to leave project skills out of resolution. Preview shows full-package duplicates, conflicts, invalid packages, copy paths, and affected files. Apply saves the reviewed selection or copies. A replacement backs up the existing package first. Global skills use a separate, explicitly configured `settings.skill_source` directory. Existing shared-home skills remain readable.
 
-Registry downloads and automatic dependency installation are not currently supported.
+Discovery paths are candidates. Verify the directories supported by the agent you use. Contextant only reads or copies packages. It never runs scripts or installs dependencies.
 
 ## AI Enhancement
 
@@ -170,23 +170,22 @@ Choose **Enhance Project Context** from the project's Context menu to review roo
 
 ## Import & Export
 
-Export project Markdown through the local interface or CLI:
+In **Settings → Export**, select **Context**, **Skills**, or both. The portable ZIP stores managed context in `.contextant/` and complete selected packages in `.agents/skills/`. Import a ZIP through the **Projects** menu and select the resources to restore. **Import Context** in Settings copies selected local agent instructions into `.contextant/` after preview.
 
 ```sh
-ctxt export
+ctxt export --context-only --output context.zip
+ctxt export --skills-only --output skills.zip
+ctxt export --include-skills --output project.zip
+ctxt skills export --destination ../other-project
 ```
 
-Specify a custom output location:
+Run the destination export again with `--apply <token>` to copy the reviewed skills into the destination's `.agents/skills/`. Existing differing packages block the copy. For compatibility, `ctxt export` without a mode downloads project Markdown, including README and documentation, while excluding skill packages.
 
-```sh
-ctxt export --output project-context.zip
-```
+Private context requires opt-in. Archives exclude possible secrets and skip unsafe paths. A skill with an excluded or secret-bearing resource is omitted as a whole.
 
-The ZIP archive preserves project Markdown files and their directory structure, including context, skills, README, and documentation. Legacy `.contextant/rules/` stays outside the ZIP.
+## Migrate an existing project
 
-Private Markdown is excluded by default. Credentials, dependencies, caches, and build artifacts are excluded.
-
-Existing ZIP archives can be imported through **Projects → Import ZIP**.
+Preview `ctxt migrate --dir <project>` or use **Preview Legacy Migration** in Settings. Re-run with `--apply <token>` to copy the reviewed layout. Contextant retains legacy originals and records the layout version to keep them out of resolution. If a legacy package needs a conflict decision, pass a JSON file with `--plan <file>` on both runs. See the [data model](docs/04-data-model.md) for the fields. Cleanup is optional. Preview `ctxt migrate --cleanup` and use its token to move reviewed legacy directories to local Trash.
 
 ## CLI Reference
 
@@ -196,9 +195,13 @@ Existing ZIP archives can be imported through **Projects → Import ZIP**.
 | `ctxt init` | Initialize and register a project |
 | `ctxt status` | Display project status |
 | `ctxt resolve` | Resolve project context |
-| `ctxt resolve --project-only` | Resolve Context without shared settings and skills |
+| `ctxt resolve --project-only` | Resolve project context without shared context and settings |
+| `ctxt resolve --global` | Resolve global context |
 | `ctxt lint` | Validate context |
-| `ctxt skills` | Inspect available skills |
+| `ctxt skills scan` | Discover project skill sources and packages |
+| `ctxt skills use <source>` | Preview a single source selection |
+| `ctxt skills merge [source...]` | Preview consolidation into `.agents/skills/` |
+| `ctxt import [path...]` | Preview importing local agent instructions |
 | `ctxt projects` | List registered projects |
 | `ctxt profile use <name>` | Activate a context profile |
 | `ctxt export` | Export project Markdown |

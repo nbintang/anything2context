@@ -12,6 +12,7 @@ import {
   Layers3,
   LayoutDashboard,
   Pencil,
+  Plus,
   RefreshCw,
   Settings2,
   Trash2,
@@ -183,7 +184,7 @@ export function WorkspaceNav(
             )
           }
         >
-          <Ellipsis aria-hidden="true" />
+          <Plus aria-hidden="true" />
           {!compact && <span>Add Project</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent

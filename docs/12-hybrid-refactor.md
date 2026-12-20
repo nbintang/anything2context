@@ -28,13 +28,7 @@ One loopback UI manages registered project roots and global data. It supports so
 
 See [README](../README.md) for the complete directory layout, configuration examples, CLI examples and migration commands. `init` changes meaning to project initialization; global setup is available as `setup` or `init --global`. Existing parser/single-layer exports remain available for internal callers.
 
-Global canonical Markdown is under `~/.contextant/context/`; project canonical Markdown is under `<project>/.contextant/context/`. Both scopes have independent configuration and skills. Global registry/project configuration and cache remain outside shared project sources.
-
-## Migration
-
-Root Markdown and legacy `global/` sources remain readable when canonical `context/` is empty. `migrate --global` or `migrate --dir <project>` previews each source/destination. `--yes` copies without deleting or rewriting originals. Original files therefore remain the backup. Existing identical copies are skipped; conflicting targets fail before copies begin. Migration preserves v1 metadata, body bytes and document scope. No automatic private/project-to-global reclassification occurs. Skills remain in their original scope directories.
-
-## Verification and environment
+The hybrid implementation introduced separate global and project scopes. The current directory layout and copy-based migration are documented in [Data Model](04-data-model.md).
 
 Verification: 72 tests across 11 files pass; lint, typecheck and build pass. One Edge browser scenario passes, covering project registration/selection, configuration diff/confirmation, confirmed project export, visual/Markdown/form editing and unchanged source bytes before confirmation. Tests cover idempotent setup, home overrides, nearest project discovery, project-only/global-only resolution, settings merging, explicit overrides, duplicate/conflict reporting, disabled inheritance, private filtering, source scanning, scoped/pinned skills, modular adapter snapshots, preserved authored output, stale export previews, link/path rejection, migration conflicts, registry isolation, UI configuration concurrency and multi-project export authorization.
 

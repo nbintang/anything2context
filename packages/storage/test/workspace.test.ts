@@ -55,10 +55,10 @@ it("discovers nearest project from nested directories and isolates registered pr
   const second = join(root, "second");
   await initialize(join(second, ".contextant"), "project");
   await writeFile(
-    join(second, ".contextant", "context", "project.md"),
+    join(second, ".contextant", "project.md"),
     (
       await readFile(
-        join(second, ".contextant", "context", "project.md"),
+        join(second, ".contextant", "project.md"),
         "utf8",
       )
     ).replace("Describe project instructions here.", "Unique second project"),
@@ -69,19 +69,18 @@ it("discovers nearest project from nested directories and isolates registered pr
   await initialize(join(nested, ".contextant"), "project");
   expect(await discoverProject(nested, home)).toBe(nested);
 });
-it("resolves only project Context, while keeping old Global Context and Rules on disk", async () => {
+it("resolves global and project context while keeping their skills isolated", async () => {
   const local = join(project, ".contextant");
   await initialize(home, "global");
   await initialize(local, "project");
-  const source = await readFile(join(local, "context", "project.md"), "utf8");
-  const globalFile = join(home, "context", "preferences.md");
+  const source = await readFile(join(local, "project.md"), "utf8");
+  const globalFile = join(home, "preferences.md");
   const rulesFile = join(local, "rules", "notes.md");
   const globalSkill = join(home, "skills", "review");
-  const projectSkill = join(local, "skills", "testing");
-  await mkdir(join(home, "context"));
+  const projectSkill = join(project, ".agents", "skills", "testing");
   await mkdir(join(local, "rules"));
-  await mkdir(globalSkill);
-  await mkdir(projectSkill);
+  await mkdir(globalSkill, { recursive: true });
+  await mkdir(projectSkill, { recursive: true });
   await writeFile(
     join(globalSkill, "SKILL.md"),
     "---\nname: review\ndescription: Review changes\n---\nReview context",
@@ -102,16 +101,14 @@ it("resolves only project Context, while keeping old Global Context and Rules on
     '\napi_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"';
   await writeFile(
     globalFile,
-    source.replace("scope: project", "scope: global") +
-      "\nGlobal legacy" +
-      ignoredCredential,
+    source.slice(0, source.indexOf("\n---", 3) + 4).replace("scope: project", "scope: global").replace("id: project-context", "id: global-preferences") +
+      "\n# Global preferences\nUse consistent terminology.",
   );
   await writeFile(rulesFile, source + "\nRule legacy" + ignoredCredential);
   const workspace = await loadWorkspace({ home, dir: project });
-  expect(workspace.resolution.entries.map((e) => e.scope)).toEqual(["project"]);
+  expect(workspace.resolution.entries.map((e) => e.scope)).toEqual(["global", "project"]);
   expect(() => validateWorkspace(workspace)).not.toThrow();
   expect(workspace.skills.map(({ name, active }) => [name, active])).toEqual([
-    ["review", true],
     ["testing", true],
   ]);
   expect(
@@ -119,17 +116,16 @@ it("resolves only project Context, while keeping old Global Context and Rules on
       ({ name, active }) => [name, active],
     ),
   ).toEqual([
-    ["review", false],
     ["testing", true],
   ]);
-  expect(await readFile(globalFile, "utf8")).toContain("Global legacy");
+  expect(await readFile(globalFile, "utf8")).toContain("Global preferences");
   expect(await readFile(rulesFile, "utf8")).toContain("Rule legacy");
 });
 
 it("scans project source frontmatter even when private", async () => {
   const local = join(project, ".contextant");
   await initialize(local, "project");
-  const file = join(local, "context", "project.md");
+  const file = join(local, "project.md");
   await writeFile(
     file,
     (await readFile(file, "utf8")).replace(
@@ -143,9 +139,9 @@ it("scans project source frontmatter even when private", async () => {
 
 it("opens, resolves, and edits plain Markdown in Context without rewriting it", async () => {
   const local = join(project, ".contextant");
-  const folder = join(local, "context", "planning");
+  const folder = join(local, "planning");
   await mkdir(folder, { recursive: true });
-  const name = "context/planning/09-build-plan.md";
+  const name = "planning/09-build-plan.md";
   const file = join(local, name);
   const original =
     "\uFEFF\r\n# Build plan\r\n\r\n---\r\n\r\nBuild the project.\r\n";
@@ -182,23 +178,24 @@ it("opens, resolves, and edits plain Markdown in Context without rewriting it", 
 
 it("previews and copies legacy project sources without changing originals", async () => {
   const local = join(project, ".contextant");
-  await mkdir(local);
+  await mkdir(join(local, "context"), { recursive: true });
   const source =
     "---\nid: old\ntype: context\nscope: project\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-19\n---\n# Legacy";
-  await writeFile(join(local, "old.md"), source);
-  expect(await migrate(local)).toHaveLength(1);
+  await writeFile(join(local, "context", "old.md"), source);
+  const preview = await migrate(local);
+  expect(preview.files).toHaveLength(1);
   await initialize(local, "project");
-  expect(
-    (await loadWorkspace({ home, dir: project })).resolution.documents[0]?.body,
-  ).toContain("Legacy");
-  expect(await migrate(local, true)).toHaveLength(1);
-  expect(await migrate(local, true)).toEqual([]);
+  expect((await loadWorkspace({ home, dir: project })).resolution.documents[0]?.body).toContain("Legacy");
+  await writeFile(join(local, "old.md"), "conflict");
+  expect((await migrate(local)).conflicts).toEqual([join(local, "old.md")]);
+  await expect(migrate(local, true, preview.token)).rejects.toThrow(/changed/i);
+  await rm(join(local, "old.md"));
+  const current = await migrate(local);
+  expect((await migrate(local, true, current.token)).applied).toHaveLength(1);
+  expect((await migrate(local)).files).toEqual([]);
+  expect(await readFile(join(local, "context", "old.md"), "utf8")).toBe(source);
   expect(await readFile(join(local, "old.md"), "utf8")).toBe(source);
-  expect(
-    (await loadWorkspace({ home, dir: project })).resolution.documents,
-  ).toHaveLength(1);
-  await writeFile(join(local, "context", "old.md"), "conflict");
-  await expect(migrate(local)).rejects.toThrow(/conflict/);
+  expect((await loadWorkspace({ home, dir: project })).resolution.documents).toHaveLength(1);
 });
 
 it("rejects traversal and linked paths", async () => {
@@ -214,7 +211,7 @@ it("expands exact block pins without exposing private library content", async ()
   await initialize(home, "global");
   const local = join(project, ".contextant");
   await initialize(local, "project");
-  const source = join(local, "context", "project.md");
+  const source = join(local, "project.md");
   await writeFile(
     source,
     (await readFile(source, "utf8")).replace(
@@ -262,55 +259,51 @@ it("creates one-level folders and keeps legacy documents in the resolver", async
     "---\nid: legacy\ntype: context\nscope: project\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-19\n---\nLegacy instructions.";
   await writeFile(join(local, "legacy.md"), existing);
   const store = createContextStore(local);
-  expect(await store.createFolder("backend")).toBe("context/backend");
+  expect(await store.createFolder("backend")).toBe("backend");
   expect(await createContextStore(local).list()).toEqual({
     files: ["legacy.md"],
-    folders: ["context/backend"],
+    folders: ["backend"],
   });
   await expect(store.createFolder("backend")).rejects.toMatchObject({
     status: 412,
   });
-  await expect(store.createFolder("backend/deeper")).rejects.toMatchObject({
-    status: 400,
-  });
-  await expect(store.createFolder("nul")).rejects.toMatchObject({
-    status: 400,
-  });
-  await expect(store.create("com1")).rejects.toMatchObject({ status: 400 });
+  expect(await store.createFolder("backend/deeper")).toBe("backend-deeper");
+  expect(await store.createFolder("nul")).toBe("folder-nul");
+  expect(await store.create("com1")).toBe("document-com1.md");
   await expect(store.create("api", "../outside")).rejects.toMatchObject({
     status: 400,
   });
   await expect(store.create("api", "backend/deeper")).rejects.toMatchObject({
-    status: 400,
+    status: 404,
   });
   await expect(store.create("api", "missing")).rejects.toMatchObject({
     status: 404,
   });
-  expect(await store.create("api")).toBe("context/api.md");
-  expect(await store.create("api", "backend")).toBe("context/backend/api.md");
-  expect(await store.createFolder("frontend")).toBe("context/frontend");
-  expect(await store.create("api", "frontend")).toBe("context/frontend/api.md");
+  expect(await store.create("api")).toBe("api.md");
+  expect(await store.create("api", "backend")).toBe("backend/api.md");
+  expect(await store.createFolder("frontend")).toBe("frontend");
+  expect(await store.create("api", "frontend")).toBe("frontend/api.md");
   await expect(store.create("api", "backend")).rejects.toMatchObject({
     status: 412,
   });
-  const doc = await store.read("context/backend/api.md");
+  const doc = await store.read("backend/api.md");
   expect(doc.metadata).toMatchObject({
     id: "backend/api",
     scope: "project",
     visibility: "private",
   });
-  await store.write("context/backend/api.md", doc.revision, "# Backend API\n");
-  const frontend = await store.read("context/frontend/api.md");
+  await store.write("backend/api.md", doc.revision, "# Backend API\n");
+  const frontend = await store.read("frontend/api.md");
   expect(frontend.metadata.id).toBe("frontend/api");
   await writeFile(
-    join(local, "context", "frontend", "api.md"),
+    join(local, "frontend", "api.md"),
     existing
       .replace("id: legacy", "id: frontend/api")
       .replace("type: context", "type: context\nprofiles: [debugging]")
       .replace("Legacy instructions.", "# Frontend API\n"),
   );
   await writeFile(
-    join(local, "context", "collision.md"),
+    join(local, "collision.md"),
     existing
       .replace("id: legacy", "id: duplicate")
       .replace("Legacy instructions.", "Distinct instructions."),
@@ -323,7 +316,7 @@ it("creates one-level folders and keeps legacy documents in the resolver", async
     workspace.resolution.documents
       .map(({ frontmatter }) => frontmatter.id)
       .sort(),
-  ).toEqual(["api", "backend/api", "duplicate", "legacy"]);
+  ).toEqual(["api", "backend/api", "document-com1", "duplicate", "legacy"]);
   expect(
     (
       await loadWorkspace({ home, dir: project, profile: "debugging" })
@@ -331,7 +324,7 @@ it("creates one-level folders and keeps legacy documents in the resolver", async
   ).toContain("frontend/api");
   expect(await readFile(join(local, "legacy.md"), "utf8")).toBe(existing);
   await mkdir(home);
-  await symlink(home, join(local, "context", "linked"), "junction");
+  await symlink(home, join(local, "linked"), "junction");
   await expect(store.create("api", "linked")).rejects.toMatchObject({
     status: 400,
   });

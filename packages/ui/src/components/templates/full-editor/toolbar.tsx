@@ -13,10 +13,12 @@ export const FullEditorToolbar = ({
   editor,
   markdownFilename,
   markdownSource,
+  localDocument = false,
 }: {
   editor: Editor | null;
   markdownFilename: string;
   markdownSource: boolean;
+  localDocument?: boolean;
 }) => (
   <RichTextEditor.Toolbar>
     <RichTextEditor.ControlsGroup>
@@ -79,14 +81,16 @@ export const FullEditorToolbar = ({
     )}
     <RichTextEditor.ControlsGroup>
       <CalloutToolbar editor={editor} />
-      <ImagePlaceholderToolbar editor={editor} />
+      {!localDocument && <ImagePlaceholderToolbar editor={editor} />}
       <TableToolbar editor={editor} />
-      <MermaidToolbar editor={editor} />
-      <MarkdownToolbar
-        editor={editor}
-        filename={markdownFilename}
-        label={markdownSource ? "Impor atau ekspor Markdown" : undefined}
-      />
+      {!localDocument && <MermaidToolbar editor={editor} />}
+      {!localDocument && (
+        <MarkdownToolbar
+          editor={editor}
+          filename={markdownFilename}
+          label={markdownSource ? "Impor atau ekspor Markdown" : undefined}
+        />
+      )}
     </RichTextEditor.ControlsGroup>
     <RichTextEditor.ControlsGroup>
       <RichTextEditor.Undo />

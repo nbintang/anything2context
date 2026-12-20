@@ -4,7 +4,7 @@ export { resolveContextHome } from "./context-home.js";
 export * from "./workspace.js";
 export * from "./collections.js";
 export { createProjectArchive, projectArchiveName } from "./project-archive.js";
-export { importProjectArchive, maxProjectImportBytes } from "./project-import.js";
+export { importProjectArchive, importSkillArchive, maxProjectImportBytes } from "./project-import.js";
 export * from "./project-registry.js";
 export { listReusableBlocks } from "./blocks.js";
 export {
@@ -19,3 +19,7 @@ export { globalAiCredential, projectAiCredential, validAiKey } from "./ai-creden
 export { aiHistory, type AiEvent } from "./ai-history.js";
 export { scanRepository, buildHandoff, type Evidence } from "./repo-scan.js";
 export { createSettingsStore } from "./settings-store.js";
+export * from "./project-skills.js";
+
+export { importInstructions } from "./instruction-import.js";
+export type { ResourceMode } from "./project-archive.js";

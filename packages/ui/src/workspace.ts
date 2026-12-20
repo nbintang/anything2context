@@ -19,6 +19,7 @@ export interface Location {
   id: string;
   page: Page;
   file?: string;
+  skill?: string;
   settingsTab?: SettingsTab;
 }
 export type SettingsTab = "general" | "ai" | "export";

@@ -7,6 +7,7 @@ import {
   registeredProjects,
   resolveContextHome,
   safePath,
+  type ResourceMode,
 } from "@contextant/storage";
 import type { Io } from "./io.js";
 
@@ -15,6 +16,7 @@ export interface ExportOptions {
   dir?: string;
   output?: string;
   includePrivate?: boolean;
+  mode?: ResourceMode;
 }
 
 export async function runExport(
@@ -29,9 +31,10 @@ export async function runExport(
   if (!/\.zip$/i.test(output))
     throw new Error("Use a .zip extension for --output.");
   await safePath(dirname(output), output);
-  const { zip, skippedSecrets } = await createProjectArchive(project, {
+  const { zip, skippedSecrets, skippedSkillPackages } = await createProjectArchive(project, {
     exclude: [home, ...(await registeredProjects(home))],
     includePrivate: options.includePrivate,
+    mode: options.mode,
   });
   const file = await open(output, "wx", 0o600).catch((error) => {
     if (error.code === "EEXIST")
@@ -53,5 +56,7 @@ export async function runExport(
     io.stderr(
       `Skipped ${skippedSecrets} Markdown ${skippedSecrets === 1 ? "file" : "files"} with possible secrets.\n`,
     );
+  if (skippedSkillPackages)
+    io.stderr(`Skipped ${skippedSkillPackages} skill package(s) with possible secrets or excluded resources.\n`);
   return 0;
 }

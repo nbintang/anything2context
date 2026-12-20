@@ -107,17 +107,19 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   const dir = mkdtempSync(join(tmpdir(), "contextant-project-"));
   expect(runCli(["setup"], dir).status).toBe(0);
   expect(runCli(["init"], dir).status).toBe(0);
-  expect(existsSync(join(dir, ".contextant", "context", "project.md"))).toBe(
+  expect(existsSync(join(dir, ".contextant", "project.md"))).toBe(
     true,
   );
+  expect(existsSync(join(dir, ".contextant", "context"))).toBe(false);
+  expect(existsSync(join(dir, ".contextant", "skills"))).toBe(false);
   const nested = join(dir, "src", "nested");
   mkdirSync(nested, { recursive: true });
   const resolution = runCli(["resolve"], nested);
   expect(resolution.status).toBe(0);
   expect(resolution.stdout).not.toContain("Global Context");
   const global = runCli(["resolve", "--global"], nested);
-  expect(global.status).toBe(1);
-  expect(global.stderr).toContain("Context now requires a project.");
+  expect(global.status).toBe(0);
+  expect(global.stdout).not.toContain("Project Context");
   expect(resolution.stdout).toContain("Project Context");
   expect(runCli(["resolve", "--project-only"], nested).stdout).not.toContain(
     "Global Context",
@@ -127,7 +129,7 @@ it("initializes a project, resolves nested scopes, and excludes private global c
     Object.keys(
       archiveText(readFileSync(join(nested, basename(dir) + "-context.zip"))),
     ),
-  ).toEqual([".contextant/context/project.md"]);
+  ).toEqual([".contextant/project.md"]);
   expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
   expect(existsSync(join(nested, "AGENTS.md"))).toBe(false);
   expect(runCli(["projects"], nested).stdout).toContain(
@@ -155,7 +157,7 @@ it("exports project Markdown to an explicit ZIP, never overwrites, and leaves ag
   const bytes = readFileSync(output);
   const entries = archiveText(bytes);
   expect(Object.keys(entries).sort()).toEqual([
-    ".contextant/context/project.md",
+    ".contextant/project.md",
     "AGENTS.md",
     "README.md",
     "details.md",
@@ -197,7 +199,7 @@ it("exports safe Markdown and warns about files with possible secrets", () => {
   const files = archiveText(
     readFileSync(join(dir, basename(dir) + "-context.zip")),
   );
-  expect(files[".contextant/context/project.md"]).toBeDefined();
+  expect(files[".contextant/project.md"]).toBeDefined();
   expect(files["leak.md"]).toBeUndefined();
 });
 

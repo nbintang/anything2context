@@ -73,7 +73,7 @@ it("moves Context documents and folders to private Trash for registered projects
 
   expect((await remove("context", "context.md", false)).status).toBe(400);
   expect((await remove("context", "../AGENTS.md")).status).toBe(400);
-  expect((await remove("context", "README.md")).status).toBe(404);
+  expect((await remove("context", "profiles/README.md")).status).toBe(400);
   expect((await remove("context-folders", "context")).status).toBe(400);
   expect((await remove("context-folders", "context/linked")).status).toBe(400);
   expect((await remove("context", "context/linked/context.md")).status).toBe(
@@ -101,7 +101,7 @@ it("moves Context documents and folders to private Trash for registered projects
   );
   expect(
     await (await app.request(host + "/api/contexts?" + projectQuery)).json(),
-  ).toEqual({ files: [], folders: [] });
+  ).toEqual({ files: ["README.md"], folders: [] });
   expect(await readFile(join(root, "README.md"), "utf8")).toBe(
     "# Not a Context document",
   );
@@ -143,7 +143,7 @@ it("renames Context documents and folders without rewriting or overwriting files
   expect(
     (await rename("document", "context.md", "legacy", nested)).status,
   ).toBe(404);
-  expect((await rename("document", "README.md", "legacy")).status).toBe(404);
+  expect((await rename("document", "profiles/README.md", "legacy")).status).toBe(400);
   expect((await rename("document", "../AGENTS.md", "outside")).status).toBe(
     400,
   );
@@ -210,6 +210,7 @@ it("renames Context documents and folders without rewriting or overwriting files
   const listed = await app.request(`${host}/api/contexts?${projectQuery}`);
   expect(await listed.json()).toEqual({
     files: [
+      "README.md",
       "context/archive/Taken.md",
       "context/archive/plain-notes.md",
       "context/archive/updated.md",
@@ -241,7 +242,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
     ).status,
   ).toBe(404);
   expect((await (await get("contexts")).json()).files).toEqual([
-    "context/project.md",
+    "project.md",
   ]);
   const workspace = await (await get("resolved")).json();
   expect(
@@ -289,7 +290,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   );
   const files = archiveText(new Uint8Array(await response.arrayBuffer()));
   expect(Object.keys(files).sort()).toEqual([
-    ".contextant/context/project.md",
+    ".contextant/project.md",
     "README.md",
   ]);
   expect(files["README.md"]).toBe("# First");
@@ -472,7 +473,7 @@ it("initializes, renames and forgets a project without removing its files", asyn
   ).toContain("schema_version");
 });
 
-it("creates private scope-owned documents by project ID and rejects path escapes and duplicates", async () => {
+it("formats new Context names and protects project scope, paths, and existing files", async () => {
   const root = join(project, "scoped");
   await initialize(join(root, ".contextant"), "project");
   const contextHome = join(project, "scoped-home");
@@ -490,7 +491,6 @@ it("creates private scope-owned documents by project ID and rejects path escapes
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: name, folder }),
     });
-  expect((await create("../outside")).status).toBe(400);
   expect(
     (
       await create(
@@ -499,15 +499,17 @@ it("creates private scope-owned documents by project ID and rejects path escapes
       )
     ).status,
   ).toBe(404);
-  expect((await create("architecture")).status).toBe(201);
-  expect((await create("architecture")).status).toBe(412);
-  const context = join(root, ".contextant", "context", "architecture.md");
+  expect(await (await create("  Architécture.MD ")).json()).toEqual({
+    path: "architecture.md",
+  });
+  expect((await create("ARCHITECTURE.md")).status).toBe(412);
+  const context = join(root, ".contextant", "architecture.md");
   const source = await readFile(context, "utf8");
   expect(source).toContain("scope: project");
   expect(source).toContain("visibility: private");
   expect(source).toContain("schema_version: 1");
   expect(
-    (await scoped.request(host + "/api/context?path=context/architecture.md"))
+    (await scoped.request(host + "/api/context?path=architecture.md"))
       .status,
   ).toBe(400);
   const overview = await (await scoped.request(host + "/api/overview")).json();
@@ -518,20 +520,37 @@ it("creates private scope-owned documents by project ID and rejects path escapes
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     });
-  expect((await folder("backend/api")).status).toBe(400);
-  expect(await (await folder("backend")).json()).toEqual({
-    path: "context/backend",
+  expect(await (await folder("Backend / API")).json()).toEqual({
+    path: "backend-api",
   });
   const empty = await (
     await scoped.request(host + "/api/contexts?" + query)
   ).json();
-  expect(empty.folders).toEqual(["context/backend"]);
-  expect((await folder("backend")).status).toBe(412);
-  expect((await create("api", query, "backend/api")).status).toBe(400);
-  expect(await (await create("api", query, "backend")).json()).toEqual({
-    path: "context/backend/api.md",
+  expect(empty.folders).toEqual(["backend-api"]);
+  expect((await folder("backend-api")).status).toBe(412);
+  expect((await create("api", query, "backend/api")).status).toBe(404);
+  expect((await create("api", query, "..")).status).toBe(400);
+  expect(
+    await (await create("API Design.md", query, "backend-api")).json(),
+  ).toEqual({ path: "backend-api/api-design.md" });
+  expect((await create("api-design", query, "backend-api")).status).toBe(412);
+  expect(await (await create("../outside")).json()).toEqual({
+    path: "outside.md",
   });
-  expect((await create("api", query, "backend")).status).toBe(412);
+  await expect(readFile(join(root, "outside.md"))).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+  expect(await (await folder("CON")).json()).toEqual({ path: "folder-con" });
+  expect(await (await folder("Skills")).json()).toEqual({
+    path: "folder-skills",
+  });
+  expect(await (await create("!!!")).json()).toEqual({ path: "document.md" });
+  expect(await (await create("SKILL.MD")).json()).toEqual({
+    path: "document-skill.md",
+  });
+  expect(await (await create("a".repeat(100))).json()).toEqual({
+    path: "a".repeat(80) + ".md",
+  });
   expect((await scoped.request(host + "/api/contexts")).status).toBe(400);
   expect((await scoped.request(host + "/api/resolved")).status).toBe(400);
   expect((await scoped.request(host + "/api/profile")).status).toBe(400);
@@ -561,6 +580,55 @@ it("requires a registered project ID and retires the old export route", async ()
       .status,
   ).toBe(404);
   expect((await app.request(host + "/api/export", data)).status).toBe(404);
+});
+
+it("edits project skill files through reviewed revisions, protects sources, and keeps activation out of the manifest", async () => {
+  const registry = await (await app.request(host + "/api/project-records")).json();
+  const id = registry.projects[0].id;
+  const manifest = "---\nname: sample\ndescription: Source description\ncustom: keep\n---\n\n# Sample\n";
+  const original = join(project, ".claude", "skills", "sample");
+  await mkdir(original, { recursive: true });
+  await writeFile(join(original, "SKILL.md"), manifest);
+  await writeFile(join(original, "notes.md"), "# Notes\n");
+  const route = (endpoint: string, path?: string, file?: string) => host + "/api/projects/" + endpoint + "?" +
+    new URLSearchParams({ projectId: id, ...(path ? { path } : {}), ...(file ? { file } : {}) });
+  const request = (url: string, method: string, input?: unknown, revision?: string) => app.request(url, {
+    method, headers: { "Content-Type": "application/json", ...(revision ? { "If-Match": revision } : {}) },
+    ...(input === undefined ? {} : { body: JSON.stringify(input) }),
+  });
+  const readOnlyUrl = route("skill", ".claude/skills/sample");
+  const protectedSource = await (await request(readOnlyUrl, "GET")).json();
+  expect(protectedSource.writable).toBe(false);
+  expect((await request(readOnlyUrl, "POST", { text: manifest }, protectedSource.revision)).status).toBe(422);
+  expect((await request(route("skill", ".claude/skills/../sample"), "GET")).status).toBe(404);
+  expect((await request(route("skill", ".claude/skills/sample", "../SKILL.md"), "GET")).status).toBe(404);
+  const copied = await request(route("skill/copy", ".claude/skills/sample"), "POST", { name: "sample" });
+  expect(copied.status).toBe(201);
+  const path = ".agents/skills/sample";
+  const url = route("skill", path);
+  const detail = await (await request(url, "GET")).json();
+  expect(detail).toMatchObject({ writable: true, active: false, files: ["SKILL.md", "notes.md"], provenance: [{ source: ".claude/skills/sample" }] });
+  const updated = manifest.replace("Source description", "Updated description");
+  const reviewed = await (await request(url, "POST", { text: updated }, detail.revision)).json();
+  const target = join(project, path, "SKILL.md");
+  const external = manifest.replace("# Sample", "# External");
+  await writeFile(target, external);
+  expect((await request(url, "PUT", { text: updated, approval: reviewed.token }, detail.revision)).status).toBe(412);
+  expect(await readFile(target, "utf8")).toBe(external);
+  const latest = await (await request(url, "GET")).json();
+  const again = await (await request(url, "POST", { text: updated }, latest.revision)).json();
+  expect((await request(url, "PUT", { text: updated, approval: again.token }, latest.revision)).status).toBe(200);
+  expect(await readFile(target, "utf8")).toBe(updated);
+  expect(await readFile(join(original, "SKILL.md"), "utf8")).toBe(manifest);
+  expect(await readFile(join(project, path, "notes.md"), "utf8")).toBe("# Notes\n");
+  expect((await request(route("skill/activation", path), "PUT", { enabled: true })).status).toBe(200);
+  expect((await (await request(url, "GET")).json()).active).toBe(true);
+  expect(await readFile(target, "utf8")).toBe(updated);
+  expect(await readFile(join(project, ".contextant", "config.yaml"), "utf8")).toContain("enabled: true");
+
+  const exported = await request(route("archive"), "POST", { mode: "skills", includePrivate: false, skillPaths: [path] });
+  expect(exported.status).toBe(200);
+  expect(archiveText(new Uint8Array(await exported.arrayBuffer()))[path + "/notes.md"]).toBe("# Notes\n");
 });
 
 it("imports a Markdown ZIP through the local API and makes its context available", async () => {
@@ -676,7 +744,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
     ).json();
     const query = new URLSearchParams({
       projectId: records.projects[0].id,
-      path: "context/project.md",
+      path: "project.md",
     });
     const url = (route: string) => host + "/api/" + route + "?" + query;
     const read = async () => (await hybrid.request(url("context"))).json();
@@ -801,9 +869,9 @@ it("binds AI approval to a project revision and writes only after diff review", 
       source: string,
       expected: string,
     ) => {
-      await writeFile(join(root, ".contextant/context", name), source);
+      await writeFile(join(root, ".contextant", name), source);
       const params = new URLSearchParams(query);
-      params.set("path", "context/" + name);
+      params.set("path", name);
       const doc = await (
         await hybrid.request(host + "/api/context?" + params)
       ).json();

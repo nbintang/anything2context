@@ -14,11 +14,25 @@ import {
   renderDiff,
   inspectMemoryBank,
   memoryBankDraft,
+  setSkillActivation,
 } from "@contextant/core";
 import {
   ContextStoreError,
   createContextStore,
   createProjectArchive,
+  scanProjectSkills,
+  previewProjectSkills,
+  applyProjectSkills,
+  manageProjectSkills,
+  readManagedSkill,
+  createProjectSkill,
+  updateSkillDocument,
+  changeManagedSkillActivation,
+  copyManagedSkill,
+  changeSkillPackage,
+  importSkillArchive,
+  importInstructions,
+  migrate,
   importProjectArchive,
   maxProjectImportBytes,
   projectArchiveName,
@@ -289,7 +303,10 @@ export function createApp(contextHome: string, uiRoot: string) {
     if (!name?.trim())
       return c.json({ error: "Enter a project name." }, 400);
     const archive = new Uint8Array(await c.req.arrayBuffer());
-    return c.json(await importProjectArchive(contextHome, name, archive), 201);
+    const mode = c.req.query("mode") ?? "context";
+    if (mode !== "context" && mode !== "skills" && mode !== "both")
+      return c.json({ error: "Choose context, skills, or both." }, 400);
+    return c.json(await importProjectArchive(contextHome, name, archive, mode), 201);
   });
   app.get("/api/profile", async (c) => {
     const dir = await selection(c);
@@ -1063,7 +1080,94 @@ export function createApp(contextHome: string, uiRoot: string) {
     );
     return c.json({ saved: true });
   });
-  app.post("/api/projects/archive", bodyLimit({ maxSize: 1024 }), async (c) => {
+  async function selectedProject(c: Context) {
+    const project = await selection(c);
+    if (!project || !c.req.query("projectId"))
+      throw new ContextStoreError(400, "Select a registered project.");
+    return project;
+  }
+
+  app.get("/api/projects/skill-sources", async (c) =>
+    c.json(await scanProjectSkills(await selectedProject(c), c.req.queries("custom"))),
+  );
+  app.get("/api/projects/skills", async (c) =>
+    c.json(await manageProjectSkills(await selectedProject(c))),
+  );
+  app.post("/api/projects/skills/import", bodyLimit({ maxSize: maxProjectImportBytes }), async (c) => {
+    const project = await selectedProject(c);
+    if (c.req.header("content-type") !== "application/zip")
+      return c.json({ error: "Choose a ZIP with complete skill packages." }, 415);
+    return c.json(await importSkillArchive(project, new Uint8Array(await c.req.arrayBuffer())), 201);
+  });
+  app.post("/api/projects/skill/copy", bodyLimit({ maxSize: 4096 }), async (c) => {
+    const project = await selectedProject(c);
+    const input = await c.req.json().catch(() => null);
+    if (typeof input?.name !== "string") throw new ContextStoreError(400, "Choose a destination skill name.");
+    return c.json(await copyManagedSkill(project, getPath(c), input.name), 201);
+  });
+  app.post("/api/projects/skills", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+    const project = await selectedProject(c);
+    const input = await c.req.json().catch(() => null);
+    if (typeof input?.source !== "string" || typeof input.name !== "string" || typeof input.description !== "string")
+      throw new ContextStoreError(400, "Provide a source, skill name, and description.");
+    return c.json(await createProjectSkill(project, input.source, input.name, input.description), 201);
+  });
+  app.get("/api/projects/skill", async (c) =>
+    c.json(await readManagedSkill(await selectedProject(c), getPath(c), c.req.query("file"))),
+  );
+  for (const method of ["post", "put"] as const) {
+    app[method]("/api/projects/skill", bodyLimit({ maxSize: 3 * 1024 * 1024 }), async (c) => {
+      const project = await selectedProject(c);
+      const input = await c.req.json().catch(() => null);
+      if (typeof input?.text !== "string" || (method === "put" && typeof input.approval !== "string"))
+        throw new ContextStoreError(400, "Provide the Markdown and approve the preview before saving.");
+      const result = await updateSkillDocument(project, getPath(c), input.text, c.req.header("If-Match"), method === "put" ? input.approval : undefined, c.req.query("file"));
+      return c.json(result);
+    });
+    app[method]("/api/projects/skill/package", bodyLimit({ maxSize: 8192 }), async (c) => {
+      const project = await selectedProject(c);
+      const input = await c.req.json().catch(() => null);
+      if ((input?.operation !== "rename" && input?.operation !== "trash") ||
+        (input.operation === "rename" && typeof input.name !== "string") || (method === "put" && typeof input.token !== "string"))
+        throw new ContextStoreError(400, "Choose and review a package operation.");
+      return c.json(await changeSkillPackage(project, getPath(c), input.operation, input.name, method === "put" ? input.token : undefined));
+    });
+  }
+  app.put("/api/projects/skill/activation", bodyLimit({ maxSize: 4096 }), async (c) => {
+    const project = await selectedProject(c);
+    const input = await c.req.json().catch(() => null);
+    if (typeof input?.enabled !== "boolean") throw new ContextStoreError(400, "Choose whether to activate this skill.");
+    await changeManagedSkillActivation(project, getPath(c), input.enabled, (name, before) =>
+      settings.putRaw(project, false, setSkillActivation(before, name, input.enabled), before),
+    );
+    return c.json({ active: input.enabled });
+  });
+  app.post("/api/projects/skill-sources/preview", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
+    const project = await selectedProject(c);
+    return c.json(await previewProjectSkills(project, await c.req.json().catch(() => null)));
+  });
+  app.put("/api/projects/skill-sources", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
+    const project = await selectedProject(c);
+    const token = c.req.header("If-Match");
+    if (!token) return c.json({ error: "Approve a skill preview first." }, 400);
+    return c.json(await applyProjectSkills(project, await c.req.json().catch(() => null), token));
+  });
+  app.post("/api/projects/context-import", bodyLimit({ maxSize: 32 * 1024 }), async (c) => {
+    const project = await selectedProject(c);
+    const input = await c.req.json().catch(() => null);
+    return c.json(await importInstructions(project, input?.selected, c.req.header("If-Match")));
+  });
+  app.get("/api/projects/layout-migration", async (c) =>
+    c.json(await migrate(join(await selectedProject(c), ".contextant"))),
+  );
+  app.post("/api/projects/layout-migration", async (c) => {
+    const project = await selectedProject(c);
+    const token = c.req.header("If-Match");
+    if (!token) return c.json({ error: "Approve a migration preview first." }, 400);
+    return c.json(await migrate(join(project, ".contextant"), true, token));
+  });
+
+  app.post("/api/projects/archive", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
     if (!c.req.query("projectId"))
       return c.json({ error: "Select a registered project." }, 400);
     const project = await selection(c);
@@ -1076,9 +1180,14 @@ export function createApp(contextHome: string, uiRoot: string) {
       typeof input.includePrivate !== "boolean"
     )
       return c.json({ error: "Specify whether to include private Markdown." }, 400);
-    const { zip, skippedSecrets } = await createProjectArchive(project, {
+    const mode = "mode" in input ? input.mode : undefined;
+    if (mode !== undefined && mode !== "context" && mode !== "skills" && mode !== "both")
+      return c.json({ error: "Choose context, skills, or both." }, 400);
+    const { zip, skippedSecrets, skippedSkillPackages } = await createProjectArchive(project, {
+      mode,
       exclude: [contextHome, ...(await registeredProjects(contextHome))],
       includePrivate: input.includePrivate,
+      skillPaths: mode === "skills" && "skillPaths" in input ? input.skillPaths : undefined,
     });
     return new Response(Uint8Array.from(zip), {
       headers: {
@@ -1086,6 +1195,7 @@ export function createApp(contextHome: string, uiRoot: string) {
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="${projectArchiveName(project)}"`,
         "X-Contextant-Skipped-Secrets": String(skippedSecrets),
+        "X-Contextant-Skipped-Skills": String(skippedSkillPackages),
       },
     });
   });
@@ -1105,9 +1215,9 @@ export function createApp(contextHome: string, uiRoot: string) {
     if (c.req.header("content-type")?.split(";")[0] !== "application/json")
       return c.json({ error: "Use application/json." }, 415);
     const data = await c.req.json().catch(() => null);
-    if (typeof data?.name !== "string")
+    if (typeof data?.name !== "string" || (data.folder !== undefined && typeof data.folder !== "string"))
       return c.json({ error: "Folder name required." }, 400);
-    const path = await (await getStore(c)).createFolder(data.name);
+    const path = await (await getStore(c)).createFolder(data.name, data.folder);
     return c.json({ path }, 201);
   });
   app.get("/api/context", async (c) => {
