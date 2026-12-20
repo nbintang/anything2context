@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { api, type DraftContinuation, type DraftHandle } from "./workspace";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -146,9 +147,9 @@ export function ContextEditor({
           )}
         </div>
         {source && (
-          <div className="flex flex-wrap items-center gap-2">
+          <ButtonGroup aria-label="Aksi draf">
             {dirty && (
-              <Button variant="ghost" disabled={busy} onClick={reload}>
+              <Button variant="outline" disabled={busy} onClick={reload}>
                 Buang draf
               </Button>
             )}
@@ -159,7 +160,7 @@ export function ContextEditor({
               <Save data-icon="inline-start" />
               Tinjau & simpan
             </Button>
-          </div>
+          </ButtonGroup>
         )}
       </header>
 
@@ -179,9 +180,9 @@ export function ContextEditor({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <ToggleGroup
               aria-label="Mode editor"
-              className="border bg-muted p-1"
               size="sm"
-              spacing={1}
+              spacing={0}
+              variant="outline"
               value={[mode]}
               onValueChange={([next]) => {
                 if (next === "visual" || next === "markdown" || next === "form")

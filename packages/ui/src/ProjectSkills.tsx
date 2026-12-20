@@ -5,6 +5,7 @@ import {
   Ellipsis,
   FolderSearch,
   Plus,
+  Search,
   Settings2,
 } from "lucide-react";
 import { renderDiff } from "@contextant/core/diff";
@@ -12,6 +13,7 @@ import { skillNamePattern } from "@contextant/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import {
   Dialog,
   DialogContent,
@@ -31,9 +33,22 @@ import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -184,6 +199,57 @@ function SkillConfiguration({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const skillStatuses = [
+  { value: "all", label: "All skills" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+  { value: "valid", label: "Valid" },
+  { value: "invalid", label: "Invalid" },
+];
+
+const skillSortOrders = [
+  { value: "name", label: "Name" },
+  { value: "modified", label: "Last modified" },
+  { value: "activation", label: "Activation" },
+];
+
+function SkillFilterSelect({
+  label,
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  label: string;
+  items: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+    >
+      <SelectTrigger aria-label={label} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="start" alignItemWithTrigger={false}>
+        <SelectGroup>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              <span className="break-all whitespace-normal">{item.label}</span>
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -487,63 +553,54 @@ export function ProjectSkills({
       )}
       {data && rows.length > 0 && (
         <>
-          <FieldGroup className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,2fr)_repeat(3,minmax(0,1fr))]">
-            <Field>
-              <FieldLabel htmlFor="skill-search">Search skills</FieldLabel>
-              <Input
-                id="skill-search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="skill-filter">Status</FieldLabel>
-              <NativeSelect
-                id="skill-filter"
+          <div className="flex flex-wrap gap-2">
+            <ButtonGroup
+              aria-label="Search and filter skills"
+              className="min-w-0 flex-1 basis-64"
+            >
+              <InputGroup>
+                <InputGroupInput
+                  aria-label="Search skills"
+                  placeholder="Search skills"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <InputGroupAddon>
+                  <Search aria-hidden="true" />
+                </InputGroupAddon>
+              </InputGroup>
+              <SkillFilterSelect
+                label="Status"
+                items={skillStatuses}
                 value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <NativeSelectOption value="all">All skills</NativeSelectOption>
-                <NativeSelectOption value="active">Active</NativeSelectOption>
-                <NativeSelectOption value="inactive">
-                  Inactive
-                </NativeSelectOption>
-                <NativeSelectOption value="valid">Valid</NativeSelectOption>
-                <NativeSelectOption value="invalid">Invalid</NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="skill-source-filter">Source</FieldLabel>
-              <NativeSelect
-                id="skill-source-filter"
+                onChange={setFilter}
+              />
+            </ButtonGroup>
+            <ButtonGroup
+              aria-label="Skill source and sort order"
+              className="w-full max-w-full sm:w-fit"
+            >
+              <SkillFilterSelect
+                label="Source"
+                className="min-w-0 flex-1 sm:max-w-48"
+                items={[
+                  { value: "", label: "All sources" },
+                  ...data.sources.map(({ path }) => ({
+                    value: path,
+                    label: path,
+                  })),
+                ]}
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
-              >
-                <NativeSelectOption value="">All sources</NativeSelectOption>
-                {data.sources.map((item) => (
-                  <NativeSelectOption key={item.path} value={item.path}>
-                    {item.path}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="skill-sort">Sort by</FieldLabel>
-              <NativeSelect
-                id="skill-sort"
+                onChange={setSource}
+              />
+              <SkillFilterSelect
+                label="Sort by"
+                items={skillSortOrders}
                 value={sort}
-                onChange={(e) => setSort(e.target.value)}
-              >
-                <NativeSelectOption value="name">Name</NativeSelectOption>
-                <NativeSelectOption value="modified">
-                  Last modified
-                </NativeSelectOption>
-                <NativeSelectOption value="activation">
-                  Activation
-                </NativeSelectOption>
-              </NativeSelect>
-            </Field>
-          </FieldGroup>
+                onChange={setSort}
+              />
+            </ButtonGroup>
+          </div>
           {visible.length > 0 && (
             <ul className="divide-y rounded-lg border bg-card">
               {visible.map((row) => (

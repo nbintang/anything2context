@@ -63,7 +63,7 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop â†’ Organize â
 
 ## C. Skills Manager
 
-- Workspace Skills proyek memiliki pencarian, filter, pengurutan, pengaturan sumber, dan tautan langsung ke editor paket.
+- Toolbar Skills proyek menyatukan pencarian dengan filter status, serta pilihan sumber dengan pengurutan. Workspace Skills juga menyediakan pengaturan sumber dan tautan langsung ke editor paket.
 - Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
 - Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.
 - Jatuhkan satu arsip ZIP di halaman Skills atau pilih lewat Browse files untuk langsung mengimpor paket.

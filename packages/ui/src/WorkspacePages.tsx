@@ -14,6 +14,7 @@ import {
   Download,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -379,38 +380,52 @@ export function ProjectOverview({
             </dl>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => open("context")}>
-              <FileText data-icon="inline-start" />
-              Edit Context
-            </Button>
-            <Button variant="outline" onClick={addDocument}>
-              <FilePlus data-icon="inline-start" />
-              Create Context Document
-            </Button>
-            <Button variant="outline" onClick={() => open("resolved")}>
-              Inspect Resolved Context
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                navigate({
-                  id: record.id,
-                  page: "settings",
-                  settingsTab: "export",
-                })
-              }
-            >
-              <Download data-icon="inline-start" />
-              Export Markdown
-            </Button>
-            <Button variant="outline" onClick={() => open("skills")}>
-              <Boxes data-icon="inline-start" />
-              Manage Skills
-            </Button>
-            <Button variant="outline" onClick={() => open("settings")}>
-              <Settings2 data-icon="inline-start" />
-              Project Settings
-            </Button>
+            <ButtonGroup aria-label="Edit project context" className="max-w-full">
+              <Button onClick={() => open("context")}>
+                <FileText data-icon="inline-start" />
+                Edit Context
+              </Button>
+              <Button
+                variant="outline"
+                className="h-auto whitespace-normal"
+                onClick={addDocument}
+              >
+                <FilePlus data-icon="inline-start" />
+                Create Context Document
+              </Button>
+            </ButtonGroup>
+            <ButtonGroup aria-label="Inspect and export context" className="max-w-full">
+              <Button
+                variant="outline"
+                className="h-auto whitespace-normal"
+                onClick={() => open("resolved")}
+              >
+                Inspect Resolved Context
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  navigate({
+                    id: record.id,
+                    page: "settings",
+                    settingsTab: "export",
+                  })
+                }
+              >
+                <Download data-icon="inline-start" />
+                Export Markdown
+              </Button>
+            </ButtonGroup>
+            <ButtonGroup aria-label="Manage project">
+              <Button variant="outline" onClick={() => open("skills")}>
+                <Boxes data-icon="inline-start" />
+                Manage Skills
+              </Button>
+              <Button variant="outline" onClick={() => open("settings")}>
+                <Settings2 data-icon="inline-start" />
+                Project Settings
+              </Button>
+            </ButtonGroup>
           </div>
         </>
       )}

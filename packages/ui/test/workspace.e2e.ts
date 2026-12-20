@@ -847,6 +847,35 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await skillEditor.getByText("Visual", { exact: true }).click();
     await expect(skillEditor.getByRole("heading", { name: "API guides", exact: true })).toBeVisible();
     await skillEditor.getByRole("textbox", { name: "Visual skill Markdown" }).click();
+    await content.getByLabel("Search skills").fill("drop-fixture");
+    const status = content.getByRole("combobox", { name: "Status" });
+    await status.press("Enter");
+    await page.getByRole("option", { name: "Valid", exact: true }).click();
+    await expect(status.locator('[data-slot="select-value"]')).toHaveText("Valid");
+    await expect(
+      content.getByRole("button", { name: "Open drop-fixture", exact: true }),
+    ).toBeVisible();
+    const sourceFilter = content.getByRole("combobox", {
+      name: "Source",
+      exact: true,
+    });
+    const sourceValue = sourceFilter.locator('[data-slot="select-value"]');
+    await expect(sourceValue).toHaveText("All sources");
+    await sourceFilter.click();
+    await page
+      .getByRole("option", { name: ".agents/skills", exact: true })
+      .click();
+    await expect(sourceValue).toHaveText(".agents/skills");
+    const sortOrder = content.getByRole("combobox", { name: "Sort by" });
+    await sortOrder.click();
+    await page.getByRole("option", { name: "Last modified" }).click();
+    await expect(sortOrder.locator('[data-slot="select-value"]')).toHaveText(
+      "Last modified",
+    );
+    const skillsViewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await noOverflow();
+    await page.setViewportSize(skillsViewport);
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Visual skill edit");
