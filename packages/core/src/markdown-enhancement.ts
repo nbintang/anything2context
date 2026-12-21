@@ -1,5 +1,5 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { z } from "zod";
+import { z } from "./schema/validator.js";
 
 const edits = z.array(z.string().regex(/\S/));
 export const enhancementOutput = z.strictObject({

@@ -44,12 +44,12 @@ export function importSkillArchive(
     throw new ContextStoreError(413, "The ZIP exceeds 72 MiB.");
   return installSkillArchivePackages(
     project,
-    () => readArchive(archive, "skills"),
+    () => readLegacyProjectArchive(archive, "skills"),
     review,
   );
 }
 
-function readArchive(archive: Uint8Array, mode: ResourceMode) {
+export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode) {
   const skillFolders = [...builtinSkillSources, ...legacySkillSources];
   function skillPrefix(path: string) {
     return skillFolders.find((source) =>
@@ -58,6 +58,7 @@ function readArchive(archive: Uint8Array, mode: ResourceMode) {
   }
   const paths = new Map<string, string>();
   const expected = new Map<string, number>();
+  const entryNames = new Set<string>();
   const modes = new Map<string, number>();
   const directories: string[] = [];
   let total = 0;
@@ -89,6 +90,9 @@ function readArchive(archive: Uint8Array, mode: ResourceMode) {
             413,
             "The ZIP contains too many entries.",
           );
+        if (entryNames.has(file.name))
+          throw new ContextStoreError(422, "Duplicate ZIP entry.");
+        entryNames.add(file.name);
         rememberArchivePath(paths, segments, directory);
         const skill = skillPrefix(file.name);
         if (skill ? mode === "context" : mode === "skills") return false;
@@ -225,7 +229,7 @@ export async function importProjectArchive(
       "Enter a project name between 1 and 120 characters.",
     );
 
-  const { files, directories, modes } = readArchive(archive, mode);
+  const { files, directories, modes } = readLegacyProjectArchive(archive, mode);
   const parent = await safePath(home, importedProjectsPath(home));
   await mkdir(parent, { recursive: true });
   const slug = projectName

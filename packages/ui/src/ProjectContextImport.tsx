@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -96,7 +97,7 @@ export function ProjectContextImport({ id }: { id: string }) {
           setReview(undefined);
           setFiles(undefined);
           setStatus("Context imported.");
-        })}>Import Selected</Button>}
+        })}><Upload data-icon="inline-start" aria-hidden="true" /> Import Selected</Button>}
         <Button variant="outline" disabled={busy} onClick={() => void run(async () => setMigration(await contextRequest<MigrationPreview>(layout)))}>Preview Legacy Migration</Button>
         {migration && (!!migration.files.length || !!migration.skills?.copies.length) && <Button disabled={busy || !!migration.conflicts.length || !!migration.skills?.conflicts.length || !!migration.skills?.invalid.length} onClick={() => void run(async () => {
           await contextRequest(layout, { method: "POST", headers: { "If-Match": migration.token } });

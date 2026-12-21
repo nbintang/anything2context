@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { startUiServer } from "@contextant/server";
+import { dashboardAccess, startUiServer } from "@contextant/server";
 import {
   resolveContextHome,
   setProjectProfile,
@@ -22,6 +22,8 @@ import manifest from "../../package.json" with { type: "json" };
 import type { Io } from "./io.js";
 import { runInit } from "./init.js";
 import { runExport } from "./export.js";
+import { runBackupCommand } from "./backup.js";
+import { runDashboardAuth } from "./auth.js";
 
 const USAGE = `Usage: contextant <command> [options]
 
@@ -37,7 +39,10 @@ Commands:
   projects  List registered projects; --dir registers a project
   migrate   Preview legacy migration; --yes copies without deleting originals
   export    Save project Markdown as a ZIP archive
+  backup    Save or inspect a project or full backup ZIP
+  restore   Review or apply a backup restore
   handoff   Print offline Markdown handoff (--objective and --summary accept approved text)
+  auth      Dashboard password and session management (auth status for current settings)
   ui        Jalankan editor konteks di browser lokal
 
 Options:
@@ -54,6 +59,9 @@ Options:
   --cleanup          Preview moving preserved legacy directories to local Trash
   --consolidate      Copy the selected single source into .agents/skills/
   --include-private Explicitly include private context in export
+  --include-dependencies Include pinned shared blocks in project backups
+  --allow-partial   Allow a full backup with unavailable projects
+  --dry-run         Preview a backup or restore
   --port <number>    Port server ui (default: 3210)
   --yes              Tulis tanpa konfirmasi (tetap menampilkan diff)
   --help             Tampilkan bantuan ini
@@ -81,6 +89,10 @@ function parseArgs(args: string[]): {
   assumeYes: boolean;
   help: boolean;
   version: boolean;
+  includeDependencies?: boolean;
+  allowPartial?: boolean;
+  dryRun?: boolean;
+  restoreMode?: "new" | "fresh" | "merge" | "replace";
   global: boolean;
   projectOnly: boolean;
   includePrivate: boolean;
@@ -106,6 +118,10 @@ function parseArgs(args: string[]): {
     assumeYes: false,
     help: false,
     version: false,
+    includeDependencies: false,
+    allowPartial: false,
+    dryRun: false,
+    restoreMode: undefined as "new" | "fresh" | "merge" | "replace" | undefined,
     global: false,
     projectOnly: false,
     includePrivate: false,
@@ -139,6 +155,13 @@ function parseArgs(args: string[]): {
     else if (arg === "--global") result.global = true;
     else if (arg === "--project-only") result.projectOnly = true;
     else if (arg === "--include-private") result.includePrivate = true;
+    else if (arg === "--include-dependencies" && result.command === "backup") result.includeDependencies = true;
+    else if (arg === "--allow-partial" && result.command === "backup") result.allowPartial = true;
+    else if (arg === "--dry-run" && (result.command === "backup" || result.command === "restore")) result.dryRun = true;
+    else if (result.command === "restore" && ["--as-new-project", "--fresh", "--merge", "--replace"].includes(arg)) {
+      if (result.restoreMode) throw new Error("Choose one restore mode.");
+      result.restoreMode = arg === "--as-new-project" ? "new" : arg === "--fresh" ? "fresh" : arg === "--replace" ? "replace" : "merge";
+    }
     else if (
       arg === "--home" ||
       arg.startsWith("--home=") ||
@@ -161,21 +184,26 @@ function parseArgs(args: string[]): {
       else result.output = value;
     } else if (!arg.startsWith("-") && !result.command) {
       result.command = arg;
-    } else if (!arg.startsWith("-") && (result.command === "skills" || result.command === "import")) {
+    } else if (!arg.startsWith("-") && ["skills", "import", "auth", "backup", "restore"].includes(result.command ?? "")) {
       result.operands.push(arg);
     } else {
+      if (result.command === "auth")
+        throw new Error("Invalid auth option. Passwords are read from the terminal.");
       throw new Error(`Argumen tidak dikenal: ${arg}`);
     }
   }
   return result;
 }
 
-function createIo(rl: ReturnType<typeof createInterface>): Io {
-  const lines = rl[Symbol.asyncIterator]();
+let rl: ReturnType<typeof createInterface> | undefined;
+function createIo(): Io {
+  let lines: ReturnType<ReturnType<typeof createInterface>[typeof Symbol.asyncIterator]> | undefined;
   return {
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),
     readLine: async () => {
+      rl ??= createInterface({ input: process.stdin, terminal: false });
+      lines ??= rl[Symbol.asyncIterator]();
       const next = await lines.next();
       return next.done ? "" : next.value;
     },
@@ -200,7 +228,7 @@ async function main(argv: string[], io: Io): Promise<number> {
     io.stdout(USAGE);
     return args.help ? 0 : 1;
   }
-  if (args.output !== undefined && args.command !== "export" && !(args.command === "skills" && args.operands[0] === "export"))
+  if (args.output !== undefined && args.command !== "backup" && args.command !== "export" && !(args.command === "skills" && args.operands[0] === "export"))
     throw new Error("--output is only available for export.");
   if (args.port !== undefined && args.command !== "ui") {
     io.stderr("--port hanya berlaku untuk perintah ui.\n");
@@ -210,6 +238,16 @@ async function main(argv: string[], io: Io): Promise<number> {
     throw new Error("--global and --project-only are mutually exclusive");
 
   switch (args.command) {
+    case "backup":
+    case "restore":
+      return runBackupCommand(io, args, manifest.version);
+    case "auth": {
+      if (args.operands.length > 1)
+        throw new Error("Pass only an auth command. Passwords are read from the terminal.");
+      const action = args.operands[0];
+      const needsMode = action === "status" || action === "enable" || action === "disable";
+      return runDashboardAuth(action, resolveContextHome(args.home), needsMode && Boolean(dashboardAccess().origin), io);
+    }
     case "handoff": {
       const root=await discoverProject(args.dir,resolveContextHome(args.home));
       if(!root)throw new Error("Initialize a project before handoff.");
@@ -327,6 +365,7 @@ async function main(argv: string[], io: Io): Promise<number> {
         throw new Error("Export takes a project, an optional --output, and an optional --include-private flag.");
       return runExport(io, args);
     case "ui": {
+      const accessMode = dashboardAccess();
       const option = args.port ?? "3210";
       const port = Number(option);
       if (!/^\d+$/.test(option) || port > 65535) {
@@ -343,8 +382,10 @@ async function main(argv: string[], io: Io): Promise<number> {
         resolveContextHome(args.home),
         fileURLToPath(uiRoot),
         port,
+        accessMode,
+        manifest.version,
       );
-      io.stdout(`Contextant tersedia di http://127.0.0.1:${actualPort}\n`);
+      io.stdout(`Contextant tersedia di ${accessMode.origin ?? `http://127.0.0.1:${actualPort}`}\n`);
       return 0;
     }
     default:
@@ -354,13 +395,12 @@ async function main(argv: string[], io: Io): Promise<number> {
   }
 }
 
-const rl = createInterface({ input: process.stdin, terminal: false });
-const io = createIo(rl);
+const io = createIo();
 try {
   process.exitCode = await main(process.argv.slice(2), io);
 } catch (error) {
   io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;
 } finally {
-  rl.close();
+  rl?.close();
 }

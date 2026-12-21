@@ -2,7 +2,7 @@
 
 ## Ownership
 
-CLI and server share `storage`, which depends on pure `core`. Core never imports another workspace package. UI talks only to the loopback server.
+CLI and server share `storage`, which depends on pure `core`. Core never imports another workspace package. The UI talks to its same-origin server.
 
 TanStack Router drives the static React SPA through browser history. Hono serves the same HTML entry point for browser navigation to nested URLs. API and asset misses retain their own HTTP errors. Project routes use the registry ID, so renaming or relocating a project preserves its links. The workspace root always opens Overview.
 
@@ -19,6 +19,8 @@ TanStack Router drives the static React SPA through browser history. Hono serves
 
 ## Pipeline
 
+The shared Backup & Restore pipeline validates manifests in `core`. Storage collects portable files, inspects ZIPs, resolves destinations, and applies reviewed plans with snapshots. The CLI and dashboard use the same storage entry points. Backup routes run behind dashboard authentication and origin checks. See the [backup and migration guide](14-backup-restore.md).
+
 The resolver loads global and project context and settings according to inheritance. Skills resolve from project source selections or the global library in global scope. CLI and UI share discovery, preview, consolidation, and the archive builder. ZIP modes select context, skills, or both, preserving their sibling storage paths.
 
 `ContextLayer` contains scope, configuration and entries. Each entry keeps its source path, scope and parsed document. `Resolution` contains entries, documents, overridden entries, diagnostics and merged settings. The workspace loader reads shared configuration and project Context. Folders group project documents under the same scope.
@@ -27,7 +29,9 @@ Settings merge recursively, project values take precedence, and arrays replace. 
 
 ## I/O and security
 
-Global configuration resides under `~/.contextant/`; projects optionally own `.contextant/`. Source and output directories are independent. Symbolic links/junctions are refused along existing path components. Project API identity must be registered and still initialized. Server binds to `127.0.0.1`, checks Host and Origin, and retains revision checks on editor saves.
+Global configuration resides under `~/.contextant/`; projects optionally own `.contextant/`. Source and output directories are independent. Symbolic links/junctions are refused along existing path components. Project API identity must be registered and still initialized. The server binds to `127.0.0.1` by default, checks Host and Origin, and retains revision checks on editor saves.
+
+The server owns dashboard access and session enforcement. The CLI and server share the private password store in `storage`; the browser only receives sanitized auth status. See [dashboard security](13-dashboard-security.md) for local and reverse-proxy deployments.
 
 Downloads exclude private Markdown by default and skip linked files, credential directories, dependency directories, and nested registered projects. Skill packages with unsafe resources or possible credentials are rejected for consolidation or omitted from export. ZIP paths are relative to the project root. CLI writes only the requested archive and refuses to overwrite it.
 

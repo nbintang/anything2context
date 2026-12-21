@@ -22,7 +22,7 @@ export interface Location {
   skill?: string;
   settingsTab?: SettingsTab;
 }
-export type SettingsTab = "general" | "ai" | "export";
+export type SettingsTab = "general" | "ai" | "backup" | "security";
 export interface ContextFilesData {
   files: string[];
   folders: string[];

@@ -21,6 +21,8 @@ ctxt ui
 
 Open the URL printed by `ctxt ui`. The local server binds to `127.0.0.1` and uses port 3210 by default. Use `ctxt ui --port 4000` to choose another port. Both `contextant` and `ctxt` run the same CLI.
 
+Protect the dashboard from **Settings → Privacy & Security** or with `ctxt auth set-password`. Use `ctxt auth reset-password` from a local terminal to recover access. See the [dashboard security guide](https://github.com/nbintang/contextant/blob/main/docs/13-dashboard-security.md) for self-hosting and HTTPS.
+
 Run without a global install:
 
 ```sh
@@ -35,7 +37,7 @@ npx contextant@alpha ui
 - `<project>/.contextant/` holds project Markdown and YAML settings. Project settings can override shared settings. Contextant finds the nearest initialized project when commands run from a subdirectory.
 - `<project>/.agents/skills/` is the consolidation destination for project skills. Skills can also be used in place from a detected or configured source.
 
-Use the project sidebar to open or create folders and documents. Choose Visual, Markdown, or Form mode. Saving changes shows a diff. Create and Rename format names such as `Design Notes.MD` to `design-notes.md`. Delete moves the item to project-local Trash after confirmation.
+Use the project sidebar to open or create folders and documents. Choose Visual or Markdown mode. Saving changes shows a diff. Create and Rename format names such as `Design Notes.MD` to `design-notes.md`. Delete moves the item to project-local Trash after confirmation.
 
 ## Resolve context and manage skills
 
@@ -52,7 +54,9 @@ Projects inherit global context and settings by default. Shared-home skills use 
 
 In **Skills**, search, filter, sort, edit packages, or drop a ZIP to import it. Contextant reviews the whole batch when a conflict is detected. **Overwrite** previews the changes and backs up the existing package when replacement is available. **Add Duplicate** keeps both packages and leaves the new copy inactive. Contextant treats skill scripts and assets as files.
 
-## Import, export, and migrate
+## Download, import, and migrate
+
+Open **Settings → Backup & Restore** to move one project or your entire portable Contextant environment. In the terminal, use `ctxt backup full`, `ctxt backup project <id>`, and `ctxt restore <zip>`. Review the destination mapping and diff before applying the restore. See the [backup and migration guide](https://github.com/nbintang/contextant/blob/main/docs/14-backup-restore.md).
 
 ```sh
 ctxt export --context-only --output context.zip
@@ -60,7 +64,7 @@ ctxt export --skills-only --output skills.zip
 ctxt export --include-skills --output project.zip
 ```
 
-In the browser, use **Project Settings → Export** to choose Context, Skills, or both. The ZIP stores context under `.contextant/` and complete selected skills under `.agents/skills/`. Import the ZIP through the **Projects** menu and choose which resources to restore. **Import Context** on the Export tab previews copying local agent instructions into project Context.
+In the browser, use **Project Settings → Backup & Restore** to preview, download, or restore a project backup. **Import Context** in **Project Settings → General** previews copying local agent instructions into project Context. The Projects menu can still import legacy resource ZIPs.
 
 `ctxt export` without a resource flag exports project Markdown and excludes skill packages. Use `--dir <project>` to select the project and `--output <file.zip>` to name the archive. Use `--include-private` to opt in to private Markdown. Files flagged for possible secrets are skipped. An affected skill package is skipped as a whole.
 

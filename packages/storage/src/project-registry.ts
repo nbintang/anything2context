@@ -19,7 +19,7 @@ const builtin = new Map([
 const key = (path:string) => process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
 function invalid(message:string): never { throw new ContextStoreError(400, message); }
 function validateName(value:unknown) { if (typeof value !== "string" || !value.trim() || value.trim().length > 120 || /[\u0000-\u001f]/u.test(value)) invalid("Enter a project name between 1 and 120 characters."); return value.trim(); }
-async function readRegistry(home:string) {
+export async function readProjectRegistry(home:string) {
  const path = await safePath(home, join(home,"projects.yaml"));
  if (!await exists(path)) return {version:2, projects:[] as ProjectRecord[]};
  const data=object(parseYaml(await readFile(path,"utf8")));
@@ -34,15 +34,44 @@ async function readRegistry(home:string) {
  return {version:data.schema_version, projects};
 }
 
-async function editRegistry<T>(home:string, change:(rows:ProjectRecord[])=>Promise<T>) {
+export async function withProjectRegistryLock<T>(home:string, run:()=>Promise<T>, recoverInterrupted = false) {
  await safePath(home); await mkdir(home,{recursive:true});
  const path=await safePath(home,join(home,"projects.yaml")), lock=await safePath(home,path+".lock");
  for(let attempt=0;;attempt++) {
-   try {await writeFile(lock,"",{flag:"wx",mode:0o600});break;}
-   catch(error){ if(!(error instanceof Error && "code" in error && error.code==="EEXIST")) throw error; if(attempt>=80) invalid("Project registry is busy. Retry once the other operation finishes."); await delay(25); }
+   try {await writeFile(lock,JSON.stringify({pid:process.pid}),{flag:"wx",mode:0o600});break;}
+   catch(error){
+     if(!(error instanceof Error && "code" in error && error.code==="EEXIST")) throw error;
+     if (recoverInterrupted) {
+       const original = await readFile(await safePath(home, lock), "utf8").catch(() => "");
+       const owner = /^\{"pid":([1-9]\d{0,9})\}$/.exec(original);
+       if (owner) {
+         let exited = false;
+         try { process.kill(Number(owner[1]), 0); }
+         catch (failure) { exited = failure instanceof Error && "code" in failure && failure.code === "ESRCH"; }
+         if (exited) {
+           const recovery = await safePath(home, lock + ".recover");
+           await writeFile(recovery, "", { flag: "wx", mode: 0o600 });
+           try {
+             if (await readFile(await safePath(home, lock), "utf8") !== original)
+               invalid("Project registry lock changed. Try recovery again.");
+             const result = await run();
+             await unlink(lock);
+             return result;
+           } finally { await unlink(recovery); }
+         }
+       }
+     }
+     if(attempt>=80) invalid("Project registry is busy. Retry once the other operation finishes.");
+     await delay(25);
+   }
  }
- try {
-   const {version,projects}=await readRegistry(home);
+ try { return await run(); }
+ finally {await unlink(lock);}
+}
+async function editRegistry<T>(home:string, change:(rows:ProjectRecord[])=>Promise<T>) {
+ return withProjectRegistryLock(home, async () => {
+   const path=await safePath(home,join(home,"projects.yaml"));
+   const {version,projects}=await readProjectRegistry(home);
    const before=JSON.stringify(projects);
    const result=await change(projects);
    if(version!==2 || before!==JSON.stringify(projects)){
@@ -53,11 +82,11 @@ async function editRegistry<T>(home:string, change:(rows:ProjectRecord[])=>Promi
      await writeFileAtomic(path,serializeYaml({schema_version:2,projects}),0o600);
    }
    return result;
- } finally {await unlink(lock);}
+ });
 }
-export async function registeredProjects(home:string) {return (await readRegistry(home)).projects.map(p=>p.path);}
+export async function registeredProjects(home:string) {return (await readProjectRegistry(home)).projects.map(p=>p.path);}
 export async function projectRecords(home:string) {
- const {projects}=await readRegistry(home);
+ const {projects}=await readProjectRegistry(home);
  return Promise.all(projects.map(async row=>{
    let available=false;
    try {available=await discoverProject(row.path,home)===row.path;}catch{/* Retain broken/moved entries for relocation. */}
@@ -76,7 +105,7 @@ export async function readProjectTemplate(home:string,name:string) {
  if((await lstat(path)).size>512*1024) invalid("Template exceeds 512 KiB.");
  return readFile(path,"utf8");
 }
-async function projectRoot(home:string,input:string){
+export async function projectRoot(home:string,input:string){
  if(typeof input!=="string" || !isAbsolute(input) || !input.trim()) invalid("Enter the absolute path of an existing local directory.");
  if(process.platform==="win32" && !/^[a-z]:[\\/]/i.test(input)) invalid("Choose a local drive directory.");
  const selected=await safePath(resolve(input));

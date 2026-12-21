@@ -19,6 +19,8 @@ export async function contextRequest<T>(
 ): Promise<T> {
   const response = await fetch(url, options);
   if (!response.ok) {
+    if (response.status === 401 && !url.startsWith("/api/auth/"))
+      window.dispatchEvent(new Event("contextant:auth-required"));
     const data: { error?: string } | null = await response
       .json()
       .catch(() => null);

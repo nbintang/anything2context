@@ -1,5 +1,5 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Download, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Shield, SlidersHorizontal, Sparkles } from "lucide-react";
 import type {
   AiSettingsForm,
   SettingsChange,
@@ -30,7 +30,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { contextRequest } from "./context-api";
 import { ProviderSettings } from "./ProviderSettings";
-import { ProjectArchive } from "./ProjectArchive";
+import { ProjectContextImport } from "./ProjectContextImport";
+import { BackupWorkspace } from "./BackupWorkspace";
+import { DashboardSecurity } from "./DashboardSecurity";
 import {
   AiSettingsFields,
   GeneralSettingsFields,
@@ -139,7 +141,6 @@ function ContextProfileSettings({
 
 export function SettingsWorkspace({
   id,
-  projectName,
   section,
   onSectionChange,
   theme,
@@ -150,7 +151,6 @@ export function SettingsWorkspace({
   refresh,
 }: {
   id: string;
-  projectName?: string;
   section: SettingsTab;
   onSectionChange: (section: SettingsTab) => void;
   theme: boolean;
@@ -161,7 +161,7 @@ export function SettingsWorkspace({
   refresh: number;
 }) {
   const url =
-    section === "export" ? undefined : api("settings/form", id, { section });
+    section === "general" || section === "ai" ? api("settings/form", id, { section }) : undefined;
   const resource = useResource<Snapshot>(url, refresh);
   const [draft, setDraft] = useState<{
     base: Snapshot;
@@ -280,12 +280,12 @@ export function SettingsWorkspace({
       onValueChange={(next) => {
         if (
           !busy &&
-          (next === "general" || next === "ai" || (id && next === "export"))
+          (next === "general" || next === "ai" || next === "backup" || (!id && next === "security"))
         )
-          onSectionChange(next);
+          onSectionChange(next as SettingsTab);
       }}
     >
-      <TabsList variant="line" className="max-w-full">
+      <TabsList variant="line" className="max-w-full overflow-x-auto">
         <TabsTrigger value="general">
           <SlidersHorizontal data-icon="inline-start" />
           General
@@ -294,19 +294,19 @@ export function SettingsWorkspace({
           <Sparkles data-icon="inline-start" />
           AI Providers
         </TabsTrigger>
-        {id && (
-          <TabsTrigger value="export">
-            <Download data-icon="inline-start" />
-            Export
+        <TabsTrigger value="backup">Backup &amp; Restore</TabsTrigger>
+        {!id && (
+          <TabsTrigger value="security">
+            <Shield data-icon="inline-start" />
+            Privacy &amp; Security
           </TabsTrigger>
         )}
       </TabsList>
       <TabsContent value={section} className="flex min-w-0 flex-col gap-4">
+        {section === "backup" && <BackupWorkspace id={id} onSaved={onSaved} refresh={refresh} />}
+        {section === "security" && <DashboardSecurity />}
         {section === "general" && id && (
           <ContextProfileSettings id={id} refresh={refresh} onSaved={onSaved} />
-        )}
-        {section === "export" && id && (
-          <ProjectArchive id={id} projectName={projectName ?? "this project"} />
         )}
         {section === "general" && !id && (
           <SettingsPanel
@@ -334,7 +334,7 @@ export function SettingsWorkspace({
         {resource.error && !draft && (
           <InlineError>{resource.error}</InlineError>
         )}
-        {section !== "export" && !values && !resource.error && (
+        {url && !values && !resource.error && (
           <p role="status" className="text-muted-foreground">
             Loading settings…
           </p>
@@ -399,6 +399,7 @@ export function SettingsWorkspace({
             </div>
           </form>
         )}
+        {section === "general" && id && <ProjectContextImport id={id} />}
         {section === "ai" && (
           <ProviderSettings
             key={id}

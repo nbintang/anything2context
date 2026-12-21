@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import {
   dirname,
   isAbsolute,
@@ -61,11 +61,16 @@ export async function writeFileAtomic(
   content: string | Uint8Array,
   mode?: number,
   beforeReplace?: () => Promise<void>,
+  modifiedAt?: number,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${randomUUID()}`;
   try {
     await writeFile(tmp, content, { encoding: "utf8", flag: "wx", mode });
+    if (modifiedAt !== undefined) {
+      const modified = new Date(modifiedAt);
+      await utimes(tmp, modified, modified);
+    }
     await beforeReplace?.();
     await rename(tmp, path);
   } finally {

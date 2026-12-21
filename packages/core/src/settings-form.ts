@@ -1,5 +1,5 @@
 import { isMap, isSeq, parseDocument } from "yaml";
-import { z } from "zod";
+import { z } from "./schema/validator.js";
 import { object, parseConfiguration } from "./config.js";
 
 const skill = z.object({

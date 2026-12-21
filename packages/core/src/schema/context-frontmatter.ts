@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./validator.js";
 
 import { contextProfiles } from "../profiles.js";
 

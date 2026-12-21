@@ -29,6 +29,7 @@ import { ProjectSkills } from "./ProjectSkills";
 import { SkillEditor } from "./SkillEditor";
 import { ProjectEnhancement } from "./ProjectEnhancement";
 import { SettingsWorkspace } from "./SettingsWorkspace";
+import { DashboardSignOut } from "./DashboardAuth";
 import {
   AddProjectDialog,
   ContextItemNameDialog,
@@ -356,7 +357,6 @@ export default function App() {
         <SettingsWorkspace
           key={location.id + ":" + (location.settingsTab ?? "general")}
           id={location.id}
-          projectName={record?.name}
           section={location.settingsTab ?? "general"}
           onSectionChange={(settingsTab) =>
             navigate({ id: location.id, page: "settings", settingsTab })
@@ -366,7 +366,11 @@ export default function App() {
           setTheme={setDark}
           setDirty={setDirty}
           draftHandle={draft}
-          onSaved={reloadView}
+          onSaved={() => {
+            reloadView();
+            if (location.settingsTab === "backup")
+              setRegistryRefresh((value) => value + 1);
+          }}
         />
       );
     if (editor)
@@ -539,7 +543,7 @@ export default function App() {
           changeContextItem={changeContextItem}
         />
         <SidebarInset className="min-w-0 overflow-hidden">
-          <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b bg-card px-3 sm:px-5">
+          <header className="flex h-13 shrink-0 items-center justify-between gap-3 px-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarTrigger aria-label="Toggle workspace sidebar" />
               <Breadcrumb className="min-w-0">
@@ -574,6 +578,8 @@ export default function App() {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
+            <div className="flex shrink-0 items-center gap-1">
+            <DashboardSignOut />
             <Button
               size="icon-sm"
               variant="ghost"
@@ -582,6 +588,7 @@ export default function App() {
             >
               {dark ? <Sun /> : <Moon />}
             </Button>
+            </div>
           </header>
           <div
             ref={content}

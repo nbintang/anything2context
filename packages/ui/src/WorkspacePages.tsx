@@ -11,7 +11,6 @@ import {
   FolderPlus,
   RefreshCw,
   Settings2,
-  Download,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -148,9 +147,6 @@ export function WorkspaceOverview(
       icon: Boxes,
     },
   ];
-  const exportProject =
-    records.find((p) => p.id === activeId && p.available) ??
-    records.find((p) => p.available);
   return (
     <div className="flex flex-col gap-7">
       {result.error && <InlineError>{result.error}</InlineError>}
@@ -268,7 +264,7 @@ export function WorkspaceOverview(
             }
           >
             A Contextant project connects a local directory to its context
-            documents, profiles, and Markdown downloads.
+            documents, profiles, and skills.
           </EmptyPanel>
         )}
       </section>
@@ -289,23 +285,6 @@ export function WorkspaceOverview(
             <Boxes data-icon="inline-start" />
             Browse Skills
           </Button>
-          {exportProject && (
-            <Button
-              size="sm"
-              variant="outline"
-              title={exportProject.name}
-              onClick={() =>
-                navigate({
-                  id: exportProject.id,
-                  page: "settings",
-                  settingsTab: "export",
-                })
-              }
-            >
-              <Download data-icon="inline-start" />
-              Export Markdown
-            </Button>
-          )}
         </div>
       </section>
     </div>
@@ -393,27 +372,12 @@ export function ProjectOverview({
                 <FilePlus data-icon="inline-start" />
                 Create Context Document
               </Button>
-            </ButtonGroup>
-            <ButtonGroup aria-label="Inspect and export context" className="max-w-full">
               <Button
                 variant="outline"
                 className="h-auto whitespace-normal"
                 onClick={() => open("resolved")}
               >
                 Inspect Resolved Context
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  navigate({
-                    id: record.id,
-                    page: "settings",
-                    settingsTab: "export",
-                  })
-                }
-              >
-                <Download data-icon="inline-start" />
-                Export Markdown
               </Button>
             </ButtonGroup>
             <ButtonGroup aria-label="Manage project">

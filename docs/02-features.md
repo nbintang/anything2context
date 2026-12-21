@@ -1,5 +1,11 @@
 # 02 — Features
 
+## Backup & Restore
+
+- Backup ZIP proyek mencakup konteks, konfigurasi, profil, paket skill terpilih, dan blok global yang dirujuk jika dipilih.
+- Backup ZIP penuh mencakup data global dan proyek terdaftar. Proyek yang tidak tersedia dilaporkan sebelum pengguna menyetujui backup parsial.
+- CLI dan Web UI menggunakan restore plan bersama. Pemetaan proyek, konflik, dan diff ditinjau sebelum konfirmasi. Lihat [panduan backup dan migrasi](14-backup-restore.md).
+
 Contextant dirancang sebagai *open-source context engineering platform* untuk mengembangkan, memelihara, memvalidasi, mendistribusikan, dan mengevaluasi konteks lintas AI agent (*Bring your own AI. Own your context. Use any agent*). Seluruh fitur inti berjalan secara *local-first* tanpa mewajibkan API key atau layanan cloud terpusat; kemampuan AI bersifat opsional dengan pendekatan BYOK/BYOM.
 
 Urutan implementasi dan status rilis mengikuti [roadmap](06-roadmap.md). Foundation multi-proyek, profil dan blok reusable masuk v0.3. Provider Manager dan enhancement dasar masuk v0.4. Wizard, drift dan handoff dasar masuk v0.5. Swarm, evaluasi A/B, intelligence lanjutan dan Model Routing memiliki gerbang terpisah dari kesiapan produksi v1.0.
@@ -8,7 +14,7 @@ Urutan implementasi dan status rilis mengikuti [roadmap](06-roadmap.md). Foundat
 
 Source saat ini menyiapkan `contextant@0.4.0-alpha.0`. Paket membawa CLI dan UI lokal untuk Windows dan Linux dengan Node.js 26.13.0 atau lebih baru di seri 26.x. Lihat [npm](https://www.npmjs.com/package/contextant) untuk ketersediaan tag `alpha`.
 
-- **Context** — kelola beberapa proyek, buat atau ganti nama dokumen dan folder dengan format otomatis, dan edit lewat mode Visual, Markdown, atau Form. Tinjau diff sebelum simpan. Penghapusan yang dikonfirmasi masuk ke Trash lokal.
+- **Context** — kelola beberapa proyek, buat atau ganti nama dokumen dan folder dengan format otomatis, dan edit lewat mode Visual atau Markdown. Tinjau diff sebelum simpan. Penghapusan yang dikonfirmasi masuk ke Trash lokal.
 - **Skills** — deteksi sumber, cari dan filter paket, edit Markdown, dan tinjau konflik satu batch saat impor ZIP. Overwrite menyimpan backup saat penggantian tersedia. Tambah Duplikat membuat salinan nonaktif.
 - **ZIP** — impor dan ekspor Context serta Skills sebagai resource yang bisa dipilih terpisah. Ekspor mengecualikan konten privat secara default dan melewati temuan secret scanner.
 - **AI opsional** — pilih endpoint OpenAI-compatible dan model di Settings proyek. Kunci proyek disimpan terpisah dari YAML dan terikat pada endpoint yang disimpan. Tinjau tujuan dan isi sebelum mengirim, lalu tinjau diff sebelum menerapkan hasil.
@@ -183,6 +189,8 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 ---
 
 ## I. Keamanan
+
+- Password administrator tunggal untuk Dashboard dan API. Mode lokal mendukung penggunaan loopback tanpa password. Mode remote mewajibkan password dan reverse proxy HTTPS terkonfigurasi. CLI lokal menyediakan pemulihan. Lihat [dashboard security](13-dashboard-security.md).
 
 - Secret scanner dijalankan sebelum push, ekspor, maupun pengiriman request ke provider AI.
 - Flag `visibility: private | shared | public` per file (konteks `private` dapat dikecualikan otomatis dari ekspor dan request AI).

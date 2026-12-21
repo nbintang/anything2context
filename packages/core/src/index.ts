@@ -36,3 +36,5 @@ export * from "./settings-form.js";
 export { inspectMemoryBank, memoryBankDraft } from "./memory-bank.js";
 
 export { classifySkills, selectSkillSources, type SkillSourceSelection } from "./skills.js";
+export * from "./dashboard-auth.js";
+export * from "./backup.js";

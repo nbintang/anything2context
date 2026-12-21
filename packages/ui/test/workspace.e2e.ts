@@ -37,7 +37,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
   page.on("pageerror", (e) => browserErrors.push(e.message));
   page.on("response", (response) => {
     if (response.status() >= 500)
-      browserErrors.push(response.status() + " " + response.url());
+      browserErrors.push(response.status() + " " + response.url() + " while on " + page.url());
   });
   async function start() {
     const child = spawn(
@@ -151,6 +151,8 @@ test("workspace shell manages two isolated projects and preserves the active pro
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(server.url);
+    await expect(header).toHaveCSS("border-bottom-width", "0px");
+    await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(
       content.getByRole("heading", { name: "Add your first project" }),
     ).toBeVisible({ timeout: 15_000 });
@@ -682,9 +684,14 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await capture("07-settings-mobile-dark");
     await page.setViewportSize(viewport);
     await page.getByRole("button", { name: "Use light theme" }).click();
-    await content.getByRole("tab", { name: "Export", exact: true }).click();
+    await expect(content.getByRole("tab", { name: "Download", exact: true })).toHaveCount(0);
+    await content.getByRole("tab", { name: "General", exact: true }).click();
+    await expect(content.getByRole("button", { name: "Find Agent Instructions" })).toBeVisible();
+    await content.getByRole("tab", { name: "Backup & Restore" }).click();
+    await expect(page).toHaveURL(/\/settings\/backup$/);
+    const backupPath = new URL(page.url()).pathname;
+    const previewBackup = content.getByRole("button", { name: "Preview backup" });
     const download = content.getByRole("button", { name: "Download ZIP" });
-    await expect(download).toBeVisible();
     const contextPath = join(first, ".contextant", "project.md");
     const contextBefore = await readFile(contextPath, "utf8");
     const docs = join(first, "docs");
@@ -698,7 +705,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     );
     await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole("button", { name: "Use dark theme" }).click();
+    await previewBackup.click();
     await expect(download).toBeVisible();
+    await expect(download.locator("svg.lucide-download")).toBeVisible();
     await expect
       .poll(() =>
         content.evaluate(
@@ -706,23 +715,23 @@ test("workspace shell manages two isolated projects and preserves the active pro
         ),
       )
       .toBe(0);
-    await capture("08-export-mobile-dark");
+    await capture("08-backup-mobile-dark");
     await page.setViewportSize(viewport);
     await page.getByRole("button", { name: "Use light theme" }).click();
-    await content.getByRole("checkbox", { name: /Selected skills/ }).check();
     const pendingDownload = page.waitForEvent("download");
     await download.focus();
     await page.keyboard.press("Enter");
     const archive = await pendingDownload;
-    expect(archive.suggestedFilename()).toBe("service-api-context.zip");
-    await expect(content.getByText("ZIP download started.")).toBeVisible();
-    const zipContents = await readFile((await archive.path())!);
-    const files = archiveText(zipContents);
-    expect(files[".contextant/project.md"]).toBe(contextBefore);
-    expect(files[".agents/skills/fixture/SKILL.md"]).toContain("# Skill");
-    expect(files["README.md"]).toBeUndefined();
-    expect(files["docs/notes.md"]).toBeUndefined();
-    expect(files[".contextant/config.yaml"]).toContain("schema_version");
+    const projectId = backupPath.split("/")[2]!;
+    expect(archive.suggestedFilename()).toBe(projectId + ".contextant.zip");
+    const { "manifest.json": manifest, ...files } = archiveText(await readFile((await archive.path())!));
+    expect(JSON.parse(manifest!).backup_type).toBe("project");
+    const prefix = "projects/" + projectId + "/";
+    expect(files[prefix + "project.md"]).toBe(contextBefore);
+    expect(files[prefix + "skills/fixture/SKILL.md"]).toContain("# Skill");
+    expect(files[prefix + "README.md"]).toBeUndefined();
+    expect(files[prefix + "docs/notes.md"]).toBeUndefined();
+    expect(files[prefix + "config.yaml"]).toContain("schema_version");
     expect(await readFile(contextPath, "utf8")).toBe(contextBefore);
     await expect(readFile(join(first, "AGENTS.md"))).rejects.toMatchObject({
       code: "ENOENT",
@@ -732,14 +741,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
       blocked,
       '---\nvisibility: shared\n---\napi_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
     );
+    await previewBackup.click();
+    await content.getByText(/Review exclusions and warnings/).click();
+    await expect(content.getByText(/Possible credential.*blocked\.md/)).toBeVisible();
     const pendingSafeDownload = page.waitForEvent("download");
     await download.click();
     const safeArchive = await pendingSafeDownload;
-    await expect(content.getByRole("status").filter({ hasText: "ZIP" })).toHaveText(
-      "ZIP download started. Skipped 1 Markdown file with possible secrets.",
-    );
-    const safeFiles = archiveText(await readFile((await safeArchive.path())!));
+    const { "manifest.json": safeManifest, ...safeFiles } = archiveText(await readFile((await safeArchive.path())!));
     expect(safeFiles).toEqual(files);
+    expect(JSON.parse(safeManifest!).omitted_paths).toContain(prefix + "blocked.md");
     await rm(blocked);
 
     const zipSkill = (name: string, ...otherNames: string[]) => ({
@@ -932,6 +942,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.getByRole("menuitem", { name: "Rename Project" }).click();
     const renamer = page.getByRole("dialog", { name: "Rename Project" });
     await renamer.getByLabel("Project name").fill("Web Workspace");
+    const waitForWebResolution = () => page.waitForResponse((response) =>
+      response.url() === server.url + "/api/resolved?projectId=" + webRoute.split("/")[2],
+    );
+    const renamedResolution = waitForWebResolution();
     await renamer.getByRole("button", { name: "Rename Project" }).click();
     await expect(
       content.getByRole("heading", { name: "Web Workspace", exact: true }),
@@ -943,6 +957,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const stable = projects.find(
       (project: { name: string }) => project.name === "Web Workspace",
     ).id;
+    expect((await renamedResolution).ok()).toBe(true);
     await rename(second, relocated);
     await nav
       .getByRole("button", { name: "Actions for Web Workspace" })
@@ -978,6 +993,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(renamedGroup.getByRole("button", { name: "nested folder actions" })).toBeVisible();
     const nestedDocument = join(nested, "project.md");
     await rename(parkedDocument, nestedDocument);
+    const nestedResolution = waitForWebResolution();
     await page.reload();
     for (const name of ["Context", "notes", "nested"]) {
       const toggle = renamedGroup.getByRole("button", { name, exact: true });
@@ -985,6 +1001,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       await toggle.click();
     }
     await expect(renamedGroup.getByRole("link", { name: "notes/nested/project.md" })).toBeVisible();
+    expect((await nestedResolution).ok()).toBe(true);
     await rename(nestedDocument, projectDocument);
 
     await nav
@@ -1047,6 +1064,19 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(
       page.locator('[data-slot="sidebar"][data-state="collapsed"]'),
     ).toBeVisible();
+    const brand = page.getByRole("link", { name: "Contextant Overview" });
+    await expect
+      .poll(() =>
+        brand.evaluate((link) => {
+          const rail = link
+            .closest('[data-slot="sidebar-inner"]')
+            ?.getBoundingClientRect();
+          const icon = link.querySelector("svg")?.getBoundingClientRect();
+          if (!rail || !icon) throw new Error("Sidebar logo or rail is missing");
+          return Math.abs(icon.x + icon.width / 2 - (rail.x + rail.width / 2));
+        }),
+      )
+      .toBeLessThan(1);
     await nav.getByRole("link", { name: "Overview", exact: true }).hover();
     await expect(page.getByRole("tooltip", { name: "Overview" })).toBeVisible();
     await capture("12-collapsed-navigation");
@@ -1059,12 +1089,14 @@ test("workspace shell manages two isolated projects and preserves the active pro
     });
     await addMenu.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: "Import ZIP" }).click();
+    const importZip = page.getByRole("menuitem", { name: "Import ZIP" });
+    await expect(importZip.locator("svg.lucide-upload")).toBeVisible();
+    await importZip.click();
     const importer = page.getByRole("dialog", { name: "Import Project" });
     await importer.getByLabel("Project ZIP").setInputFiles({
       name: "service-api-context.zip",
       mimeType: "application/zip",
-      buffer: zipContents,
+      buffer: Buffer.from(archiveBytes({ ".contextant/project.md": contextBefore })),
     });
     await importer.getByLabel("Project name").fill("Restored Service API");
     await capture("13-import-project");
@@ -1091,6 +1123,8 @@ test("workspace shell manages two isolated projects and preserves the active pro
         "utf8",
       ),
     ).toBe(contextBefore);
+    await page.goto(server.url + backupPath.replace(/backup$/, "download"));
+    await expect(content.getByRole("tab", { name: "Backup & Restore" })).toHaveAttribute("aria-selected", "true");
     expect(browserErrors).toEqual([]);
   } catch (error) {
     throw new Error(

@@ -163,45 +163,9 @@ test("edits in both modes and only writes after diff confirmation", async ({
       page.getByRole("heading", { name: "Edited heading" }),
     ).toBeVisible();
     await expect(page.getByText("Visual addition")).toBeVisible();
-    const originalWithVisualEdits = await readFile(path, "utf8");
-    await page.getByRole("button", { name: "Form", exact: true }).click();
-    await page.getByLabel("Runtime", { exact: true }).fill("Node.js");
-    await page
-      .getByLabel("Konvensi", { exact: true })
-      .fill("Uji setiap perubahan");
-    await page
-      .getByLabel("Larangan", { exact: true })
-      .fill("Simpan rahasia di luar repo");
-    await page.getByLabel("Build", { exact: true }).fill("pnpm build");
-    await page.getByLabel("Test", { exact: true }).fill("pnpm test");
-    await page.getByRole("button", { name: "Visual", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Tech Stack" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Markdown", exact: true }).click();
-    await expect(markdown).toHaveValue(
-      /## Restrictions\n\n- Simpan rahasia di luar repo/,
-    );
-    await page.getByRole("button", { name: "Form", exact: true }).click();
-    await expect(page.getByLabel("Test", { exact: true })).toHaveValue(
-      "pnpm test",
-    );
-    await page.getByRole("button", { name: "Tinjau & simpan" }).click();
-    await expect(dialog).toContainText("+## Tech Stack");
-    await dialog.getByRole("button", { name: "Batal" }).click();
-    expect(await readFile(path, "utf8")).toBe(originalWithVisualEdits);
-    await page.getByRole("button", { name: "Tinjau & simpan" }).click();
-    await dialog.getByRole("button", { name: "Simpan ke disk" }).click();
-    await expect(page.getByRole("status")).toContainText("Tersimpan di disk.");
-    expect(
-      (await readFile(path, "utf8")).startsWith(originalWithVisualEdits),
-    ).toBe(true);
-    await page.reload();
-    await openContext();
-    await page.getByRole("button", { name: "Form", exact: true }).click();
-    await expect(page.getByLabel("Build", { exact: true })).toHaveValue(
-      "pnpm build",
-    );
+      page.getByRole("button", { name: "Form", exact: true }),
+    ).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Toggle workspace sidebar" }).click();
     if ((await guides.getAttribute("aria-expanded")) !== "true") await guides.click();

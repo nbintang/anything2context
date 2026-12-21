@@ -6,7 +6,7 @@ import {
   Boxes,
   ChevronRight,
   Ellipsis,
-  FileArchive,
+  Upload,
   Folder,
   FolderOpen,
   Layers3,
@@ -16,7 +16,6 @@ import {
   RefreshCw,
   Settings2,
   Trash2,
-  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,18 +109,6 @@ export function ProjectMenu({
           <DropdownMenuItem onClick={() => refresh(record)}>
             <RefreshCw /> Refresh Project
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!record.available}
-            onClick={() =>
-              navigate({
-                id: record.id,
-                page: "settings",
-                settingsTab: "export",
-              })
-            }
-          >
-            <Download /> Export Markdown
-          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -201,7 +188,7 @@ export function WorkspaceNav(
                 props.importProject();
               }}
             >
-              <FileArchive /> Import ZIP
+              <Upload aria-hidden="true" /> Import ZIP
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -242,20 +229,23 @@ export function WorkspaceNav(
       .includes(search.toLowerCase()),
   );
   return (
-    <Sidebar collapsible="icon" aria-label="Workspace sidebar">
-      <SidebarHeader className="h-13 justify-center border-b border-sidebar-border px-3">
+    <Sidebar variant="floating" collapsible="icon" aria-label="Workspace sidebar">
+      <SidebarHeader className="h-13 justify-center border-b border-sidebar-border px-3 group-data-[collapsible=icon]:px-0">
         <SidebarMenu>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
             <SidebarMenuButton
               tooltip="Contextant Overview"
               aria-label="Contextant Overview"
+              className="group-data-[collapsible=icon]:justify-center"
               render={<Link to="/" />}
               onClick={() => setOpenMobile(false)}
             >
               <span className="workspace-mark">
                 <Layers3 aria-hidden="true" />
               </span>
-              <span className="font-semibold tracking-tight">Contextant</span>
+              <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+                Contextant
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

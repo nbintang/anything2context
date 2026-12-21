@@ -63,6 +63,7 @@ import {
   safePath,
   resolveContextHome,
   exists,
+  createDashboardAuthStore,
 } from "@contextant/storage";
 import { dirname, isAbsolute, join } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
@@ -70,16 +71,29 @@ import { createHash, randomUUID } from "node:crypto";
 import { resolveAiSettings, scanSecrets } from "@contextant/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { backupRoutes } from "./backup-routes.js";
+import { configureDashboardAuth, dashboardAccess, type DashboardAccess } from "./dashboard-auth.js";
 
-export function startUiServer(
+export { dashboardAccess };
+
+export async function startUiServer(
   contextHome: string,
   uiRoot: string,
   port: number,
+  access = dashboardAccess(),
+  version = "development",
 ) {
-  const app = createApp(contextHome, uiRoot);
+  if (access.bind !== "127.0.0.1" && !access.origin)
+    throw new Error("Local UI must bind to 127.0.0.1.");
+  if (access.origin) {
+    const state = await createDashboardAuthStore(resolveContextHome(contextHome)).read();
+    if (!state.enabled || !state.password)
+      throw new Error("Set a dashboard password with ctxt auth set-password before starting remote UI.");
+  }
+  const app = createApp(contextHome, uiRoot, access, version);
   return new Promise<number>((resolve, reject) => {
     const server = serve(
-      { fetch: app.fetch, hostname: "127.0.0.1", port },
+      { fetch: app.fetch, hostname: access.bind, port },
       (info) => {
         server.off("error", reject);
         resolve(info.port);
@@ -100,7 +114,7 @@ function preview(before: string, after: string): string {
   return renderDiff(before, after) || "Perubahan akhir baris";
 }
 
-export function createApp(contextHome: string, uiRoot: string) {
+export function createApp(contextHome: string, uiRoot: string, access: DashboardAccess = { bind: "127.0.0.1" }, version = "development") {
   contextHome = resolveContextHome(contextHome);
   const stores = new Map<string, ReturnType<typeof createContextStore>>();
   const settings = createSettingsStore(contextHome);
@@ -132,32 +146,8 @@ export function createApp(contextHome: string, uiRoot: string) {
   }
   const app = new Hono();
 
-  app.use("*", async (c, next) => {
-    const url = new URL(c.req.url);
-    const host = c.req.header("host");
-    if (url.hostname !== "127.0.0.1" || (host && host !== url.host)) {
-      return c.text("Host tidak diizinkan.", 403);
-    }
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header(
-      "Content-Security-Policy",
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-    );
-    await next();
-  });
-
-  app.use("/api/*", async (c, next) => {
-    c.header("Cache-Control", "no-store");
-    const origin = c.req.header("origin");
-    const site = c.req.header("sec-fetch-site");
-    if (
-      (origin && origin !== new URL(c.req.url).origin) ||
-      (site && site !== "same-origin" && site !== "none")
-    ) {
-      return c.json({ error: "Origin tidak diizinkan." }, 403);
-    }
-    await next();
-  });
+  configureDashboardAuth(app, createDashboardAuthStore(contextHome), access);
+  app.route("/api", backupRoutes(contextHome, version));
 
   app.onError((error, c) => {
     if (error instanceof ContextStoreError)

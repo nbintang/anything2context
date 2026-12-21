@@ -13,6 +13,8 @@ const paths = {
   templates: "/templates",
   settings: "/settings",
   ai: "/settings/ai",
+  security: "/settings/security",
+  backup: "/settings/backup",
   project: "/projects/$projectId",
   context: "/projects/$projectId/context",
   resolved: "/projects/$projectId/context/resolved",
@@ -20,7 +22,9 @@ const paths = {
   projectSkills: "/projects/$projectId/skills",
   projectSettings: "/projects/$projectId/settings",
   projectAi: "/projects/$projectId/settings/ai",
-  export: "/projects/$projectId/settings/export",
+  legacyDownload: "/projects/$projectId/settings/download",
+  legacyExport: "/projects/$projectId/settings/export",
+  projectBackup: "/projects/$projectId/settings/backup",
 } as const;
 
 const root = createRootRoute({ component: App });
@@ -60,6 +64,8 @@ export const router = createRouter({
     route(paths.templates, "templates"),
     route(paths.settings, "settings"),
     route(paths.ai, "settings", "ai"),
+    route(paths.security, "settings", "security"),
+    route(paths.backup, "settings", "backup"),
     route(paths.project, "overview"),
     route(paths.context, "context"),
     route(paths.resolved, "resolved"),
@@ -67,7 +73,9 @@ export const router = createRouter({
     route(paths.projectSkills, "skills"),
     route(paths.projectSettings, "settings"),
     route(paths.projectAi, "settings", "ai"),
-    route(paths.export, "settings", "export"),
+    route(paths.legacyDownload, "settings", "backup"),
+    route(paths.legacyExport, "settings", "backup"),
+    route(paths.projectBackup, "settings", "backup"),
     route("$"),
   ]),
 });
@@ -96,7 +104,7 @@ export function workspaceLink({ id, page, file, skill, settingsTab }: Location) 
   };
   if (!id) {
     const to = page === "settings"
-      ? (settingsTab === "ai" ? paths.ai : paths.settings)
+      ? (settingsTab === "ai" ? paths.ai : settingsTab === "security" ? paths.security : settingsTab === "backup" ? paths.backup : paths.settings)
       : page === "skills" || page === "templates"
         ? paths[page]
         : paths.overview;
@@ -105,7 +113,7 @@ export function workspaceLink({ id, page, file, skill, settingsTab }: Location) 
   const to = isContextPage(page)
     ? paths[page]
     : page === "settings"
-      ? (settingsTab === "ai" ? paths.projectAi : settingsTab === "export" ? paths.export : paths.projectSettings)
+      ? (settingsTab === "ai" ? paths.projectAi : settingsTab === "backup" ? paths.projectBackup : paths.projectSettings)
       : page === "skills" ? paths.projectSkills : paths.project;
   return { to, params: { projectId: id }, search };
 }

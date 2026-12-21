@@ -9,14 +9,14 @@ Contextant is an open-source, local-first context manager for AI coding agents. 
 ## Features
 
 - **Context Management** — Manage project instructions and open Markdown directly from the sidebar.
-- **Visual Editor** — Edit context in Visual, Markdown, or Form mode. Review a diff before saving.
+- **Visual Editor** — Edit context in Visual or Markdown mode. Review a diff before saving.
 - **Context Inheritance** — Inherit global context and settings with explicit overrides.
 - **Context Profiles** — Switch between context configurations for different workflows.
 - **Reusable Context** — Share versioned context blocks across projects.
 - **Skills Management** — Discover sources, search packages, edit skill Markdown, and review ZIP conflicts.
 - **Context Validation** — Detect duplicate instructions, ambiguous overrides, and overlapping content.
 - **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
-- **Import & Export** — Import and export context and skill packages as independent resources.
+- **Backup & Restore** — Move one project or an entire portable Contextant installation with a reviewed ZIP restore.
 - **Repository Evidence & Handoff** — Draft a Memory Bank update from local evidence or generate an offline Markdown handoff.
 - **Privacy & Security** — Keep context local, protect credentials, and control private content.
 
@@ -173,9 +173,11 @@ Open **Project Settings → AI Providers** to configure the endpoint, test the c
 
 Choose **Enhance Project Context** from the project's Context menu to review root and nested documents in order. Approve each request before sending it, then review the diff before applying changes. You can skip any document.
 
-## Import & Export
+## Download & Import
 
-In **Settings → Export**, select **Context**, **Skills**, or both. The portable ZIP stores managed context in `.contextant/` and complete selected packages in `.agents/skills/`. Import a ZIP through the **Projects** menu and select the resources to restore. **Import Context** on the Export tab copies selected local agent instructions into `.contextant/` after preview.
+Use **Settings → Backup & Restore** for project backups and full application migration. Review the ZIP inventory, remap repository paths, then confirm the restore. See the [backup and migration guide](docs/14-backup-restore.md).
+
+In **Project Settings → Backup & Restore**, preview and download the current project's backup ZIP. Use the same tab to restore a backup. **Import Context** in **Project Settings → General** copies selected local agent instructions into `.contextant/` after preview. The Projects menu can still import legacy resource ZIPs.
 
 ```sh
 ctxt export --context-only --output context.zip
@@ -210,6 +212,10 @@ Preview `ctxt migrate --dir <project>` or use **Preview Legacy Migration** in Se
 | `ctxt projects` | List registered projects |
 | `ctxt profile use <name>` | Activate a context profile |
 | `ctxt export` | Export project Markdown |
+| `ctxt backup project` | Back up a registered project to ZIP |
+| `ctxt backup full` | Back up global data and registered projects to ZIP |
+| `ctxt backup inspect <zip>` | Validate and inspect a backup |
+| `ctxt restore <zip> --plan <json>` | Preview restore. Apply with the reviewed token |
 | `ctxt migrate` | Preview legacy context migration |
 | `ctxt handoff` | Print an offline Markdown handoff |
 | `ctxt ui` | Launch the local web interface |

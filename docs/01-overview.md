@@ -17,6 +17,8 @@ Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.co
 
 ## Prinsip
 
+Backup ZIP dapat membawa satu proyek atau seluruh data portabel Contextant. Proses restore menampilkan perubahan dan memungkinkan pemetaan ulang lokasi proyek. Lihat [panduan backup dan migrasi](14-backup-restore.md).
+
 | Prinsip           | Artinya                                                |
 | ----------------- | ------------------------------------------------------ |
 | Open source       | Kode terbuka berlisensi MIT                            |

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  ArrowDownToLine,
+  Download,
   BookOpen,
   Ellipsis,
   FolderSearch,
@@ -387,7 +387,7 @@ export function ProjectSkills({
       if (!response.ok)
         throw new Error(
           (await response.json().catch(() => null))?.error ??
-            "Skill export failed.",
+            "Skill download failed.",
         );
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
@@ -460,14 +460,14 @@ export function ProjectSkills({
                   disabled={busy || !rows.length}
                   onClick={() => download()}
                 >
-                  <ArrowDownToLine /> Export Skills
+                  <Download aria-hidden="true" /> Download Skills
                 </DropdownMenuItem>
                 {selected.length > 0 && (
                   <DropdownMenuItem
                     disabled={busy}
                     onClick={() => download(selected)}
                   >
-                    Export Selected Skills
+                    <Download aria-hidden="true" /> Download Selected Skills
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onClick={() => setConfiguring(true)}>
@@ -708,7 +708,7 @@ export function ProjectSkills({
                           disabled={busy || !!row.issues.length}
                           onClick={() => download([row.path])}
                         >
-                          Export
+                          <Download aria-hidden="true" /> Download
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() =>
@@ -720,8 +720,8 @@ export function ProjectSkills({
                           }
                         >
                           {selected.includes(row.path)
-                            ? "Deselect for export"
-                            : "Select for export"}
+                            ? "Deselect for download"
+                            : "Select for download"}
                         </DropdownMenuItem>
                         {data.destinations.includes(row.source) && (
                           <DropdownMenuItem

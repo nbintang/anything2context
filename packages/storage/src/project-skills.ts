@@ -164,7 +164,7 @@ async function settings(project: string) {
   };
 }
 
-async function readPackageResources(
+export async function readPackageResources(
   project: string,
   path: string,
   budget: { bytes: number; files: number },
@@ -1872,14 +1872,48 @@ export async function exportSkillPackages(
           }),
         )
       : await selectedPackages(project);
+  return skillArchiveResources(packages, includePrivate);
+}
+
+export async function portableProjectSkillPackages(project: string, includePrivate = false) {
+  const { policy } = await settings(project);
+  const managed = await inventory(project, [], false, [canonicalSkillSource]);
+  const selected = !policy && managed.detected.length
+    ? selectInventoryPackages(managed) : await selectedPackages(project);
+  const packages = new Map<string, Package>();
+  const warnings = managed.errors.map(({ path, error }) => path + " — " + error);
+  for (const source of managed.detected)
+    if (source.error) warnings.push(source.path + " — " + source.error);
+  for (const [name, group] of identicalGroups(managed.packages)) {
+    if (group.every(({ hash }) => hash === group[0]!.hash)) packages.set(name, group[0]!);
+    else warnings.push("Conflicting managed skill packages omitted: " + name);
+  }
+  const selectedNames = new Set<string>();
+  for (const item of selected) {
+    const local = packages.get(item.skill.name);
+    if (local && local.hash !== item.hash) {
+      warnings.push("Kept the managed skill package and excluded its conflicting external source: " + item.path);
+      continue;
+    }
+    packages.set(item.skill.name, item);
+    selectedNames.add(item.skill.name);
+  }
+  return { ...skillArchiveResources([...packages.values()], includePrivate), selectedNames, hasPolicy: Boolean(policy), warnings };
+}
+
+function skillArchiveResources(packages: Package[], includePrivate: boolean) {
   let skipped = 0;
+  const omitted: { name: string; reason: "private" | "unsafe" }[] = [];
   const resources = packages.flatMap((item) => {
-    if (item.skill.metadata.visibility === "private" && !includePrivate)
+    if (item.skill.metadata.visibility === "private" && !includePrivate) {
+      omitted.push({ name: item.skill.name, reason: "private" });
       return [];
+    }
     try {
       checkResources(item);
     } catch {
       skipped++;
+      omitted.push({ name: item.skill.name, reason: "unsafe" });
       return [];
     }
     const base = canonicalSkillSource + "/" + item.skill.name + "/";
@@ -1888,17 +1922,19 @@ export async function exportSkillPackages(
         path: base + directory + "/",
         bytes: Buffer.alloc(0),
         mode: 0o755,
+        modified: 0,
         directory: true,
       })),
       ...item.files.map((file) => ({
         path: base + file.path,
         bytes: file.bytes,
         mode: file.mode,
+        modified: file.modified ?? 0,
         directory: false,
       })),
     ];
   });
-  return { resources, skipped };
+  return { resources, skipped, omitted };
 }
 
 export async function distributeProjectSkills(

@@ -2,6 +2,8 @@
 
 ## Canonical directories
 
+Markdown and YAML remain the source of truth during migration. Backup ZIPs carry the original portable files and a versioned JSON manifest. The manifest keeps stable project IDs and remapping hints for project registration. See the [backup format](14-backup-restore.md#format-v1).
+
 ```text
 ~/.contextant/
 ├── preferences.md
@@ -24,6 +26,8 @@
 Global setup is independent of project initialization. `--home`, then `CONTEXTANT_HOME`, then the platform home directory determine global storage. Project discovery selects the nearest parent containing project `.contextant/`. Context discovery walks Markdown in each scope, excluding hidden directories and reserved storage such as profiles, skills, templates, rules, snapshots, history, private data, and cache. Folders organize a scope's documents. Nested IDs use paths such as `backend/api`. Global and project context resolve as separate layers.
 
 ## Configuration
+
+Dashboard authentication stores installation-wide state under `private/dashboard-auth/auth.json` inside the Contextant home. It has its own `schema_version` and stays outside portable settings, project data, and archives. See [dashboard security](13-dashboard-security.md).
 
 Configuration files carry `schema_version: 1`. The Settings forms edit supported fields and preserve custom keys. Global AI settings use `~/.contextant/ai/providers.yaml` and project AI settings use `.contextant/ai.yaml`. When a scope already uses `settings.ai` in `config.yaml` and has no dedicated AI file, the form updates the existing configuration in place. Legacy `targets` and `settings.agent_global_targets` settings no longer control export. Existing YAML remains intact. The general resolver consumes:
 

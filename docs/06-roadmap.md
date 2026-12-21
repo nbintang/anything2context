@@ -22,6 +22,10 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 
 ### Status dan batas keamanan
 
+- Backup ZIP proyek dan aplikasi tersedia dengan pratinjau restore, pemetaan ulang directory dan snapshot lokal. Lihat [panduan backup](14-backup-restore.md). Enkripsi tetap direncanakan untuk rilis berikutnya.
+
+- Dashboard dilindungi autentikasi administrator tunggal. Mode loopback tetap kompatibel dengan home lama. Deployment remote memerlukan konfigurasi HTTPS dan proxy tepercaya. Lihat [dashboard security](13-dashboard-security.md).
+
 - Sudah tersedia: resolver Global/Project, unduhan dan impor ZIP Markdown proyek, editor lokal, registrasi proyek melalui path, discovery skills dan migrasi sumber lama.
 - Sidebar editor mendukung registrasi dan inisialisasi dari path, pergantian proyek, rename, relokasi, dan penghapusan registrasi. Pilihan aktif disimpan per home berdasarkan ID proyek. Tujuh profil didukung melalui UI dan CLI. Blok reusable memakai pin versi eksak, validasi visibility, dan notifikasi versi pada sidebar proyek. Rilis menunggu verifikasi matriks platform.
 - Windows dan Ubuntu 24.04 (WSL) sudah lulus suite Node 26.14.0 dan skenario editor Playwright. Paket CLI juga berjalan pada Node 26.13.0 di kedua platform. Hasil macOS masih diperlukan untuk menutup gerbang v0.3.

@@ -23,3 +23,6 @@ export * from "./project-skills.js";
 
 export { importInstructions } from "./instruction-import.js";
 export type { ResourceMode } from "./project-archive.js";
+export { collectBackup, inspectBackup, backupName, maxBackupUploadBytes } from "./backup-archive.js";
+export { previewRestore, applyRestore, recoverRestore } from "./backup-restore.js";
+export { createDashboardAuthStore, DashboardAuthError, verifyDashboardPassword } from "./dashboard-auth.js";

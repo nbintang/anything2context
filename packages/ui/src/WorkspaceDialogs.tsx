@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { FileArchive, FolderOpen, Trash2 } from "lucide-react";
+import { FolderOpen, Trash2, Upload } from "lucide-react";
 import { formatContextName } from "@contextant/core/context-name";
 import {
   AlertDialog,
@@ -147,7 +147,6 @@ export function ImportProjectDialog({
         <FieldGroup className="gap-4">
           <Field>
             <FieldLabel htmlFor="project-import-file">
-              <FileArchive aria-hidden="true" className="size-4 text-primary" />
               Project ZIP
             </FieldLabel>
             <Input
@@ -168,7 +167,7 @@ export function ImportProjectDialog({
               }}
             />
             <FieldDescription>
-              Use the ZIP downloaded from a project's Export settings.
+              Choose a legacy resource ZIP. For a backup ZIP, use Backup &amp; Restore.
             </FieldDescription>
           </Field>
           <Field>
@@ -201,7 +200,7 @@ export function ImportProjectDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={busy || !archive || !name.trim() || !context && !skills}>
-              {busy && <Spinner data-icon="inline-start" />}
+              {busy ? <Spinner data-icon="inline-start" /> : <Upload data-icon="inline-start" aria-hidden="true" />}
               {busy ? "Importing…" : "Import and open"}
             </Button>
           </DialogFooter>

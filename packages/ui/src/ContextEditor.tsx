@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useState, type Ref } from "react";
-import { Braces, Eye, ListChecks, Save } from "lucide-react";
+import { Braces, Eye, Save } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -20,7 +20,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FullEditor } from "@/components/templates/full-editor";
-import { ContextForm } from "./ContextForm";
 import { contextRequest, type ContextSource } from "./context-api";
 
 import { BuilderWizard } from "./BuilderWizard";
@@ -40,7 +39,7 @@ export function ContextEditor({
   const url = api("context", projectId, { path });
   const [source, setSource] = useState<ContextSource>();
   const [draft, setDraft] = useState("");
-  const [mode, setMode] = useState<"visual" | "markdown" | "form">("visual");
+  const [mode, setMode] = useState<"visual" | "markdown">("visual");
   const [load, setLoad] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -185,8 +184,7 @@ export function ContextEditor({
               variant="outline"
               value={[mode]}
               onValueChange={([next]) => {
-                if (next === "visual" || next === "markdown" || next === "form")
-                  setMode(next);
+                if (next === "visual" || next === "markdown") setMode(next);
               }}
             >
               <ToggleGroupItem value="visual">
@@ -195,17 +193,12 @@ export function ContextEditor({
               <ToggleGroupItem value="markdown">
                 <Braces data-icon="inline-start" /> Markdown
               </ToggleGroupItem>
-              <ToggleGroupItem value="form">
-                <ListChecks data-icon="inline-start" /> Form
-              </ToggleGroupItem>
             </ToggleGroup>
             <p className="text-sm text-muted-foreground" role="status">
               {dirty ? "Draf belum disimpan" : notice}
             </p>
           </div>
-          {mode === "form" ? (
-            <ContextForm body={draft} onChange={setDraft} />
-          ) : mode === "markdown" ? (
+          {mode === "markdown" ? (
             <Field>
               <FieldLabel className="sr-only" htmlFor="markdown">
                 Isi Markdown

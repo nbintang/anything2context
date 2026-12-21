@@ -50,6 +50,8 @@ pnpm ui
 
 ## 5. Server lokal
 
+Untuk mengatur password dashboard, memulihkan akses atau menjalankan server di balik reverse proxy HTTPS, ikuti [panduan keamanan dashboard](13-dashboard-security.md).
+
 Hono menyajikan build UI dan API dari alamat loopback yang sama. API memakai revisi file untuk mencegah penimpaan perubahan yang dibuat setelah dokumen dibuka.
 
 ## 6. MCP (saat fase MCP tiba)
