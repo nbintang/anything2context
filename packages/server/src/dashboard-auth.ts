@@ -92,6 +92,7 @@ export function configureDashboardAuth(
   let revision: string | undefined;
   let failures = 0;
   let cooldownUntil = 0;
+  let nextCooldownSeconds = 30;
   let busy = false;
 
   function client(c: Context) {
@@ -151,6 +152,7 @@ export function configureDashboardAuth(
     if (state.revision !== revision) {
       failures = 0;
       cooldownUntil = 0;
+      nextCooldownSeconds = 30;
       revision = state.revision;
     }
     const now = Date.now();
@@ -229,16 +231,19 @@ export function configureDashboardAuth(
       if (!input || typeof input !== "object" || Array.isArray(input))
         return c.json({ error: "Invalid authentication request." }, 400);
 
-      if (busy || Date.now() < cooldownUntil) {
-        c.header(
-          "Retry-After",
-          String(Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000))),
-        );
+      const retryAfter = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      if (retryAfter > 0) {
+        c.header("Retry-After", String(retryAfter));
         return c.json(
           { error: "Too many authentication attempts. Try again shortly." },
           429,
         );
       }
+      if (busy)
+        return c.json(
+          { error: "Authentication is busy. Try again shortly." },
+          429,
+        );
       busy = true;
       try {
         const passwordCheck =
@@ -255,15 +260,24 @@ export function configureDashboardAuth(
             failures++;
             console.warn("Dashboard auth: credentials rejected.");
             if (failures === 5) {
-              cooldownUntil = Date.now() + 30_000;
+              cooldownUntil = Date.now() + nextCooldownSeconds * 1000;
+              c.header("Retry-After", String(nextCooldownSeconds));
+              nextCooldownSeconds = Math.min(nextCooldownSeconds * 2, 120);
               failures = 0;
               console.warn(
                 "Dashboard auth: temporary authentication cooldown.",
+              );
+              return c.json(
+                {
+                  error: "Too many authentication attempts. Try again shortly.",
+                },
+                429,
               );
             }
             return c.json({ error: "Invalid password." }, 401);
           }
           failures = 0;
+          nextCooldownSeconds = 30;
         }
         if (action === "login") {
           if ((await store.read()).revision !== state.revision)

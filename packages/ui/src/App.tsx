@@ -25,6 +25,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ContextWorkspace } from "./ContextWorkspace";
+import { MySkills } from "./MySkills";
+import { AgentSources } from "./AgentSources";
+import { Discover } from "./Discover";
 import { ProjectSkills } from "./ProjectSkills";
 import { SkillEditor } from "./SkillEditor";
 import { ProjectEnhancement } from "./ProjectEnhancement";
@@ -45,7 +48,6 @@ import {
   ProjectOverview,
   ResolvedContextView,
   Retry,
-  SkillsPage,
   TemplateLibrary,
   WorkspaceOverview,
   type WorkspaceData,
@@ -161,12 +163,7 @@ export default function App() {
     shouldLoadData ? api("resolved", location.id) : undefined,
     viewRefresh,
   );
-  const skills = useResource<Pick<WorkspaceData, "skills">>(
-    started && !unavailable && location.page === "skills" && !location.id
-      ? api("skills", location.id)
-      : undefined,
-    viewRefresh,
-  );
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -437,13 +434,24 @@ export default function App() {
         <ProjectSkills key={record.id} id={record.id} open={(skill) => navigate({ id: record.id, page: "skills", skill })} />
       );
     if (location.page === "skills")
-      return (
-        <div className="flex flex-col gap-5">
-          {skills.data ? <SkillsPage
-            data={skills.data}
-            goSettings={() => navigate({ ...location, page: "settings" })}
-          /> : waitForScope(skills.error)}
-        </div>
+      return location.skill ? (
+        <SkillEditor
+          key={JSON.stringify([location.skill, location.file, location.preview])}
+          managed id="" path={location.skill} file={location.file} initialPreview={location.preview}
+          onDirtyChange={setDirty} draftHandle={draft}
+          back={() => navigate({ id: "", page: "skills" })}
+          openFile={(file) => navigate({ id: "", page: "skills", skill: location.skill, file })}
+          openSkill={(skill) => navigate({ id: "", page: "skills", skill })}
+        />
+      ) : (
+        <SkillsLibrary
+          projectId={activeId}
+          refresh={viewRefresh}
+          scrollRef={content}
+          refreshed={reloadView}
+          openProject={(id, skill) => navigate({ id, page: "skills", skill })}
+          open={(skill, preview) => navigate({ id: "", page: "skills", skill, preview })}
+        />
       );
     return null;
   }
@@ -592,6 +600,7 @@ export default function App() {
           </header>
           <div
             ref={content}
+            data-slot="workspace-content"
             className="min-h-0 flex-1 overflow-auto"
           >
             <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-5 px-4 py-5 sm:px-7 lg:px-9 lg:py-7">
@@ -758,5 +767,44 @@ export default function App() {
         </AlertDialog>
       </SidebarProvider>
     </Toaster>
+  );
+}
+
+function SkillsLibrary({
+  refreshed,
+  ...props
+}: React.ComponentProps<typeof MySkills> & { refreshed: () => void }) {
+  const [tab, setTab] = useState("mine");
+  const [visitedDiscover, setVisitedDiscover] = useState(false);
+  return (
+    <Tabs value={tab} onValueChange={(value) => {
+      if (value === "discover") setVisitedDiscover(true);
+      setTab(value);
+    }} className="gap-5">
+      <TabsList variant="line" aria-label="Skills Library">
+        <TabsTrigger value="mine">My Skills</TabsTrigger>
+        <TabsTrigger value="sources">Agent Sources</TabsTrigger>
+        <TabsTrigger value="discover">Discover</TabsTrigger>
+      </TabsList>
+      <TabsContent value="mine">
+        <MySkills {...props} />
+      </TabsContent>
+      <TabsContent value="sources">
+        <AgentSources
+          key={props.projectId}
+          projectId={props.projectId}
+          scrollRef={props.scrollRef}
+          refreshed={refreshed}
+          view={(name) => {
+            if (name) props.open(name, true);
+            else setTab("mine");
+          }}
+        />
+      </TabsContent>
+      <TabsContent value="discover" keepMounted>
+        {visitedDiscover && <Discover active={tab === "discover"} refreshed={refreshed}
+          view={(name) => props.open(name, true)} />}
+      </TabsContent>
+    </Tabs>
   );
 }

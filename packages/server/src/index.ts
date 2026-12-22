@@ -71,6 +71,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { resolveAiSettings, scanSecrets } from "@contextant/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { managedSkillRoutes } from "./managed-skill-routes.js";
 import { backupRoutes } from "./backup-routes.js";
 import { configureDashboardAuth, dashboardAccess, type DashboardAccess } from "./dashboard-auth.js";
 
@@ -148,6 +149,7 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
 
   configureDashboardAuth(app, createDashboardAuthStore(contextHome), access);
   app.route("/api", backupRoutes(contextHome, version));
+  app.route("/api/managed-skills", managedSkillRoutes(contextHome));
 
   app.onError((error, c) => {
     if (error instanceof ContextStoreError)

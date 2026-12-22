@@ -41,4 +41,59 @@ The server binds AI pre-flight approval to the project, source revision, endpoin
 
 ## Existing and future integrations
 
-The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. No bidirectional sync or MCP implementation existed to preserve. Future MCP callers can use `loadWorkspace` with explicit project identity and consume the same source-aware resolution and skills. Authentication for remote access, automatic registry downloads, versioned skill dependency installation, Git integration and remaining scope layers are not implemented. Agent directories are discovery candidates. Distribution writes the shared package convention without assuming native support in any given agent version.
+The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. No bidirectional sync or MCP implementation existed to preserve. Future MCP callers can use `loadWorkspace` with explicit project identity and consume the same source-aware resolution and skills. Versioned skill dependency installation, Git integration and remaining scope layers are not implemented. Agent directories are discovery candidates. Distribution writes the shared package convention without assuming native support in any given agent version.
+
+## My Skills
+
+The dashboard's Skills Library lists managed packages under `skills/`, the active project's skill inventory, and the configured global source. Configured packages have a read-only preview. The project resolver and dashboard share source discovery. Organization and provenance use versioned files under
+`managed-skill-metadata/`. Reviewed deletions go to `managed-skill-trash/`.
+Replaced packages and removed resources are retained under
+`managed-skill-recovery/`. These directories are reserved from context loading.
+
+Configured external global sources continue to serve resolution. My Skills
+imports copy selected packages into managed storage. Full backups distinguish
+managed packages from configured external packages. Restore keeps recovered
+external copies under `managed-skill-recovery/external-skills/`.
+
+ZIP, folder, and public GitHub import supply candidates to the same validation,
+conflict review, and managed storage code. GitHub imports pin the fetched ZIP to
+a resolved commit and require no credentials. Validation reports structural,
+file, and content findings. Imported scripts remain passive files.
+
+## Agent Sources
+
+Agent Sources starts discovery when its tab opens. Storage probes executable
+paths without running agents. A separate bounded scan reads manifests and
+stats supporting files. It reads package contents for preview, comparison when
+needed, and reviewed import. The detected inventory compares canonical
+locations against managed packages, the active project's skills, and the
+configured global source.
+
+Custom paths and disabled sources live in the local, versioned
+`agent-sources.yaml` preferences file. Package reads accept IDs from the latest
+scan and revalidate the source. The existing managed import API accepts these
+IDs, rereads their contents when applying a review, and writes through the
+same validation, revision checks, and replacement backups used for ZIP and
+folder imports. Local source paths stay out of portable provenance.
+
+The definition registry recognizes Claude Code, Codex CLI, Cursor, Gemini CLI,
+GitHub Copilot CLI, and OpenCode by executable evidence. It treats
+`~/.agents/skills` as shared, and the Codex legacy and Cursor user directories as
+compatibility candidates. Scans respect local absolute overrides for
+`CODEX_HOME`, `GEMINI_CLI_HOME`, and `XDG_CONFIG_HOME`. A directory can remain
+available after its agent has been removed.
+
+## Discover
+
+The standalone registry crawler stores public source observations and emits a
+versioned manifest and content-addressed JSON snapshot. Core owns the shared
+schema, path rules, and skill parser. The local dashboard validates catalog
+metadata, size, and checksum before replacing `cache/discover.snapshot`
+atomically. Storage builds a MiniSearch index once per loaded catalog version.
+Search and relationship checks use the local catalog and managed inventory.
+
+Discover uses the managed skills API under the existing dashboard access
+controls. A catalog ID and commit identify the package to retrieve. Storage
+resolves the reference from the validated cache and hands the pinned archive
+candidate to the same review, validation, and persistence pipeline as manual
+GitHub imports. The registry catalog and search index are derived data.

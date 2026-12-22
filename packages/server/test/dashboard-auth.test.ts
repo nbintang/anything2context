@@ -204,20 +204,34 @@ it("revokes previous sessions on change, explicit revocation and a local state c
 
 it("temporarily cools down repeated failures and clears the cooldown after recovery", async () => {
   await setup();
-  const now = Date.now();
+  let now = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(now);
-  for (let n = 0; n < 5; n++)
-    expect((await login(replacement)).status).toBe(401);
-  const limited = await login();
-  expect(limited.status).toBe(429);
-  expect(limited.headers.get("retry-after")).toBe("30");
-  clock.mockReturnValue(now + 30_001);
+  async function exhaustAttempts(seconds: number) {
+    for (let n = 0; n < 4; n++) {
+      const rejected = await login(replacement);
+      expect(rejected.status).toBe(401);
+      expect(rejected.headers.get("retry-after")).toBeNull();
+    }
+    const limited = await login(replacement);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe(String(seconds));
+    clock.mockReturnValue(now + 1000);
+    const blocked = await login();
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).toBe(String(seconds - 1));
+    now += seconds * 1000;
+    clock.mockReturnValue(now);
+  }
+  for (const seconds of [30, 60, 120, 120]) await exhaustAttempts(seconds);
   expect((await login()).status).toBe(200);
-  for (let n = 0; n < 5; n++)
+  await exhaustAttempts(30);
+  for (let n = 0; n < 4; n++)
     expect((await login(replacement)).status).toBe(401);
+  expect((await login(replacement)).headers.get("retry-after")).toBe("60");
   const store = createDashboardAuthStore(home);
   await store.setPassword(await store.read(), replacement);
-  expect((await login(replacement)).status).toBe(200);
+  for (let n = 0; n < 4; n++) expect((await login()).status).toBe(401);
+  expect((await login()).headers.get("retry-after")).toBe("30");
 }, 20_000);
 
 it("requires configured HTTPS and the configured socket peer in remote mode", async () => {

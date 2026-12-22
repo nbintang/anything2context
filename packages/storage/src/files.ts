@@ -1,3 +1,5 @@
+import { boundedResponseBytes, DownloadError } from "@contextant/core/github-zip";
+import { rememberZipPath, ZipError } from "@contextant/core/skill-zip";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import {
@@ -10,8 +12,15 @@ import {
   sep,
 } from "node:path";
 
+export { isExcludedArchiveSegment, isUnsafeArchiveSegment } from "@contextant/core";
+
 /** Direktori yang tidak pernah diperiksa saat mencari file konteks. */
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", ".git"]);
+
+export function isMarkdownDiscoveryDirectory(name: string) {
+  return (!name.startsWith(".") || name === ".contextant") &&
+    !SKIPPED_DIRS.has(name);
+}
 
 export async function findMarkdownFiles(
   root: string,
@@ -37,10 +46,7 @@ export async function findMarkdownFiles(
     for (const entry of entries) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name.startsWith(".") && entry.name !== ".contextant") {
-          continue;
-        }
-        if (SKIPPED_DIRS.has(entry.name)) continue;
+        if (!isMarkdownDiscoveryDirectory(entry.name)) continue;
         await walk(full);
       } else if (entry.isFile() && extension.test(entry.name)) {
         files.push(full);
@@ -118,73 +124,23 @@ export async function safePath(root: string, target = root): Promise<string> {
   return path;
 }
 
-export const maxArchiveFiles = 5_000;
-export const maxArchiveBytes = 64 * 1024 * 1024;
-const skipped = new Set([
-  ".git",
-  ".hg",
-  ".svn",
-  ".ssh",
-  ".aws",
-  ".gnupg",
-  "node_modules",
-  "dist",
-  "build",
-  "out",
-  "coverage",
-  ".cache",
-  "cache",
-  ".next",
-  ".pnpm-store",
-  "private",
-  "credentials",
-  "secrets",
-]);
-const sensitive =
-  /^(?:\.env(?:\.|$)|credentials?(?:[._-]|$)|secrets?(?:[._-]|$))/i;
-const unsafeSegment =
-  /[<>:"/\\|?*]|[. ]$|^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i;
+export { decodeMarkdown, maxArchiveFiles, maxArchiveBytes } from "@contextant/core/skill-zip";
 
-export function isExcludedArchiveSegment(segment: string): boolean {
-  return skipped.has(segment.toLowerCase()) || sensitive.test(segment);
-}
-
-export function isUnsafeArchiveSegment(segment: string): boolean {
-  return (
-    !segment ||
-    unsafeSegment.test(segment) ||
-    Array.from(segment).some((character) => character.charCodeAt(0) < 32)
-  );
-}
-
-export function rememberArchivePath(
-  paths: Map<string, string>,
-  segments: string[],
-  directory = false,
-) {
-  for (let i = 1; i <= segments.length; i++) {
-    const isDirectory = directory || i < segments.length;
-    const path = segments.slice(0, i).join("/");
-    const entry = isDirectory ? path + "/" : path;
-    const portable = path.normalize("NFC").toLowerCase();
-    const previous = paths.get(portable);
-    if (previous !== undefined && (previous !== entry || !isDirectory))
-      throw new ContextStoreError(
-        422,
-        `Conflicting archive path: ${segments.join("/")}`,
-      );
-    paths.set(portable, entry);
+export function rememberArchivePath(paths: Map<string, string>, segments: string[], directory = false) {
+  try {
+    rememberZipPath(paths, segments, directory);
+  } catch (error) {
+    if (error instanceof ZipError) throw new ContextStoreError(error.status, error.message);
+    throw error;
   }
 }
 
-export function decodeMarkdown(bytes: Uint8Array): string {
-  const encoding =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? "utf-16be"
-        : "utf-8";
-  const source = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-  if (source.includes("\0")) throw new Error("Unexpected NUL");
-  return source;
+export async function readBoundedBody(response: Response, limit: number, message = "GitHub response exceeds import limits.") {
+  try {
+    const bytes = await boundedResponseBytes(response, limit, message);
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  } catch (error) {
+    if (error instanceof DownloadError) throw new ContextStoreError(error.status, error.message);
+    throw error;
+  }
 }

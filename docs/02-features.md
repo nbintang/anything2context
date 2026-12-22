@@ -81,6 +81,15 @@ Contextant mengelola enam tahapan siklus hidup konteks: **Develop → Organize �
 
 ## C. Skills Manager
 
+- **Skills Library → My Skills** mengelola paket internal di direktori `skills/` dalam Contextant home. Inventaris juga menampilkan skill dari proyek aktif dan sumber global yang dikonfigurasi dalam daftar yang sama. Skill proyek dibuka di editor proyek asal. Inventaris mendukung pencarian, filter, pilihan list/grid, validasi, dan operasi massal.
+- Editor paket mencakup file pendukung, diff sebelum simpan, pemeriksaan revisi, dan pemulihan dari Trash. Impor ZIP, folder lokal, dan repositori GitHub publik memakai pratinjau serta pemeriksaan konflik yang sama. Ekspor ZIP tersedia untuk satu paket, pilihan, atau seluruh library.
+- **Skills Library → Agent Sources** mendeteksi executable dan direktori skill pengguna secara terpisah. Kelola direktori lokal melalui **Manage Sources**, periksa paket dalam pratinjau baca-saja, lalu tinjau impor ke My Skills untuk satu atau beberapa paket. Penghapusan sumber hanya menghapus referensinya.
+
+- **Skills Library → Discover** mencari katalog publik melalui indeks lokal.
+  Katalog yang sudah disinkronkan tetap dapat dicari saat offline. Pratinjau
+  paket dan impor yang ditinjau mengambil revisi GitHub yang tercatat. Endpoint
+  publik menunggu publikasi registry.
+
 - Toolbar Skills proyek menyatukan pencarian dengan filter status, serta pilihan sumber dengan pengurutan. Workspace Skills juga menyediakan pengaturan sumber dan tautan langsung ke editor paket.
 - Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
 - Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.

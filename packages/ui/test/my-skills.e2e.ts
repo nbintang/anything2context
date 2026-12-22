@@ -1,0 +1,190 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+
+test("My Skills manages a local package through validation, export and Trash", async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "contextant-my-skills-"));
+  const home = join(root, "home");
+  const cli = fileURLToPath(
+    new URL("../../contextant/dist/cli.js", import.meta.url),
+  );
+  const child = spawn(
+    process.execPath,
+    [cli, "ui", "--home", home, "--port", "0"],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  try {
+    const lines = createInterface({ input: child.stdout });
+    const [line] = await once(lines, "line", {
+      signal: AbortSignal.timeout(10_000),
+    });
+    lines.close();
+    const url = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0];
+    expect(url).toBeTruthy();
+    await page.goto(url + "/skills");
+    await expect(
+      page.getByRole("heading", { name: "My Skills" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Project Skills", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByText("No skills yet")).toBeVisible();
+    const project = join(root, "fixture-project");
+    const packagePath = join(project, ".agents", "skills", "project-review");
+    await mkdir(packagePath, { recursive: true });
+    await writeFile(
+      join(packagePath, "SKILL.md"),
+      "---\nname: project-review\ndescription: Project review skill\n---\n",
+    );
+    const registered = await page.request.post(url + "/api/project-records", {
+      data: { name: "Fixture Project", path: project, initialize: true },
+    });
+    expect(registered.status()).toBe(201);
+    await page.reload();
+    await expect(page.getByText("No skills yet")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "project-review", exact: true }),
+    ).toHaveCount(0);
+    const { id } = await registered.json();
+    await page.request.put(url + "/api/active-project", {
+      data: { projectId: id },
+    });
+    await page.reload();
+    await expect(
+      page.getByText("Fixture Project · .agents/skills"),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "project-review", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/skills\?skill=/);
+    await page.goto(url + "/skills");
+    await expect(
+      page.getByRole("button", { name: "project-review", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "New Skill" }).click();
+    await page.getByLabel("Skill name").fill("review");
+    await page
+      .getByLabel("Description", { exact: true })
+      .fill("Review changes");
+    await page.getByRole("button", { name: "Create Skill" }).click();
+    await expect(page.getByText("Review changes")).toBeVisible();
+    await page.getByRole("button", { name: "Validate Managed" }).click();
+    await expect(page.getByText("Checked 1 packages.")).toBeVisible();
+    await page.getByRole("button", { name: "Grid view" }).click();
+    await page.getByRole("checkbox", { name: "Select review" }).check();
+    await page.getByRole("button", { name: "Export Selected" }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export ZIP" }).click();
+    const exported = await download;
+    expect(exported.suggestedFilename()).toBe("contextant-skills.zip");
+    const zip = await readFile(await exported.path());
+    await page.getByRole("button", { name: "review", exact: true }).click();
+    await expect(page.getByRole("button", { name: "New File" })).toBeVisible();
+    await page.getByRole("button", { name: "New File" }).click();
+    await page.getByLabel("Package-relative path").fill("notes.txt");
+    await page.getByRole("button", { name: "Review Changes" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "New File" })
+      .click();
+    await expect(page.getByRole("button", { name: "notes.txt" })).toBeVisible();
+    expect(
+      await readFile(join(home, "skills", "review", "notes.txt"), "utf8"),
+    ).toBe("");
+    await page.goto(url + "/skills");
+    await page.getByRole("button", { name: "Actions for review" }).click();
+    await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+    await page.getByRole("button", { name: "Review Changes" }).click();
+    await page
+      .getByRole("button", { name: "Move to Trash", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "review", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "project-review", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Trash", exact: true }).click();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await page.getByRole("button", { name: "Review Changes" }).click();
+    await page.getByRole("button", { name: "Restore Skill" }).click();
+    await expect(page.getByText("Review changes")).toBeVisible();
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByLabel("ZIP archive", { exact: true }).setInputFiles({
+      name: "review.zip",
+      mimeType: "application/zip",
+      buffer: zip,
+    });
+    await page.getByRole("button", { name: "Find Packages" }).click();
+    await page
+      .getByRole("combobox", { name: "Import decision for review" })
+      .click();
+    await page.getByRole("option", { name: "Keep both", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Import Selected Packages" })
+      .click();
+    await expect(page.getByText("review-copy", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(
+      page.getByRole("button", { name: "review-copy", exact: true }),
+    ).toBeVisible();
+    const configure = (path: string) =>
+      writeFile(
+        join(home, "config.yaml"),
+        "schema_version: 1\nsettings:\n  skill_source: " +
+          JSON.stringify(path) +
+          "\n",
+      );
+    await configure(join(project, ".agents", "skills"));
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "project-review", exact: true }),
+    ).toHaveCount(1);
+
+    const external = join(root, "external");
+    await mkdir(join(external, "review"), { recursive: true });
+    await mkdir(join(external, "broken"), { recursive: true });
+    await writeFile(
+      join(external, "review", "SKILL.md"),
+      "---\nname: review\ndescription: External reference\n---\n",
+    );
+    await writeFile(
+      join(external, "broken", "SKILL.md"),
+      "# Missing frontmatter",
+    );
+    await configure(external);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "review", exact: true }),
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole("button", { name: "broken", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByText("External reference", { exact: true })
+      .locator("..")
+      .getByRole("button", { name: "review", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog").getByText("Configured source · Read-only"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("dialog").getByText(/description: External reference/),
+    ).toBeVisible();
+  } finally {
+    if (child.exitCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+});

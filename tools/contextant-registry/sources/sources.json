@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "seeds": [
+    "anthropics/skills",
+    "vercel-labs/agent-skills",
+    "openai/skills"
+  ],
+  "community": [],
+  "lists": [],
+  "exclusions": [],
+  "categories": {}
+}

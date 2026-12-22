@@ -46,6 +46,7 @@ import {
   portableProjectSkillPackages,
   readPackageResources,
 } from "./project-skills.js";
+import { managedRoot } from "./managed-skills.js";
 import { globalSkillDirectory } from "./workspace.js";
 
 export { maxProjectImportBytes as maxBackupUploadBytes };
@@ -112,7 +113,7 @@ export function backupDirectory(file: ReturnType<typeof archiveFile>) {
   const parts = file.name.split("/");
   if (
     !file.dependency &&
-    ((parts[0] === "skills" &&
+    (((parts[0] === "skills" || (file.scope === "global" && parts[0] === "external-skills")) &&
       parts.length >= 3 &&
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1]!)) ||
       parts.every(contextFolder))
@@ -331,9 +332,7 @@ export async function collectBackup(
         }
   }
 
-  async function collectGlobalSkills() {
-    const source = await globalSkillDirectory(home);
-    if (!source) return;
+  async function collectGlobalSkills(source: string, kind: "skills" | "external-skills") {
     if (!(await exists(source))) {
       warning("Configured global skill directory is unavailable.");
       return;
@@ -345,7 +344,7 @@ export async function collectBackup(
         !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.name)
       )
         continue;
-      const base = "skills/" + entry.name + "/";
+      const base = kind + "/" + entry.name + "/";
       let resources;
       let isPrivate = false;
       try {
@@ -402,14 +401,20 @@ export async function collectBackup(
         if (!resources.files.some((file) => file.path.startsWith(folder + "/")))
           addDirectory("global/" + base + folder);
       manifest.includes_private ||= isPrivate;
+      if (kind === "skills")
+        await collectFile("global", home, "managed-skill-metadata/" + entry.name + ".yaml", "global/");
     }
-    checked = budget.files;
-    checkedBytes = budget.bytes;
+    checked = Math.max(checked, budget.files);
+    checkedBytes = Math.max(checkedBytes, budget.bytes);
   }
 
   if (input.type === "full") {
     await collectScope("global", home, "global/");
-    await collectGlobalSkills();
+    const managed = await managedRoot(home);
+    if (await exists(managed)) await collectGlobalSkills(managed, "skills");
+    const external = await globalSkillDirectory(home);
+    if (external && relative(managed, external) !== "")
+      await collectGlobalSkills(external, "external-skills");
   }
   for (const row of rows) {
     const project = { id: row.id, name: row.name, originalPath: row.path };
@@ -785,7 +790,7 @@ export function inspectBackup(archive: Uint8Array) {
         throw invalidBackup("Missing SKILL.md: " + root);
     for (const path of directories) {
       const file = archiveFile(path, ids, manifest.backup_type);
-      if (file.name.startsWith("skills/")) {
+      if (/^(skills|external-skills)\//.test(file.name)) {
         const root = path
           .split("/")
           .slice(0, file.project ? 4 : 3)

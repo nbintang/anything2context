@@ -32,7 +32,7 @@ export function parseSkillFrontmatter(source: string) {
 
 export function setSkillProperty(
   source: string,
-  property: "description" | "name",
+  property: "description" | "name" | "version" | "license",
   value: string,
 ) {
   const { header, body } = splitSkillMarkdown(source);

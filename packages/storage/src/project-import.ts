@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { unzipSync } from "fflate";
+import { maxArchiveDownloadBytes, readSkillZip, ZipError } from "@contextant/core/skill-zip";
 import {
   isPrivateMarkdown,
   parseSkill,
@@ -19,10 +19,6 @@ import type { ResourceMode } from "./project-archive.js";
 import { parseConfiguration } from "@contextant/core";
 import {
   decodeMarkdown,
-  isExcludedArchiveSegment,
-  isUnsafeArchiveSegment,
-  maxArchiveBytes,
-  maxArchiveFiles,
   rememberArchivePath,
 } from "./files.js";
 import {
@@ -32,8 +28,7 @@ import {
 } from "./project-registry.js";
 import { initialize, loadLayer, safePath } from "./workspace.js";
 
-// Leave space for ZIP headers, path names and incompressible content.
-export const maxProjectImportBytes = 72 * 1024 * 1024;
+export const maxProjectImportBytes = maxArchiveDownloadBytes;
 
 export function importSkillArchive(
   project: string,
@@ -49,98 +44,34 @@ export function importSkillArchive(
   );
 }
 
-export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode) {
+export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode | "managed") {
   const skillFolders = [...builtinSkillSources, ...legacySkillSources];
   function skillPrefix(path: string) {
     return skillFolders.find((source) =>
       path.toLowerCase().startsWith(source + "/"),
     );
   }
-  const paths = new Map<string, string>();
-  const expected = new Map<string, number>();
-  const entryNames = new Set<string>();
   const modes = new Map<string, number>();
-  const directories: string[] = [];
-  let total = 0;
-  let entries = 0;
   try {
-    const files = unzipSync(archive, {
-      filter(file) {
-        const directory = file.name.endsWith("/");
-        const segments = (directory ? file.name.slice(0, -1) : file.name).split(
-          "/",
-        );
-        const kind = file.attrs >>> 28;
-        if (
-          segments.length > 64 ||
-          segments.some(
-            (segment) =>
-              isUnsafeArchiveSegment(segment) ||
-              isExcludedArchiveSegment(segment),
-          ) ||
-          (kind !== 0 && kind !== (directory ? 4 : 8)) ||
-          file.attrs & 0x400
-        )
-          throw new ContextStoreError(
-            422,
-            "The ZIP contains an unsafe path or unsupported file type.",
-          );
-        if (++entries > maxArchiveFiles * 2)
-          throw new ContextStoreError(
-            413,
-            "The ZIP contains too many entries.",
-          );
-        if (entryNames.has(file.name))
-          throw new ContextStoreError(422, "Duplicate ZIP entry.");
-        entryNames.add(file.name);
-        rememberArchivePath(paths, segments, directory);
-        const skill = skillPrefix(file.name);
+    const { files, directories, contents } = readSkillZip(archive, {
+      skipExcluded: mode === "managed",
+      select(name, directory) {
+        const skill = skillPrefix(name);
         if (skill ? mode === "context" : mode === "skills") return false;
-        if (directory) {
-          if (skill && segments.length > 2) directories.push(file.name);
-          return false;
-        }
-        if (
-          !skill &&
-          file.name !== ".contextant/config.yaml" &&
-          !/\.(?:md|markdown)$/i.test(file.name)
-        )
-          throw new ContextStoreError(
-            422,
-            "Context ZIP entries must be Markdown or .contextant/config.yaml.",
-          );
-        if (file.compression === 0 && file.size !== file.originalSize)
-          throw new ContextStoreError(
-            422,
-            "The ZIP has inconsistent file sizes.",
-          );
-        total += file.originalSize;
-        if (expected.size >= maxArchiveFiles || total > maxArchiveBytes)
-          throw new ContextStoreError(
-            413,
-            "The ZIP exceeds 5,000 Markdown files or 64 MiB after extraction.",
-          );
-        expected.set(file.name, file.originalSize);
-        if (skill)
-          modes.set(
-            canonicalSkillSource + file.name.slice(skill.length),
-            (file.attrs >>> 16) & 0o111,
-          );
+        if (directory) return mode === "managed" || (!!skill && name.split("/").length > 3);
+        if (mode !== "managed" && !skill && name !== ".contextant/config.yaml" &&
+            !/\.(?:md|markdown)$/i.test(name))
+          throw new ZipError(422, "Context ZIP entries must be Markdown or .contextant/config.yaml.");
         return true;
       },
     });
-    if (!expected.size)
-      throw new ContextStoreError(
-        422,
-        "The ZIP does not contain the selected resources.",
-      );
-    for (const [name, size] of expected) {
-      const bytes = files[name];
-      if (!bytes || bytes.byteLength !== size)
-        throw new ContextStoreError(
-          422,
-          "The ZIP has inconsistent file sizes.",
-        );
+    if (!files.size) throw new ContextStoreError(422, "The ZIP does not contain the selected resources.");
+    for (const [name, bytes] of contents) {
+      const modeBits = files.get(name)!.mode;
+      const skill = skillPrefix(name);
+      if (mode === "managed") modes.set(name, modeBits);
+      else if (skill) modes.set(canonicalSkillSource + name.slice(skill.length), modeBits);
+      if (mode === "managed") continue;
       if (skillResourceHasSecret(bytes))
         throw new ContextStoreError(422, `Possible secret in archive: ${name}`);
       if (!skillPrefix(name)) {
@@ -156,6 +87,7 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
         }
       }
     }
+    if (mode === "managed") return { files: contents, directories, modes };
     const output = new Map<string, Uint8Array>();
     const skillPackages = new Set<string>();
     const skillNames = new Set<string>();
@@ -167,7 +99,7 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
       if (parts.length < 3) continue;
       rememberArchivePath(destinationPaths, parts, true);
     }
-    for (const [name, bytes] of Object.entries(files)) {
+    for (const [name, bytes] of contents) {
       const prefix = skillPrefix(name);
       const path = prefix
         ? canonicalSkillSource + name.slice(prefix.length)
@@ -206,6 +138,7 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
     };
   } catch (error) {
     if (error instanceof ContextStoreError) throw error;
+    if (error instanceof ZipError) throw new ContextStoreError(error.status, error.message);
     throw new ContextStoreError(422, "Could not read the ZIP archive.");
   }
 }

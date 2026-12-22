@@ -147,6 +147,32 @@ Reusable context blocks can be shared across projects through versioned referenc
 
 ## Skills Management
 
+Open **Skills Library → My Skills** to manage packages owned by Contextant.
+Create a package, edit its files with diff review, or import selected packages
+from a ZIP, a local folder, or a public GitHub repository. Use the inventory
+to validate, export, and organize individual packages or a selection. Deleted
+packages can be restored from **Trash**. Managed packages live in the
+Contextant home under `skills/`. My Skills also lists packages from
+the active project and the resolver’s configured global source in the same inventory. Open a project package to edit it in its
+project. Managed export and Trash actions apply to packages in Contextant home.
+
+Open **Skills Library → Agent Sources** to find skills in known local agent
+directories or add a dedicated folder through **Manage Sources**. Browse files
+in a read-only preview, select packages, and review imports into My Skills.
+Discovery works offline and without signing in to an agent. **Rescan** refreshes
+the inventory. Imports copy package files and leave their original directories alone.
+
+My Skills and Agent Sources load inventory pages as you scroll. Search,
+filters, and bulk selection use the full inventory index.
+
+Open **Skills Library → Discover** to search and filter an indexed catalog of
+public skills. After the first sync, catalog browsing works offline. Preview
+package files and review imports from the indexed GitHub revision. Search
+queries stay on the local dashboard. The public registry is awaiting
+publication. Developers can browse a live-generated local catalog by setting
+`CONTEXTANT_DEV_REGISTRY_DIR` to its `registry/` directory before launching
+the dashboard. See the [registry generator](tools/contextant-registry/README.md).
+
 Project **Skills** discovers packages in project-root agent directories such as `.claude/skills` and in custom sources. A package contains `SKILL.md` with a name and description, plus any scripts, references, assets, or templates it needs. Search, filter by status or source, and sort packages before opening the editor. Review a diff before saving skill Markdown.
 
 Choose **Use Single Source** to select one directory in place. Choose **Merge Sources** to copy all sources, selected sources, or individual packages to `.agents/skills/`. Choose **Skip Skills** to leave project skills out of resolution. Preview shows full-package duplicates, conflicts, invalid packages, copy paths, and affected files. Apply saves the reviewed selection or copies. A replacement backs up the existing package first. Global skills use a separate, explicitly configured `settings.skill_source` directory. Existing shared-home skills remain readable.

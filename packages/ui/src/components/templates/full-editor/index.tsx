@@ -72,7 +72,7 @@ const FullEditorInner = ({
   className,
   content,
   contentType,
-  editorProps,
+  editorProps = {},
   onEnhanceSelection,
   markdownFilename = "document.md",
   onChange,
@@ -138,7 +138,7 @@ const FullEditorInner = ({
 
   return (
     <div className={cn("relative", className)}>
-      <RichTextEditor editor={editor} variant={variant}>
+      <RichTextEditor editor={editor} variant={variant} editable={!readOnly}>
         {!readOnly && (
           <FullEditorToolbar
             editor={editor}

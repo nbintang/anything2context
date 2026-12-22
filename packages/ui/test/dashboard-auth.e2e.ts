@@ -38,6 +38,7 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
     await expect(
       page.getByRole("heading", { name: "Set dashboard password" }),
     ).toBeVisible();
+    await expect(page.getByText(/Forgot password\?/)).toHaveCount(0);
     await expect(
       page.getByRole("navigation", { name: "Workspace navigation" }),
     ).toHaveCount(0);
@@ -60,6 +61,8 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
     await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    const recovery = page.getByText(/Forgot password\?/);
+    await expect(recovery).toHaveCount(0);
     await page.getByLabel("Password", { exact: true }).fill("invalid password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Invalid password.");
@@ -75,6 +78,25 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
     ]);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await page.clock.install();
+    const submit = page.getByRole("button", { name: "Sign in", exact: true });
+    for (let n = 0; n < 5; n++) {
+      await page.getByLabel("Password", { exact: true }).fill("invalid password");
+      const response = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/auth/login",
+      );
+      await submit.click();
+      expect((await response).status()).toBe(n < 4 ? 401 : 429);
+      if (n < 4) await expect(recovery).toHaveCount(0);
+    }
+    await expect(page.getByRole("alert")).toContainText("Too many failed attempts.");
+    await expect(recovery).toContainText("ctxt auth reset-password");
+    await expect(submit).toBeDisabled();
+    await page.clock.fastForward(5000);
+    await expect(page.getByText(/Locked\. Retry in \d+s\./)).toBeVisible();
+    await page.clock.fastForward(25_000);
+    await expect(submit).toBeEnabled();
+    await expect(recovery).toHaveCount(0);
     expect(
       await page
         .locator("main")

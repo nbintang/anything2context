@@ -205,6 +205,10 @@ export async function globalSkillDirectory(home: string) {
   return (await exists(legacy)) ? legacy : undefined;
 }
 
+export function globalSkillManifests(folder: string) {
+  return findMarkdownFiles(folder, /^SKILL\.md$/);
+}
+
 export async function loadWorkspace(
   options: {
     home?: string;
@@ -254,9 +258,8 @@ export async function loadWorkspace(
   const skillSources = project ? await projectSkills(project) : [];
   if (!project) {
     const folder = await globalSkillDirectory(home);
-    for (const path of folder ? await findMarkdownFiles(folder) : [])
-      if (path.endsWith(sep + "SKILL.md"))
-        skillSources.push(
+    for (const path of folder ? await globalSkillManifests(folder) : [])
+      skillSources.push(
           parseSkill(
             await readFile(await safePath(folder!, path), "utf8"),
             path,

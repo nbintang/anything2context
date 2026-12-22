@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   open,
+  opendir,
   readFile,
   readdir,
   rename,
@@ -168,27 +169,36 @@ export async function readPackageResources(
   project: string,
   path: string,
   budget: { bytes: number; files: number },
+  external?: { metadataOnly: boolean },
 ) {
   const files: Resource[] = [];
   const directories: string[] = [];
   const packagePath = join(project, path);
 
   async function walk(parent: string, prefix = "") {
-    const entries = await readdir(await safePath(project, parent), {
-      withFileTypes: true,
-    });
+    const safe = await safePath(project, parent);
+    const entries = external ? [] : await readdir(safe, { withFileTypes: true });
+    if (external) {
+      for await (const entry of await opendir(safe)) {
+        if (entries.length >= maxArchiveFiles)
+          throw invalid("Skill package directory has too many entries.");
+        entries.push(entry);
+      }
+    }
     const names = new Set<string>();
     for (const entry of entries.sort((a, b) => order(a.name, b.name))) {
       const rel = prefix + entry.name;
       if (
         rel.split("/").length > 64 ||
         isUnsafeArchiveSegment(entry.name) ||
+        (external && isExcludedArchiveSegment(entry.name)) ||
         names.has(key(entry.name))
       )
         throw invalid(`Unsafe or conflicting skill resource: ${path}/${rel}`);
       names.add(key(entry.name));
       const full = await safePath(project, join(parent, entry.name));
       if (entry.isDirectory()) {
+        if (external && await exists(join(full, "SKILL.md"))) continue;
         if (directories.length >= maxArchiveFiles)
           throw invalid("Skill package has too many directories.");
         directories.push(rel);
@@ -197,19 +207,34 @@ export async function readPackageResources(
         const before = await lstat(full, { bigint: true });
         if (
           !before.isFile() ||
+          (external && before.nlink !== 1n) ||
+          (external && rel === "SKILL.md" && before.size > 512n * 1024n) ||
           ++budget.files > maxArchiveFiles ||
           before.size > maxArchiveBytes - budget.bytes
         )
           throw invalid("Skill scan exceeds 5,000 files or 64 MiB.");
+        if (external?.metadataOnly && rel !== "SKILL.md") {
+          budget.bytes += Number(before.size);
+          files.push({
+            path: rel,
+            bytes: Buffer.alloc(0),
+            mode: Number(before.mode & 0o777n),
+            modified: Number(before.mtimeMs),
+          });
+          continue;
+        }
         const handle = await open(
           full,
-          constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+          constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) |
+            (external ? (constants.O_NONBLOCK ?? 0) : 0),
         );
         try {
           const opened = await handle.stat({ bigint: true });
           if (
             !opened.isFile() ||
             opened.ino !== before.ino ||
+            opened.dev !== before.dev ||
+            (external && opened.nlink !== 1n) ||
             opened.size !== before.size
           )
             throw stale();
@@ -226,7 +251,8 @@ export async function readPackageResources(
           const current = await lstat(await safePath(project, full), {
             bigint: true,
           });
-          if (current.ino !== opened.ino || current.mtimeNs !== opened.mtimeNs)
+          if (current.ino !== opened.ino || current.dev !== opened.dev || current.mtimeNs !== opened.mtimeNs ||
+              (external && current.nlink !== 1n))
             throw stale();
           budget.bytes += bytes.length;
           files.push({
@@ -525,7 +551,7 @@ async function inspectSkill(project: string, path: string) {
   return { state, source, name, folder, files, directories };
 }
 
-function resourceRevision(item: { files: Resource[]; directories: string[] }) {
+export function resourceRevision(item: { files: Resource[]; directories: string[] }) {
   return digest(
     JSON.stringify([
       item.directories,
@@ -690,7 +716,7 @@ function textEncoding(file: Resource) {
     : "UTF-8";
 }
 
-function encodeSkillText(text: string, file: Resource) {
+export function encodeSkillText(text: string, file: Resource) {
   switch (textEncoding(file)) {
     case "UTF-16 LE":
       return Buffer.from("\uFEFF" + text, "utf16le");

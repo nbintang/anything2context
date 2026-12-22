@@ -17,6 +17,7 @@ import { renderDiff } from "@contextant/core/diff";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -32,6 +33,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -45,9 +47,11 @@ import { ContextRequestError, contextRequest } from "./context-api";
 import {
   api,
   json,
+  managedApi,
   type DraftContinuation,
   type DraftHandle,
 } from "./workspace";
+import { ManagedActionDialog, type ManagedOperation } from "./ManagedSkillDialogs";
 import { SkillPackageDialog } from "./SkillPackageDialog";
 
 interface SkillFile {
@@ -65,9 +69,10 @@ interface SkillFile {
   directories: string[];
   files: string[];
   provenance?: { source: string }[];
+  metadata?: { origin?: { type: string; source?: string; path?: string; commit?: string; ref?: string } };
 }
 
-function SkillFiles({
+export function SkillFiles({
   files,
   directories,
   current,
@@ -87,16 +92,13 @@ function SkillFiles({
           .filter((path) => parent(path) === folder)
           .map((path) => (
             <li key={path}>
-              <details open={current.startsWith(path + "/") || undefined}>
-                <summary className="cursor-pointer break-all py-1 text-xs">
-                  <Folder
-                    className="mx-1 inline size-3 align-middle"
-                    aria-hidden="true"
-                  />
+              <Collapsible defaultOpen={current.startsWith(path + "/")}>
+                <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="h-auto w-full justify-start text-left whitespace-normal wrap-anywhere" />}>
+                  <Folder data-icon="inline-start" aria-hidden="true" />
                   {path.split("/").at(-1)}
-                </summary>
-                <div className="border-l pl-2">{tree(path)}</div>
-              </details>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="border-l pl-2">{tree(path)}</CollapsibleContent>
+              </Collapsible>
             </li>
           ))}
         {files
@@ -130,6 +132,8 @@ const trailingNewlines = /(?:\r?\n)+$/;
 
 export function SkillEditor({
   id,
+  managed = false,
+  initialPreview = false,
   path,
   file = "SKILL.md",
   onDirtyChange,
@@ -139,6 +143,8 @@ export function SkillEditor({
   openSkill,
 }: {
   id: string;
+  managed?: boolean;
+  initialPreview?: boolean;
   path: string;
   file?: string;
   onDirtyChange: (dirty: boolean) => void;
@@ -147,11 +153,11 @@ export function SkillEditor({
   openFile: (file: string) => void;
   openSkill: (path: string) => void;
 }) {
-  const detailUrl = api("projects/skill", id, { path, file });
+  const detailUrl = managed ? managedApi("/package", { name: path, file }) : api("projects/skill", id, { path, file });
   const [source, setSource] = useState<SkillFile>();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>(
-    file === "SKILL.md" ? "visual" : "raw",
+    initialPreview && /\.(md|markdown)$/i.test(file) ? "preview" : file === "SKILL.md" ? "visual" : "raw",
   );
   const [visualUnsafe, setVisualUnsafe] = useState(false);
   const [generation, setGeneration] = useState(0);
@@ -160,6 +166,8 @@ export function SkillEditor({
   const [notice, setNotice] = useState("");
   const [external, setExternal] = useState<SkillFile>();
   const [packageAction, setPackageAction] = useState<"rename" | "trash">();
+  const [resourceAction, setResourceAction] = useState<{ operation: ManagedOperation; from?: string }>();
+  const [resourcePath, setResourcePath] = useState("");
   const [review, setReview] = useState<{
     token: string;
     revision: string;
@@ -168,7 +176,7 @@ export function SkillEditor({
     continuation?: DraftContinuation;
   }>();
   const dirty = source?.text !== undefined && draft !== source.text;
-  const writable = source?.writable === true;
+  const writable = !initialPreview && source?.writable === true;
   const { prefix, body, header } = splitSkillMarkdown(draft);
   let metadata: Record<string, unknown> = {};
   let draftIssue: string | undefined;
@@ -438,7 +446,7 @@ export function SkillEditor({
       )}
       {!source && !error && (
         <p role="status" className="text-sm text-muted-foreground">
-          Loading skill…
+          Loading skillâ€¦
         </p>
       )}
       {source && (
@@ -453,13 +461,31 @@ export function SkillEditor({
                 <summary className="cursor-pointer border-b px-3 py-2 text-sm font-medium">
                   Explorer
                 </summary>
-                <div className="p-2">
+                <div className="flex flex-col gap-2 p-2">
+                  {managed && !initialPreview && <div className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="outline" disabled={dirty} onClick={() => setResourceAction({ operation: "file" })}>New File</Button>
+                    <Button size="sm" variant="outline" disabled={dirty} onClick={() => setResourceAction({ operation: "folder" })}>New Folder</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void inspectDisk()}>Refresh</Button>
+                  </div>}
                   <SkillFiles
                     files={source.files}
                     directories={source.directories}
                     current={file}
                     open={openFile}
                   />
+                  {managed && !initialPreview && <div className="flex flex-col gap-2">
+                    <label className="flex flex-col gap-1 text-xs">Manage resource
+                      <select className="rounded-md border bg-background p-1" value={resourcePath} onChange={(event) => setResourcePath(event.target.value)}>
+                        <option value="">Select a file or folder</option>
+                        {[...source.directories, ...source.files.filter((path) => path !== "SKILL.md")].map((path) =>
+                          <option key={path} value={path}>{path}</option>)}
+                      </select>
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      <Button size="sm" variant="outline" disabled={dirty || !resourcePath} onClick={() => setResourceAction({ operation: "move", from: resourcePath })}>Rename</Button>
+                      <Button size="sm" variant="outline" disabled={dirty || !resourcePath} onClick={() => setResourceAction({ operation: "remove", from: resourcePath })}>Remove</Button>
+                    </div>
+                  </div>}
                 </div>
               </details>
             </ResizablePanel>
@@ -660,6 +686,20 @@ export function SkillEditor({
                           }}
                         />
                       </Field>
+                      {managed && (["version", "license"] as const).map((property) => (
+                        <Field key={property}>
+                          <FieldLabel htmlFor={"skill-" + property}>{property === "version" ? "Version" : "License"}</FieldLabel>
+                          <Input
+                            id={"skill-" + property}
+                            value={typeof metadata[property] === "string" ? metadata[property] : ""}
+                            readOnly={!writable || !header || busy || !!review}
+                            onChange={(event) => {
+                              try { setDraft(setSkillProperty(draft, property, event.target.value)); }
+                              catch (failure) { setError((failure as Error).message); }
+                            }}
+                          />
+                        </Field>
+                      ))}
                       {Object.entries(metadata)
                         .filter(
                           ([name]) => name !== "name" && name !== "description",
@@ -679,12 +719,16 @@ export function SkillEditor({
                   <dl className="flex flex-col gap-2 break-all">
                     <div>
                       <dt className="font-medium">Scope</dt>
-                      <dd>Project</dd>
+                      <dd>{managed ? "My Skills" : "Project"}</dd>
                     </div>
                     <div>
                       <dt className="font-medium">Source</dt>
                       <dd>{source.source}</dd>
                     </div>
+                    {source.metadata?.origin && <div>
+                      <dt className="font-medium">Origin</dt>
+                      <dd>{[source.metadata.origin.type, source.metadata.origin.source, source.metadata.origin.path, source.metadata.origin.ref, source.metadata.origin.commit].filter(Boolean).join(" · ")}</dd>
+                    </div>}
                     {source.provenance?.map((item) => (
                       <div key={item.source}>
                         <dt className="font-medium">Original source</dt>
@@ -702,7 +746,7 @@ export function SkillEditor({
                       </div>
                     )}
                   </dl>
-                  <div className="flex flex-col gap-1">
+                  {!managed && <div className="flex flex-col gap-1">
                     <Badge variant={source.active ? "secondary" : "outline"}>
                       {source.active
                         ? "Active in Contextant"
@@ -721,7 +765,7 @@ export function SkillEditor({
                     <p className="text-muted-foreground">
                       Agents can discover this package independently.
                     </p>
-                  </div>
+                  </div>}
                   <div className="flex flex-col gap-1">
                     <strong>Validation</strong>
                     {!draftIssue && !source.issues.length && (
@@ -782,7 +826,22 @@ export function SkillEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {packageAction && (
+      {managed && (resourceAction || packageAction) && <ManagedActionDialog
+        operation={resourceAction?.operation ?? packageAction!}
+        from={resourceAction?.from}
+        packages={[{ name: path }]}
+        close={() => { setResourceAction(undefined); setPackageAction(undefined); }}
+        done={(destination) => {
+          if (packageAction === "rename" && destination) openSkill(destination);
+          else if (packageAction === "trash" && destination) back();
+          else if (resourceAction?.from && (file === resourceAction.from || file.startsWith(resourceAction.from + "/"))) openFile("SKILL.md");
+          else void inspectDisk();
+          setResourcePath("");
+          setResourceAction(undefined);
+          setPackageAction(undefined);
+        }}
+      />}
+      {!managed && packageAction && (
         <SkillPackageDialog
           id={id}
           path={path}

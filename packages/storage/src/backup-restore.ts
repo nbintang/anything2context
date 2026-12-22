@@ -1,3 +1,4 @@
+import { writableManagedRoot } from "./managed-skills.js";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
@@ -96,6 +97,10 @@ const sameRevision = (
 ) =>
   sameBytes(data, expected?.sha256) &&
   (!data || (data.mode === expected?.mode && data.mtime === expected.mtime));
+
+function pathInHome(name: string) {
+  return name.startsWith("external-skills/") ? "managed-skill-recovery/" + name : name;
+}
 
 function pathInProject(name: string) {
   return name.startsWith("skills/")
@@ -403,6 +408,7 @@ async function planRestore(
     const category = backupFileCategory(file);
     const project = file.project && mappings.get(file.project);
     const bytes = files.get(entry.path)!;
+    if (!file.project && file.name.startsWith("skills/")) await writableManagedRoot(home);
     if (project && category === "enhancement-history") {
       const name = "ai-history-" + project.id + ".json";
       const data = JSON.parse(decodeMarkdown(bytes)) as {
@@ -438,7 +444,7 @@ async function planRestore(
       await change(
         entry.path,
         project ? project.root : home,
-        project ? pathInProject(file.name) : file.name,
+        project ? pathInProject(file.name) : pathInHome(file.name),
         archiveData(bytes, 0o600 | entry.executable, entry.mtime),
         file.dependency ? "dependency" : "file",
       );
@@ -449,7 +455,7 @@ async function planRestore(
     );
     const project = file.project && mappings.get(file.project);
     const root = project ? project.root : home;
-    const name = project ? pathInProject(file.name) : file.name;
+    const name = project ? pathInProject(file.name) : pathInHome(file.name);
     const target = portableKey(join(root, name));
     if (targets.has(target))
       throw invalidBackup("Restore paths collide: " + path);

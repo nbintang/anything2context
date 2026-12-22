@@ -41,14 +41,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SkillFilterSelect } from "./SkillFilterSelect";
 import {
   Sheet,
   SheetContent,
@@ -215,43 +208,6 @@ const skillSortOrders = [
   { value: "modified", label: "Last modified" },
   { value: "activation", label: "Activation" },
 ];
-
-function SkillFilterSelect({
-  label,
-  items,
-  value,
-  onChange,
-  className,
-}: {
-  label: string;
-  items: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  className?: string;
-}) {
-  return (
-    <Select
-      items={items}
-      value={value}
-      onValueChange={(next) => {
-        if (next !== null) onChange(next);
-      }}
-    >
-      <SelectTrigger aria-label={label} className={className}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false}>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              <span className="break-all whitespace-normal">{item.label}</span>
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-}
 
 export function ProjectSkills({
   id,

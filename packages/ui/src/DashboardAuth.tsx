@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { contextRequest } from "./context-api";
+import { ContextRequestError, contextRequest } from "./context-api";
 import {
   DashboardAuthContext,
   dashboardAuthAction,
@@ -246,9 +246,25 @@ export function DashboardPasswordForm({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [lockout, setLockout] = useState<{ until: number; seconds: number }>();
+  const [retrySeconds, setRetrySeconds] = useState(0);
   const login = action === "login";
+  useEffect(() => {
+    if (!lockout) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((lockout.until - performance.now()) / 1000),
+      );
+      setRetrySeconds(remaining);
+      if (!remaining) window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [lockout]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || retrySeconds > 0) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const password = fields.get("password");
@@ -272,7 +288,15 @@ export function DashboardPasswordForm({
       form.reset();
       onSuccess();
     } catch (cause) {
-      setError((cause as Error).message);
+      if (login && cause instanceof ContextRequestError && cause.retryAfter) {
+        setLockout({
+          until: performance.now() + cause.retryAfter * 1000,
+          seconds: cause.retryAfter,
+        });
+        setRetrySeconds(cause.retryAfter);
+      } else {
+        setError((cause as Error).message);
+      }
     } finally {
       setBusy(false);
     }
@@ -307,7 +331,27 @@ export function DashboardPasswordForm({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <Button type="submit" disabled={busy}>
+        {retrySeconds > 0 && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <p aria-live="off">
+                {retrySeconds === lockout?.seconds
+                  ? `Too many failed attempts. Try again in ${retrySeconds}s.`
+                  : `Locked. Retry in ${retrySeconds}s.`}
+              </p>
+              <p>
+                Forgot password? Run <code>ctxt auth reset-password</code> on the
+                Contextant host or container.
+              </p>
+              <p>
+                Use the same Contextant home as the server with{" "}
+                <code>--home &lt;path&gt;</code> or <code>CONTEXTANT_HOME</code>.
+                If you lack terminal access, ask the server operator.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        <Button type="submit" disabled={busy || retrySeconds > 0}>
           {busy && <Spinner data-icon="inline-start" />}
           {login ? "Sign in" : hasPassword ? "Change password" : "Set password"}
         </Button>

@@ -522,52 +522,6 @@ export function ResolvedContextView({ data }: { data: WorkspaceData }) {
   );
 }
 
-export function SkillsPage({
-  data,
-  goSettings,
-}: {
-  data: Pick<WorkspaceData, "skills">;
-  goSettings: () => void;
-}) {
-  return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <Button variant="outline" onClick={goSettings}>
-          <Settings2 data-icon="inline-start" />
-          Edit Skill Configuration
-        </Button>
-      </div>
-      {data.skills.length ? (
-        <ul className="divide-y rounded-lg border bg-card">
-          {data.skills.map((skill) => (
-            <li key={skill.source} className="flex flex-col gap-2 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-sm">{skill.name}</strong>
-                <Badge variant="outline">{skill.scope}</Badge>
-                <Badge variant={skill.active ? "secondary" : "outline"}>
-                  {skill.active ? "Active" : "Inactive"}
-                </Badge>
-                {skill.metadata.version && (
-                  <Badge variant="outline">{skill.metadata.version}</Badge>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {skill.description}
-              </p>
-              <code className="break-all text-xs text-muted-foreground">
-                {skill.source}
-              </code>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyPanel title="No local skills discovered">
-          Skill packages in the current scope appear here after selection.
-        </EmptyPanel>
-      )}
-    </section>
-  );
-}
 
 export function TemplateLibrary({ refresh }: { refresh: number }) {
   const catalog = useResource<{ templates: string[]; blocks: string[] }>(

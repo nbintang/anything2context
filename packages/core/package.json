@@ -7,12 +7,15 @@
     ".": "./src/index.ts",
     "./context-name": "./src/document/context-name.ts",
     "./diff": "./src/diff/render-diff.ts",
-    "./skills": "./src/skills.ts"
+    "./skills": "./src/skills.ts",
+    "./skill-zip": "./src/skill-zip.ts",
+    "./github-zip": "./src/github-zip.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "diff": "9.0.0",
     "mdast-util-from-markdown": "^2.1.0",
     "yaml": "2.9.1",

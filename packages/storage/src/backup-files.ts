@@ -77,11 +77,13 @@ export function portableCategory(scope: "global" | "project", path: string) {
     return "project-metadata";
   if (scope === "project" && path === "skill-sources.yaml")
     return "skill-source-selection";
+  if (scope === "global" && /^managed-skill-metadata\/[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$/.test(path))
+    return "project-metadata";
   if (scope === "global" && path === "registries.yaml") return "registries";
   if (scope === "global" && /^ai-history-[\w-]{1,128}\.json$/.test(path))
     return "enhancement-history";
   if (
-    parts[0] === "skills" &&
+    (parts[0] === "skills" || (scope === "global" && parts[0] === "external-skills")) &&
     parts.length >= 3 &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1]!)
   )
@@ -216,7 +218,7 @@ export function validatePortableFile(
   if (category === "skills") {
     if (skillResourceHasSecret(bytes))
       throw invalidBackup("Possible credential in " + path);
-    if (/^skills\/[^/]+\/SKILL\.md$/.test(path)) {
+    if (/^(?:skills|external-skills)\/[^/]+\/SKILL\.md$/.test(path)) {
       const skill = parseSkill(decodeMarkdown(bytes), path, scope);
       if (credentialField(skill.metadata))
         throw invalidBackup("Credential field in " + path);
@@ -316,6 +318,19 @@ export function validatePortableFile(
     return bytes;
   }
   if (category === "project-metadata") {
+    if (path.startsWith("managed-skill-metadata/")) {
+      if (data.schema_version !== 1 || credentialField(data) ||
+          Object.keys(data).some((key) => !["schema_version", "id", "category", "tags", "favorite", "added", "origin"].includes(key)))
+        throw invalidBackup("Invalid managed skill metadata.");
+      const origin = object(data.origin ?? {});
+      if (origin.type === "folder") delete origin.source;
+      if (origin.type === "agent-source" || origin.type === "custom-source") {
+        delete origin.source;
+        delete origin.path;
+        delete origin.sourceId;
+      }
+      return collecting ? Buffer.from(serializeYaml({ ...data, ...(data.origin !== undefined ? { origin } : {}) })) : bytes;
+    }
     if (path === "profile.local.yaml") {
       if (data.schema_version !== 1 || typeof data.profile !== "string")
         throw invalidBackup("Invalid project profile.");

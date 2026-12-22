@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "tools/contextant-registry"
 
 overrides:
   # KaTeX 0.18.11 contains breaking changes and was deprecated.

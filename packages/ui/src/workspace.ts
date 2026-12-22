@@ -20,6 +20,7 @@ export interface Location {
   page: Page;
   file?: string;
   skill?: string;
+  preview?: boolean;
   settingsTab?: SettingsTab;
 }
 export type SettingsTab = "general" | "ai" | "backup" | "security";
@@ -64,6 +65,10 @@ export function api(
     "?" +
     new URLSearchParams({ ...(id ? { projectId: id } : {}), ...query })
   );
+}
+
+export function managedApi(suffix = "", query: Record<string, string> = {}) {
+  return api("managed-skills" + suffix, "", query);
 }
 
 export function json(method: string, body: unknown) {

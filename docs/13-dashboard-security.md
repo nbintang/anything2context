@@ -10,6 +10,8 @@ The dashboard checks the current password when you change it or disable protecti
 
 ## Local CLI
 
+When sign-in is temporarily locked, **Forgot password?** appears below the password field. Run `ctxt auth reset-password` on the host or in the container running Contextant. If you lack terminal access, ask the server operator to perform the reset. Reload the sign-in screen and sign in with the new password.
+
 Use the same `--home` or `CONTEXTANT_HOME` as the running server. Use a home outside Git worktrees for dashboard authentication. Password entry requires an interactive terminal with echo disabled.
 
 | Command                     | Effect                                                                                                                            |
@@ -22,7 +24,7 @@ Use the same `--home` or `CONTEXTANT_HOME` as the running server. Use a home out
 | `ctxt auth disable`         | Disable local password protection. Remote service configured in a separate process rejects requests until protection is restored. |
 | `ctxt auth revoke-sessions` | Invalidate all dashboard sessions for the home.                                                                                   |
 
-Changing or resetting the password, disabling protection, and explicit revocation invalidate existing sessions on the server's next protected request. Other tabs return to sign-in when they next check status. Sessions and failed-attempt counters live in memory and disappear on restart. Five consecutive failures trigger a 30-second cooldown across the dashboard. Local password recovery clears the cooldown.
+Changing or resetting the password, disabling protection, and explicit revocation invalidate existing sessions on the server's next protected request. Other tabs return to sign-in when they next check status. Sessions and failed-attempt counters live in memory and disappear on restart. The first five failed attempts trigger a 30-second dashboard-wide cooldown. After it expires, another five failures trigger a 60-second cooldown. Each later group of five triggers a 120-second cooldown. Attempts during a cooldown leave its deadline and failure count unchanged. Successful password verification and local password recovery reset the progression.
 
 ## Remote mode
 
