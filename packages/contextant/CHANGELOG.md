@@ -1,5 +1,21 @@
 # contextant
 
+## 0.4.0-alpha.1
+
+### Minor Changes
+
+- 7b128c8: Add project and full application ZIP backup and restore, with destination remapping, conflict review, and pre-restore snapshots in the CLI and dashboard.
+
+  Use Backup & Restore for project ZIP downloads in the dashboard. Project General settings hosts instruction import and layout migration.
+
+- 7b128c8: Add optional dashboard password protection in local mode, required authentication for HTTPS reverse-proxy deployments, and local CLI password recovery.
+
+### Patch Changes
+
+- 7b128c8: Remove the workspace navbar divider and let the navbar share the page background.
+- 7b128c8: Center the Contextant logo in the collapsed workspace sidebar.
+- 7b128c8: Remove Form mode from the Context Editor. Edit context documents in Visual or Markdown mode.
+
 ## 0.4.0-alpha.0
 
 ### Minor Changes
