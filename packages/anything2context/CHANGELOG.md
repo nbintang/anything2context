@@ -1,5 +1,15 @@
 # anything2context
 
+## 0.4.0-alpha.3
+
+### Patch Changes
+
+- 5d52026: Show one My Skills entry when a configured source and the active project refer
+  to the same package through different Windows path aliases.
+- 1340f02: Resolve Windows short paths consistently for project and agent source lookup.
+  Protect private dashboard, migration, and restore directories on elevated
+  Windows accounts that create directories with an Administrators group owner.
+
 ## 0.4.0-alpha.2
 
 ### Minor Changes
