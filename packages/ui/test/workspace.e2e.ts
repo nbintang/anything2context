@@ -87,11 +87,11 @@ test("workspace shell manages two isolated projects and preserves the active pro
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const header = page.locator("main > header");
   const content = page.locator("main");
+  const openMenu = page.getByRole("menu").and(page.locator("[data-open]"));
   async function expectMenuBelow(trigger: Locator, pointer?: { x: number; y: number }) {
-    const menu = page.getByRole("menu").and(page.locator("[data-open]"));
     await expect.poll(async () => {
       const [menuBox, triggerBox] = await Promise.all([
-        menu.boundingBox(),
+        openMenu.boundingBox(),
         trigger.boundingBox(),
       ]);
       if (!menuBox || !triggerBox) return false;
@@ -105,7 +105,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const addProject = nav.getByRole("button", { name: "Add Project", exact: true });
     await addProject.click();
     await expectMenuBelow(addProject);
-    await page.getByRole("menuitem", { name: "Add local project" }).click();
+    await openMenu.getByRole("menuitem", { name: "Add local project" }).click();
     const dialog = page.getByRole("dialog", { name: "Add Project" });
     await expect(dialog).toBeVisible();
     if (browse) {
@@ -233,7 +233,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const rootMenu = firstGroup.getByRole("button", { name: "Actions for Context", exact: true });
     await rootMenu.click();
     await expectMenuBelow(rootMenu);
-    await expect(page.getByRole("menuitem")).toHaveText([
+    await expect(openMenu.getByRole("menuitem")).toHaveText([
       "New File", "New Folder", "Expand All", "Collapse All", "Refresh", "Copy Path", "Export Context",
     ]);
     await page.keyboard.press("Escape");
@@ -268,7 +268,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await firstGroup.getByRole("button", { name: "Context", exact: true }).click();
     await expect(firstGroup.getByRole("link", { name: "project.md", exact: true })).toBeHidden();
     await firstGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New Folder" }).click();
+    await openMenu.getByRole("menuitem", { name: "New Folder" }).click();
     const folderDialog = page.getByRole("dialog", { name: "New Context Folder" });
     await folderDialog.getByLabel("Folder name").fill("Backend!");
     await folderDialog.getByRole("button", { name: "Create Folder" }).click();
@@ -285,7 +285,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const backendMenu = firstGroup.getByRole("button", { name: "Actions for backend", exact: true });
     await backendMenu.click();
     await expectMenuBelow(backendMenu);
-    await page.getByRole("menuitem", { name: "New File" }).click();
+    await openMenu.getByRole("menuitem", { name: "New File" }).click();
     const create = page.getByRole("dialog", { name: "New Context Document" });
     await create.getByLabel("Document name").fill("API Architecture.MD");
     await create.getByRole("button", { name: "Create Document" }).click();
@@ -431,7 +431,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       .fill("# Web Client instructions\n");
     const webGroup = group("Web Client");
     await webGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New Folder" }).click();
+    await openMenu.getByRole("menuitem", { name: "New Folder" }).click();
     await folderDialog.getByLabel("Folder name").fill("notes");
     await folderDialog.getByRole("button", { name: "Create Folder" }).click();
     await expect(webGroup.getByText("notes", { exact: true })).toBeVisible();
@@ -465,18 +465,18 @@ test("workspace shell manages two isolated projects and preserves the active pro
       ),
     ).not.toContain("Web Client instructions");
     await firstGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New Folder", exact: true }).click();
+    await openMenu.getByRole("menuitem", { name: "New Folder", exact: true }).click();
     await folderDialog.getByLabel("Folder name").fill("scratch");
     await folderDialog.getByRole("button", { name: "Create Folder" }).click();
     await firstGroup.getByRole("button", { name: "Actions for scratch", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New File", exact: true }).click();
+    await openMenu.getByRole("menuitem", { name: "New File", exact: true }).click();
     await create.getByLabel("Document name").fill("temporary");
     await create.getByRole("button", { name: "Create Document" }).click();
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
     const documentActions = (path: string) =>
       firstGroup.getByRole("button", { name: `Actions for ${path}`, exact: true });
     const itemAction = (name: "Rename" | "Move to Trash") =>
-      page.getByRole("menuitem", { name, exact: true });
+      openMenu.getByRole("menuitem", { name, exact: true });
     const originalActions = documentActions("scratch/temporary.md");
     await content.getByRole("button", { name: "Markdown", exact: true }).click();
     const draft = content.getByRole("textbox", { name: "Isi Markdown" });
@@ -516,13 +516,16 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const archiveDocument = firstGroup.getByRole("link", { name: "archive/renamed.md", exact: true });
     await archiveDocument.click({ button: "right", position: contextClick });
     await expectMenuBelow(archiveDocument, contextClick);
-    await expect(page.getByRole("menuitem")).toHaveText(["Open", "RenameF2", "Duplicate", "Copy Path", "Move to...", "Move to Trash"]);
-    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    await expect(openMenu.getByRole("menuitem")).toHaveText(["Open", "RenameF2", "Duplicate", "Copy Path", "Move to...", "Move to Trash"]);
+    await openMenu.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
     await expect(page).toHaveURL(/file=archive%2Frenamed-copy\.md$/);
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
     const duplicate = firstGroup.getByRole("link", { name: "archive/renamed-copy.md", exact: true });
     await duplicate.press("Shift+F10");
-    await page.getByRole("menuitem", { name: "Move to...", exact: true }).click();
+    await openMenu
+      .and(page.getByRole("menu", { name: "Actions for archive/renamed-copy.md", exact: true }))
+      .getByRole("menuitem", { name: "Move to...", exact: true })
+      .click();
     const moveContext = page.getByRole("dialog", { name: "Move renamed-copy.md to..." });
     await moveContext.getByLabel("Destination folder").selectOption({ label: "Context root" });
     await moveContext.getByRole("button", { name: "Review Changes" }).click();
@@ -840,7 +843,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const skillDrop = importDialog.getByRole("group", { name: "Skills ZIP" });
     async function openSkillImport() {
       await addSkills.click();
-      await page.getByRole("menuitem", { name: "Import ZIP", exact: true }).click();
+      await openMenu.getByRole("menuitem", { name: "Import ZIP", exact: true }).click();
       await expect(importDialog).toBeVisible();
     }
     await expect(inlineSkillDrop).toHaveCount(0);
@@ -938,7 +941,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await noOverflow();
     await page.setViewportSize(skillsViewport);
     await addSkills.click();
-    await page.getByRole("menuitem", { name: "New Skill", exact: true }).click();
+    await openMenu.getByRole("menuitem", { name: "New Skill", exact: true }).click();
     const newSkill = page.getByRole("dialog", { name: "New Skill" });
     await newSkill.getByLabel("Skill name").fill("api-guide");
     await newSkill.getByLabel("Description").fill("Draft API guides");
@@ -999,9 +1002,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await menu.focus();
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("menuitem", { name: "Rename", exact: true }),
+      openMenu.getByRole("menuitem", { name: "Rename", exact: true }),
     ).toBeVisible();
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await openMenu.getByRole("menuitem", { name: "Rename", exact: true }).click();
     const renamer = page.getByRole("dialog", { name: "Rename Project" });
     await renamer.getByLabel("Project name").fill("Web Workspace");
     const waitForWebResolution = () => page.waitForResponse((response) =>
@@ -1048,10 +1051,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const renamedGroup = group("Web Workspace");
     const contextActions = renamedGroup.getByRole("button", { name: "Actions for Context" });
     await contextActions.click();
-    await page.getByRole("menuitem", { name: "Expand All" }).click();
+    await openMenu.getByRole("menuitem", { name: "Expand All" }).click();
     await expect(renamedGroup.getByRole("button", { name: "Actions for nested", exact: true })).toBeVisible();
     await contextActions.click();
-    await page.getByRole("menuitem", { name: "Collapse All" }).click();
+    await openMenu.getByRole("menuitem", { name: "Collapse All" }).click();
     await expect(renamedGroup.getByRole("button", { name: "Actions for nested", exact: true })).toBeHidden();
     const nestedDocument = join(nested, "project.md");
     await rename(parkedDocument, nestedDocument);
@@ -1069,8 +1072,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await nav
       .getByRole("button", { name: "Actions for Web Workspace" })
       .click();
-    await page
-      .getByRole("menuitem", { name: "Remove from Workspace" })
+    await openMenu.getByRole("menuitem", { name: "Remove from Workspace" })
       .click();
     await page
       .getByRole("dialog", { name: "Remove from Anything2Context" })
@@ -1152,7 +1154,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     });
     await addMenu.focus();
     await page.keyboard.press("Enter");
-    const importZip = page.getByRole("menuitem", { name: "Import ZIP" });
+    const importZip = openMenu.getByRole("menuitem", { name: "Import ZIP" });
     await expect(importZip.locator("svg.lucide-upload")).toBeVisible();
     await importZip.click();
     const importer = page.getByRole("dialog", { name: "Import Project" });
