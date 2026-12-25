@@ -30,7 +30,6 @@ import { AgentSources } from "./AgentSources";
 import { Discover } from "./Discover";
 import { ProjectSkills } from "./ProjectSkills";
 import { SkillEditor } from "./SkillEditor";
-import { ProjectEnhancement } from "./ProjectEnhancement";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import { DashboardSignOut } from "./DashboardAuth";
 import {
@@ -39,6 +38,7 @@ import {
   DeleteContextItemDialog,
   ImportProjectDialog,
   InlineError,
+  MoveContextItemDialog,
   ProjectActionDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNav } from "./WorkspaceNav";
@@ -46,7 +46,6 @@ import {
   EmptyPanel,
   LoadingPanel,
   ProjectOverview,
-  ResolvedContextView,
   Retry,
   TemplateLibrary,
   WorkspaceOverview,
@@ -61,6 +60,7 @@ import {
   preference,
   savePreference,
   useResource,
+  type ContextFilesData,
   type DraftContinuation,
   type DraftHandle,
   type Location,
@@ -85,11 +85,12 @@ type WorkspaceDialog =
   | { type: "add" | "import" }
   | { type: "context-item"; projectId: string; kind: "document" | "folder"; folder?: string }
   | {
-      type: "rename" | "delete";
+      type: "rename" | "delete" | "move";
       projectId: string;
       kind: "document" | "folder";
       path: string;
       selected?: string;
+      inventory: ContextFilesData;
     }
   | { type: "project"; record: ProjectRecord; action: ProjectAction };
 
@@ -158,7 +159,7 @@ export default function App() {
     started &&
     !unavailable &&
     location.id &&
-    (location.page === "overview" || location.page === "resolved");
+    location.page === "overview";
   const scope = useResource<WorkspaceData>(
     shouldLoadData ? api("resolved", location.id) : undefined,
     viewRefresh,
@@ -276,12 +277,41 @@ export default function App() {
   }
   function changeContextItem(
     projectId: string,
-    type: "rename" | "delete",
+    type: "rename" | "delete" | "move",
     kind: "document" | "folder",
     path: string,
+    inventory: ContextFilesData,
     selected?: string,
   ) {
-    guard(() => setDialog({ type, projectId, kind, path, selected }));
+    guard(() => setDialog({ type, projectId, kind, path, inventory, selected }));
+  }
+  function contextItemRelocated(item: Extract<WorkspaceDialog, { path: string }>, path: string) {
+    const file = location.file ?? item.selected;
+    if (location.id === item.projectId && file &&
+        (file === item.path || file.startsWith(item.path + "/"))) {
+      navigate({ ...location, file: path + file.slice(item.path.length) }, true);
+    }
+    setDialog(undefined);
+    setContextRefresh((value) => value + 1);
+    if (location.id === item.projectId) reloadView();
+    toast.add({
+      title: `Context ${item.kind} ${item.type === "move" ? "moved" : "renamed"}`,
+      type: "success",
+    });
+  }
+  function duplicateContext(projectId: string, path: string) {
+    guard(() => {
+      void contextRequest<{ path: string }>(api("context/duplicate", projectId, { path }), { method: "POST" })
+        .then(({ path }) => {
+          setContextRefresh((value) => value + 1);
+          toast.add({ title: "Context document duplicated", type: "success" });
+          guard(() => {
+            reloadView();
+            navigate({ id: projectId, page: "context", file: path });
+          });
+        })
+        .catch((error: Error) => toast.add({ title: error.message, type: "error" }));
+    });
   }
   function refreshProject(record: ProjectRecord) {
     guard(() => {
@@ -291,7 +321,7 @@ export default function App() {
       if (location.page === "overview" && !location.id) reloadView();
     });
   }
-  const controls = { navigate, action, refresh: refreshProject };
+  const controls = { navigate, action };
 
   function fileView() {
     return (
@@ -335,6 +365,7 @@ export default function App() {
           navigate={navigate}
           action={action}
           addDocument={newDocument}
+          refresh={() => refreshProject(record)}
         />
       );
     if (location.page === "overview" && !record)
@@ -370,43 +401,7 @@ export default function App() {
           }}
         />
       );
-    if (editor)
-      return (
-        <Tabs
-          value={location.page}
-          onValueChange={(page) => {
-            if (isContextPage(page))
-              navigate({ ...location, page });
-          }}
-        >
-          <TabsList variant="line" aria-label="Context views">
-            <TabsTrigger value="context">Editor</TabsTrigger>
-            <TabsTrigger value="resolved">Resolved Context</TabsTrigger>
-            <TabsTrigger value="enhance">Enhance Project</TabsTrigger>
-          </TabsList>
-          <TabsContent value="context" className="pt-2">
-            {location.page === "context" && fileView()}
-          </TabsContent>
-          <TabsContent value="enhance" className="pt-2">
-            {location.page === "enhance" && (
-              <ProjectEnhancement
-                key={location.id}
-                projectId={location.id}
-                refresh={viewRefresh}
-                onSaved={reloadView}
-              />
-            )}
-          </TabsContent>
-          <TabsContent value="resolved" className="pt-2">
-            {location.page === "resolved" &&
-              (scope.data ? (
-                <ResolvedContextView data={scope.data} />
-              ) : (
-                waitForScope()
-              ))}
-          </TabsContent>
-        </Tabs>
-      );
+    if (editor) return fileView();
     if (record && location.page === "overview")
       return (
         <div className="flex flex-col gap-4">
@@ -416,6 +411,7 @@ export default function App() {
             navigate={navigate}
             action={action}
             addDocument={newDocument}
+          refresh={() => refreshProject(record)}
           />
           {!scope.data && waitForScope()}
         </div>
@@ -423,7 +419,7 @@ export default function App() {
     if (location.page === "skills" && record)
       return location.skill ? (
         <SkillEditor
-          key={JSON.stringify([record.id, location.skill, location.file])}
+          key={JSON.stringify([record.id, location.skill])}
           id={record.id} path={location.skill} file={location.file}
           onDirtyChange={setDirty} draftHandle={draft}
           back={() => navigate({ id: record.id, page: "skills" })}
@@ -436,11 +432,11 @@ export default function App() {
     if (location.page === "skills")
       return location.skill ? (
         <SkillEditor
-          key={JSON.stringify([location.skill, location.file, location.preview])}
+          key={JSON.stringify([location.skill, location.preview])}
           managed id="" path={location.skill} file={location.file} initialPreview={location.preview}
           onDirtyChange={setDirty} draftHandle={draft}
           back={() => navigate({ id: "", page: "skills" })}
-          openFile={(file) => navigate({ id: "", page: "skills", skill: location.skill, file })}
+          openFile={(file) => navigate({ id: "", page: "skills", skill: location.skill, file, preview: location.preview })}
           openSkill={(skill) => navigate({ id: "", page: "skills", skill })}
         />
       ) : (
@@ -481,11 +477,7 @@ export default function App() {
         : "Manage local projects, context documents, and skills."
       : location.page === "skills" && location.id && !location.skill
       ? "Manage reusable capabilities across your AI agents."
-      : location.page === "context"
-        ? "Edit instructions owned by this project."
-        : location.page === "resolved"
-          ? "Inspect the generated context and trace which sources contributed."
-          : undefined;
+      : undefined;
 
   function projectChanged(updated?: ProjectRecord) {
     if (!dialog || dialog.type !== "project") return;
@@ -547,6 +539,7 @@ export default function App() {
           importProject={importProject}
           reload={reloadRegistry}
           contextRefresh={contextRefresh}
+          duplicateContext={duplicateContext}
           newContextItem={newContextItem}
           changeContextItem={changeContextItem}
         />
@@ -653,29 +646,17 @@ export default function App() {
             kind={dialog.kind}
             path={dialog.path}
             close={() => setDialog(undefined)}
-            saved={(path) => {
-              const file = location.file ?? dialog.selected;
-              if (
-                location.id === dialog.projectId &&
-                file &&
-                (file === dialog.path || file.startsWith(dialog.path + "/"))
-              ) {
-                navigate(
-                  { ...location, file: path + file.slice(dialog.path.length) },
-                  true,
-                );
-              }
-              setDialog(undefined);
-              setContextRefresh((value) => value + 1);
-              if (location.id === dialog.projectId) reloadView();
-              toast.add({
-                title:
-                  dialog.kind === "folder"
-                    ? "Context folder renamed"
-                    : "Context document renamed",
-                type: "success",
-              });
-            }}
+            saved={(path) => contextItemRelocated(dialog, path)}
+          />
+        )}
+        {dialog?.type === "move" && (
+          <MoveContextItemDialog
+            projectId={dialog.projectId}
+            kind={dialog.kind}
+            path={dialog.path}
+            inventory={dialog.inventory}
+            close={() => setDialog(undefined)}
+            saved={(path) => contextItemRelocated(dialog, path)}
           />
         )}
         {dialog?.type === "delete" && (
@@ -695,7 +676,7 @@ export default function App() {
               reloadView();
               toast.add({
                 title: dialog.kind === "folder" ? "Context folder moved to Trash" : "Context document moved to Trash",
-                description: ".contextant/" + trashPath,
+                description: ".a2c/" + trashPath,
                 type: "success",
               });
             }}

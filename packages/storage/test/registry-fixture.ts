@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { zipSync } from "fflate";
-import { catalogId, type CatalogSkill } from "@contextant/core";
+import { catalogId, type CatalogSkill } from "@anything2context/core";
 import {
   digest,
   snapshot,
-} from "../../../tools/contextant-registry/src/catalog.ts";
+} from "../../../tools/anything2context-registry/src/catalog.ts";
 
 export const fixtureCommit = "a".repeat(40);
 export const fixtureTime = "2026-01-05T08:00:00.000Z";

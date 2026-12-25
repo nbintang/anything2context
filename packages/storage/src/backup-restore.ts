@@ -1,3 +1,5 @@
+import { projectContextHome } from "./context-home.js";
+import { basename as contextBasename } from "node:path";
 import { writableManagedRoot } from "./managed-skills.js";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
@@ -8,7 +10,7 @@ import {
   restoreOptionsSchema,
   serializeYaml,
   type RestoreOptions,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   archiveFile,
   backupDirectory,
@@ -102,10 +104,10 @@ function pathInHome(name: string) {
   return name.startsWith("external-skills/") ? "managed-skill-recovery/" + name : name;
 }
 
-function pathInProject(name: string) {
+function pathInProject(root: string, name: string) {
   return name.startsWith("skills/")
     ? canonicalSkillSource + name.slice(6)
-    : ".contextant/" + name;
+    : contextBasename(projectContextHome(root)) + "/" + name;
 }
 
 async function checkDestination(root: string, name: string) {
@@ -130,7 +132,7 @@ async function existingPortable(
   scope: "global" | "project",
   includeSkills: boolean,
 ) {
-  const own = scope === "project" ? join(root, ".contextant") : root;
+  const own = scope === "project" ? projectContextHome(root) : root;
   const paths = new Set<string>();
   const { canonical, legacy } = await projectContextSources(own);
   for (const path of [...canonical, ...legacy])
@@ -291,15 +293,15 @@ async function planRestore(
     if (
       (await exists(root)) &&
       (options.mode === "new" || options.mode === "fresh" || deferred) &&
-      (await exists(await safePath(root, join(root, ".contextant"))))
+      (await exists(await safePath(root, projectContextHome(root))))
     )
       throw invalidBackup(
-        "Choose a destination without existing Contextant project data: " +
+        "Choose a destination without existing Anything2Context project data: " +
           root,
       );
     if (
       !deferred &&
-      (await exists(await safePath(root, join(root, ".contextant")))) &&
+      (await exists(await safePath(root, projectContextHome(root)))) &&
       (await discoverProject(root, home)) !== root
     )
       throw invalidBackup("Choose a valid project destination: " + root);
@@ -430,7 +432,7 @@ async function planRestore(
         await change(
           entry.path,
           project.root,
-          ".contextant/enhancement-history.json",
+          contextBasename(projectContextHome(project.root)) + "/enhancement-history.json",
           archiveData(history, 0o600, entry.mtime),
         );
       else
@@ -444,7 +446,7 @@ async function planRestore(
       await change(
         entry.path,
         project ? project.root : home,
-        project ? pathInProject(file.name) : pathInHome(file.name),
+        project ? pathInProject(project.root, file.name) : pathInHome(file.name),
         archiveData(bytes, 0o600 | entry.executable, entry.mtime),
         file.dependency ? "dependency" : "file",
       );
@@ -455,7 +457,7 @@ async function planRestore(
     );
     const project = file.project && mappings.get(file.project);
     const root = project ? project.root : home;
-    const name = project ? pathInProject(file.name) : pathInHome(file.name);
+    const name = project ? pathInProject(project.root, file.name) : pathInHome(file.name);
     const target = portableKey(join(root, name));
     if (targets.has(target))
       throw invalidBackup("Restore paths collide: " + path);
@@ -472,7 +474,7 @@ async function planRestore(
   }
 
   for (const [id, project] of mappings) {
-    const name = ".contextant/config.yaml";
+    const name = contextBasename(projectContextHome(project.root)) + "/config.yaml";
     if (
       !targets.has(portableKey(join(project.root, name))) &&
       !(await exists(await safePath(project.root, join(project.root, name))))
@@ -508,7 +510,7 @@ async function planRestore(
         if (!/^skills\/[^/]+\/SKILL\.md$/.test(name)) continue;
         const file = await readBackupFile(
           root,
-          scope === "project" ? pathInProject(name) : name,
+          scope === "project" ? pathInProject(root, name) : name,
         );
         if (!file) continue;
         managedSkills.add(name.split("/")[1]!);
@@ -521,7 +523,7 @@ async function planRestore(
         }
       }
       for (const name of candidates) {
-        const dest = scope === "project" ? pathInProject(name) : name;
+        const dest = scope === "project" ? pathInProject(root, name) : name;
         if (targets.has(portableKey(join(root, dest)))) continue;
         const current = await readBackupFile(root, dest);
         if (!current) continue;

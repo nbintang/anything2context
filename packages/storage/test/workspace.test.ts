@@ -23,7 +23,7 @@ import {
 } from "../src/index.js";
 let root: string, home: string, project: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-hybrid-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-hybrid-"));
   home = join(root, "home");
   project = join(root, "project");
   await mkdir(project);
@@ -33,7 +33,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 it("initializes independently, idempotently, supports environment and explicit home", async () => {
-  vi.stubEnv("CONTEXTANT_HOME", home);
+  vi.stubEnv("A2C_HOME", home);
   expect(resolveContextHome()).toBe(home);
   expect(resolveContextHome(project)).toBe(project);
   expect((await initialize(home, "global")).length).toBeGreaterThan(2);
@@ -46,19 +46,19 @@ it("initializes independently, idempotently, supports environment and explicit h
 });
 it("discovers nearest project from nested directories and isolates registered projects", async () => {
   await initialize(home, "global");
-  await initialize(join(project, ".contextant"), "project");
+  await initialize(join(project, ".a2c"), "project");
   await registerProject(home, project);
   const nested = join(project, "src", "nested");
   await mkdir(nested, { recursive: true });
   expect(await discoverProject(nested, home)).toBe(project);
   expect(await registeredProjects(home)).toEqual([project]);
   const second = join(root, "second");
-  await initialize(join(second, ".contextant"), "project");
+  await initialize(join(second, ".a2c"), "project");
   await writeFile(
-    join(second, ".contextant", "project.md"),
+    join(second, ".a2c", "project.md"),
     (
       await readFile(
-        join(second, ".contextant", "project.md"),
+        join(second, ".a2c", "project.md"),
         "utf8",
       )
     ).replace("Describe project instructions here.", "Unique second project"),
@@ -66,11 +66,11 @@ it("discovers nearest project from nested directories and isolates registered pr
   expect(
     JSON.stringify(await loadWorkspace({ home, dir: project })),
   ).not.toContain("Unique second project");
-  await initialize(join(nested, ".contextant"), "project");
+  await initialize(join(nested, ".a2c"), "project");
   expect(await discoverProject(nested, home)).toBe(nested);
 });
 it("resolves global and project context while keeping their skills isolated", async () => {
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   await initialize(home, "global");
   await initialize(local, "project");
   const source = await readFile(join(local, "project.md"), "utf8");
@@ -123,7 +123,7 @@ it("resolves global and project context while keeping their skills isolated", as
 });
 
 it("scans project source frontmatter even when private", async () => {
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   await initialize(local, "project");
   const file = join(local, "project.md");
   await writeFile(
@@ -138,7 +138,7 @@ it("scans project source frontmatter even when private", async () => {
 });
 
 it("opens, resolves, and edits plain Markdown in Context without rewriting it", async () => {
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   const folder = join(local, "planning");
   await mkdir(folder, { recursive: true });
   const name = "planning/09-build-plan.md";
@@ -177,7 +177,7 @@ it("opens, resolves, and edits plain Markdown in Context without rewriting it", 
 });
 
 it("previews and copies legacy project sources without changing originals", async () => {
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   await mkdir(join(local, "context"), { recursive: true });
   const source =
     "---\nid: old\ntype: context\nscope: project\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-19\n---\n# Legacy";
@@ -209,7 +209,7 @@ it("rejects traversal and linked paths", async () => {
 
 it("expands exact block pins without exposing private library content", async () => {
   await initialize(home, "global");
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   await initialize(local, "project");
   const source = join(local, "project.md");
   await writeFile(
@@ -252,8 +252,50 @@ it("expands exact block pins without exposing private library content", async ()
   ).rejects.toThrow("more private");
 });
 
+it("duplicates Context documents with independent IDs and preserves private metadata", async () => {
+  const local = join(project, ".a2c");
+  await mkdir(local);
+  const store = createContextStore(local);
+  await store.createFolder("notes");
+  const original = await store.create("api", "notes");
+  const document = await store.read(original);
+  await store.write(original, document.revision, "# Draft instructions\n");
+  await writeFile(join(local, "notes", "API-COPY.md"), "# Existing case-insensitive collision");
+  const copies = await Promise.all([store.duplicate(original), store.duplicate(original)]);
+  expect(copies).toEqual(["notes/api-copy-2.md", "notes/api-copy-3.md"]);
+  for (const path of copies) {
+    const copy = await store.read(path);
+    expect(copy.body).toBe("# Draft instructions\n");
+    expect(copy.metadata).toEqual({ ...document.metadata, id: path.slice(0, -3) });
+  }
+  expect(await readFile(join(local, "notes", "API-COPY.md"), "utf8")).toBe("# Existing case-insensitive collision");
+  await expect(store.duplicate("../escape.md")).rejects.toMatchObject({ status: 400 });
+});
+
+it("reviews Context moves, rechecks revisions, and rejects invalid destinations", async () => {
+  const local = join(project, ".a2c");
+  await mkdir(local);
+  const store = createContextStore(local);
+  await store.createFolder("source");
+  await store.createFolder("child", "source");
+  await store.createFolder("target");
+  await store.create("notes", "source");
+  await expect(store.moveItem("source", "source/child", "folder")).rejects.toMatchObject({ status: 400 });
+  await expect(store.moveItem("source", "../outside", "folder")).rejects.toMatchObject({ status: 400 });
+  const plan = await store.moveItem("source", "target", "folder");
+  expect(plan.affected).toEqual(["source", "source/child", "source/notes.md"]);
+  await writeFile(join(local, "source", "notes.md"), "# Changed on disk");
+  await expect(store.moveItem("source", "target", "folder", plan.token)).rejects.toMatchObject({ status: 412 });
+  const fresh = await store.moveItem("source", "target", "folder");
+  await store.moveItem("source", "target", "folder", fresh.token);
+  expect((await store.read("target/source/notes.md")).body).toBe("# Changed on disk");
+  await writeFile(join(local, "NOTES.md"), "# Existing");
+  await expect(store.moveItem("target/source/notes.md", "", "document")).rejects.toMatchObject({ status: 412 });
+  expect(await readFile(join(local, "NOTES.md"), "utf8")).toBe("# Existing");
+});
+
 it("creates one-level folders and keeps legacy documents in the resolver", async () => {
-  const local = join(project, ".contextant");
+  const local = join(project, ".a2c");
   await mkdir(local);
   const existing =
     "---\nid: legacy\ntype: context\nscope: project\nvisibility: private\nschema_version: 1\nupdated_at: 2026-12-19\n---\nLegacy instructions.";

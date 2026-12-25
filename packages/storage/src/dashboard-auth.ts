@@ -9,7 +9,7 @@ import {
   defaultSessionMinutes,
   validDashboardSecret,
   validSessionMinutes,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { exists, safePath, writeFileAtomic } from "./files.js";
 
 interface PasswordRecord {
@@ -93,7 +93,7 @@ export async function verifyDashboardPassword(
 const run = promisify(execFile);
 const windowsPermissions = `
 $ErrorActionPreference = 'Stop'
-$path = $env:CONTEXTANT_AUTH_ACL_DIRECTORY
+$path = $env:A2C_AUTH_ACL_DIRECTORY
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $acl = [IO.Directory]::GetAccessControl($path)
 if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $user) { throw 'Unexpected auth directory owner' }
@@ -113,7 +113,7 @@ export async function restrictPrivateDirectory(directory: string) {
       ["-NoProfile", "-NonInteractive", "-Command", windowsPermissions],
       {
         windowsHide: true,
-        env: { ...process.env, CONTEXTANT_AUTH_ACL_DIRECTORY: directory },
+        env: { ...process.env, A2C_AUTH_ACL_DIRECTORY: directory },
       },
     );
   } else {
@@ -133,7 +133,7 @@ export function createDashboardAuthStore(home: string) {
     for (let folder = resolve(home); ; folder = dirname(folder)) {
       if (await exists(join(folder, ".git")))
         throw new DashboardAuthError(
-          "Use a Contextant home outside the Git worktree for dashboard authentication.",
+          "Use an Anything2Context home outside the Git worktree for dashboard authentication.",
         );
       if (folder === dirname(folder)) return;
     }

@@ -34,14 +34,12 @@ export function EnhanceDocument({
   revision,
   selection,
   onSaved,
-  onSkip,
 }: {
   projectId: string;
   path: string;
   revision: string;
   selection?: { start: number; end: number };
   onSaved: () => void;
-  onSkip?: () => void;
 }) {
   const [preview, setPreview] = useState<Preview>();
   const [review, setReview] = useState<Review>();
@@ -120,7 +118,8 @@ export function EnhanceDocument({
     <section aria-label="AI enhancement" className="contents">
       {!preview && (
         <Button
-          className="order-first"
+          className="ml-auto"
+          size="sm"
           variant="outline"
           disabled={busy}
           onClick={() => void act("preview")}
@@ -131,11 +130,6 @@ export function EnhanceDocument({
             <Sparkles data-icon="inline-start" />
           )}
           {selection ? "Enhance selection" : "Enhance document"}
-        </Button>
-      )}
-      {!preview && onSkip && (
-        <Button variant="ghost" disabled={busy} onClick={onSkip}>
-          Skip document
         </Button>
       )}
       {preview && (

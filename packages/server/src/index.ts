@@ -1,3 +1,4 @@
+import { projectContextHome } from "@anything2context/storage";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
@@ -12,10 +13,8 @@ import {
   reviewMarkdownEnhancement,
   renderContextMarkdown,
   renderDiff,
-  inspectMemoryBank,
-  memoryBankDraft,
   setSkillActivation,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   createContextStore,
@@ -30,9 +29,8 @@ import {
   changeManagedSkillActivation,
   copyManagedSkill,
   changeSkillPackage,
+  changeProjectSkillFolder,
   importSkillArchive,
-  importInstructions,
-  migrate,
   importProjectArchive,
   maxProjectImportBytes,
   projectArchiveName,
@@ -44,7 +42,6 @@ import {
   projectAiCredential,
   validAiKey,
   aiHistory,
-  scanRepository,
   type AiEvent,
   registeredProjects,
   initialize,
@@ -64,11 +61,11 @@ import {
   resolveContextHome,
   exists,
   createDashboardAuthStore,
-} from "@contextant/storage";
+} from "@anything2context/storage";
 import { dirname, isAbsolute, join } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
-import { resolveAiSettings, scanSecrets } from "@contextant/core";
+import { randomUUID } from "node:crypto";
+import { resolveAiSettings, scanSecrets } from "@anything2context/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { managedSkillRoutes } from "./managed-skill-routes.js";
@@ -89,7 +86,7 @@ export async function startUiServer(
   if (access.origin) {
     const state = await createDashboardAuthStore(resolveContextHome(contextHome)).read();
     if (!state.enabled || !state.password)
-      throw new Error("Set a dashboard password with ctxt auth set-password before starting remote UI.");
+      throw new Error("Set a dashboard password with a2c auth set-password before starting remote UI.");
   }
   const app = createApp(contextHome, uiRoot, access, version);
   return new Promise<number>((resolve, reject) => {
@@ -127,6 +124,8 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       : undefined;
     if (id && (!record || (legacyPath && legacyPath !== record.path)))
       throw new ContextStoreError(404, "Unknown registered project");
+    if (record && !record.available)
+      throw new ContextStoreError(404, "Registered project is no longer initialized");
     const project = record?.path ?? legacyPath;
     if (project && !(await registeredProjects(contextHome)).includes(project))
       throw new ContextStoreError(404, "Unknown registered project");
@@ -140,7 +139,7 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
   async function getStore(c: Context) {
     const project = await selection(c);
     if (!project) throw new ContextStoreError(400, "Select a project to access Context.");
-    const root = join(project, ".contextant");
+    const root = projectContextHome(project);
     await safePath(root);
     if (!stores.has(root)) stores.set(root, createContextStore(root));
     return stores.get(root)!;
@@ -154,7 +153,7 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
   app.onError((error, c) => {
     if (error instanceof ContextStoreError)
       return c.json({ error: error.message }, error.status);
-    console.error("Contextant gagal menangani permintaan.", error.name);
+    console.error("Anything2Context gagal menangani permintaan.", error.name);
     return c.json({ error: "Operasi file gagal." }, 500);
   });
 
@@ -323,16 +322,21 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     return c.json({ profile: data.profile });
   });
   app.get("/api/resolved", async (c) => {
-    const project = await selection(c);
-    if (!project) return c.json({ error: "Select a project to access Context." }, 400);
-    const workspace = await loadWorkspace({
-      home: contextHome,
-      dir: project,
-    });
-    return c.json({
-      ...workspace,
-      markdown: renderContextMarkdown(workspace.resolution),
-    });
+    try {
+      const project = await selection(c);
+      if (!project) return c.json({ error: "Select a project to access Context." }, 400);
+      const workspace = await loadWorkspace({ home: contextHome, dir: project });
+      if (workspace.project !== project)
+        throw new ContextStoreError(404, "The selected project is no longer initialized.");
+      return c.json({
+        ...workspace,
+        markdown: renderContextMarkdown(workspace.resolution),
+      });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        throw new ContextStoreError(404, "Project Context changed on disk. Refresh to review the current files.");
+      throw error;
+    }
   });
   app.get("/api/skills", async (c) => {
     const dir = await selection(c);
@@ -392,7 +396,7 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       return resolveAiSettings(
         await settings.readAi(contextHome),
         project
-          ? await settings.readAi(join(project, ".contextant"))
+          ? await settings.readAi(projectContextHome(project))
           : globalProvider === undefined
             ? {}
             : { ai: { provider: globalProvider } },
@@ -894,47 +898,6 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       return c.json(await aiHistory(contextHome, id));
     },
   );
-  app.post("/api/builder", bodyLimit({ maxSize: 2048 }), async (c) => {
-    const project = await selection(c);
-    if (!project) return c.json({ error: "Select a project." }, 400);
-    const doc = await (
-      await getStore(c)
-    ).readVersion(getPath(c), c.req.header("if-match") ?? "");
-    const data = await c.req.json().catch(() => null);
-    if (!data || typeof data !== "object")
-      return c.json({ error: "Invalid review." }, 400);
-    const facts = await scanRepository(project);
-    const review = inspectMemoryBank(doc.body, facts);
-    const fingerprint = createHash("sha256")
-      .update(JSON.stringify(review))
-      .digest("hex");
-    if (data.action === "review") return c.json({ ...review, fingerprint });
-    if (data.fingerprint !== fingerprint)
-      return c.json(
-        { error: "Repository evidence changed. Review again." },
-        412,
-      );
-    if (review.conflict)
-      return c.json(
-        { error: "Resolve conflicting evidence in Markdown." },
-        412,
-      );
-    if (
-      !["update", "ignore", "intentional"].includes(data.action) ||
-      (data.action !== "update" &&
-        !review.findings.some((f) => f.path === data.path))
-    )
-      return c.json({ error: "Invalid finding." }, 400);
-    return c.json({
-      body: memoryBankDraft(
-        doc.body,
-        facts,
-        data.action === "update"
-          ? undefined
-          : { path: data.path, action: data.action },
-      ),
-    });
-  });
   app.get("/api/ai/settings", async (c) => {
     const project = await selection(c);
     try {
@@ -1147,6 +1110,20 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
         throw new ContextStoreError(400, "Choose and review a package operation.");
       return c.json(await changeSkillPackage(project, getPath(c), input.operation, input.name, method === "put" ? input.token : undefined));
     });
+    app[method]("/api/projects/skill/resource", bodyLimit({ maxSize: 8192 }), async (c) => {
+      const project = await selectedProject(c);
+      const input = await c.req.json().catch(() => null);
+      if (
+        !["file", "folder", "move", "remove", "copy"].includes(input?.operation) ||
+        (input.operation !== "folder" && input.operation !== "file" && typeof input.from !== "string") ||
+        (input.operation !== "remove" && typeof input.to !== "string") ||
+        (method === "put" && typeof input.token !== "string")
+      ) throw new ContextStoreError(400, "Choose and review a resource operation.");
+      return c.json(await changeProjectSkillFolder(
+        project, getPath(c), input.operation, input.from, input.to,
+        method === "put" ? input.token : undefined,
+      ));
+    });
   }
   app.put("/api/projects/skill/activation", bodyLimit({ maxSize: 4096 }), async (c) => {
     const project = await selectedProject(c);
@@ -1166,20 +1143,6 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     const token = c.req.header("If-Match");
     if (!token) return c.json({ error: "Approve a skill preview first." }, 400);
     return c.json(await applyProjectSkills(project, await c.req.json().catch(() => null), token));
-  });
-  app.post("/api/projects/context-import", bodyLimit({ maxSize: 32 * 1024 }), async (c) => {
-    const project = await selectedProject(c);
-    const input = await c.req.json().catch(() => null);
-    return c.json(await importInstructions(project, input?.selected, c.req.header("If-Match")));
-  });
-  app.get("/api/projects/layout-migration", async (c) =>
-    c.json(await migrate(join(await selectedProject(c), ".contextant"))),
-  );
-  app.post("/api/projects/layout-migration", async (c) => {
-    const project = await selectedProject(c);
-    const token = c.req.header("If-Match");
-    if (!token) return c.json({ error: "Approve a migration preview first." }, 400);
-    return c.json(await migrate(join(project, ".contextant"), true, token));
   });
 
   app.post("/api/projects/archive", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
@@ -1235,6 +1198,21 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     const path = await (await getStore(c)).createFolder(data.name, data.folder);
     return c.json({ path }, 201);
   });
+  for (const method of ["post", "put"] as const) {
+    app[method]("/api/context/move", bodyLimit({ maxSize: 8192 }), async (c) => {
+      const input = await c.req.json().catch(() => null);
+      if ((input?.kind !== "document" && input?.kind !== "folder") ||
+          typeof input.folder !== "string" ||
+          (method === "put" && typeof input.token !== "string"))
+        throw new ContextStoreError(400, "Choose and review a Context destination.");
+      return c.json(await (await getStore(c)).moveItem(
+        getPath(c), input.folder, input.kind, method === "put" ? input.token : undefined,
+      ));
+    });
+  }
+  app.post("/api/context/duplicate", async (c) =>
+    c.json({ path: await (await getStore(c)).duplicate(getPath(c)) }, 201),
+  );
   app.get("/api/context", async (c) => {
     const { body, revision, metadata } = await (
       await getStore(c)

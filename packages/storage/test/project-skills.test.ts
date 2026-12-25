@@ -16,11 +16,11 @@ import { archiveBytes } from "./archive-fixture.js";
 import {
   applyProjectSkills,
   changeSkillPackage,
+  changeProjectSkillFolder,
   createContextStore,
   createProjectArchive,
   distributeProjectSkills,
   cleanLegacyLayout,
-  importInstructions,
   importProjectArchive,
   importSkillArchive,
   initialize,
@@ -31,6 +31,7 @@ import {
   projectSkills,
   readManagedSkill,
   scanProjectSkills,
+  updateSkillDocument,
 } from "../src/index.js";
 
 let root: string;
@@ -39,10 +40,10 @@ let home: string;
 let context: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-skills-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-skills-"));
   project = join(root, "project");
   home = join(root, "home");
-  context = join(project, ".contextant");
+  context = join(project, ".a2c");
   await initialize(context, "project");
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
@@ -63,7 +64,7 @@ it("imports complete packages into an existing project and reviews rename and tr
   const original = await skill(".agents/skills", "review");
   const exported = await createProjectArchive(project, { mode: "skills" });
   const destination = join(root, "other");
-  await initialize(join(destination, ".contextant"), "project");
+  await initialize(join(destination, ".a2c"), "project");
   expect(await importSkillArchive(destination, exported.zip)).toEqual({ imported: [original] });
   expect(await importSkillArchive(destination, exported.zip)).toMatchObject({
     conflicts: [{ name: "review", duplicatePath: ".agents/skills/review-copy" }],
@@ -73,12 +74,80 @@ it("imports complete packages into an existing project and reviews rename and tr
   await expect(changeSkillPackage(destination, original, "rename", "audit", "invalid")).rejects.toMatchObject({ status: 412 });
   await changeSkillPackage(destination, original, "rename", "audit", plan.token);
   const script = await readManagedSkill(destination, ".agents/skills/audit", "scripts/run.js");
-  expect(script).toMatchObject({ writable: false, text: "throw new Error('Do not execute imported scripts');" });
+  expect(script).toMatchObject({ writable: true, text: "throw new Error('Do not execute imported scripts');" });
   const trash = await changeSkillPackage(destination, ".agents/skills/audit", "trash", undefined);
   await changeSkillPackage(destination, trash.path, "trash", undefined, trash.token);
   expect(await projectSkills(destination)).toEqual([]);
   await expect(lstat(join(destination, ".agents", "private", "skill-trash"))).resolves.toBeDefined();
   expect(await readFile(join(project, original, "SKILL.md"), "utf8")).toContain("name: review");
+});
+
+it("validates only the root manifest and edits nested text independently", async () => {
+  const path = await skill(".agents/skills", "review");
+  await put(path + "/examples/SKILL.md", "# Example without frontmatter");
+  await put(path + "/examples/config.yaml", "example: true\n");
+  await put(path + "/examples/credentials.txt", 'password = "secret-fixture-value"');
+  await put(".agents/skills/broken/SKILL.md", "# Missing frontmatter");
+  const inventory = await manageProjectSkills(project);
+  expect(inventory.skills).toMatchObject([{ name: "review", issues: [], canActivate: false }]);
+  expect(inventory.invalid.map((entry) => entry.path)).toEqual([".agents/skills/broken"]);
+  for (const file of ["examples/SKILL.md", "examples/config.yaml"]) {
+    const current = await readManagedSkill(project, path, file);
+    expect(current).toMatchObject({ writable: true, issues: [] });
+    const updated = current.text + "\n# Edited";
+    const plan = await updateSkillDocument(project, path, updated, current.revision, undefined, file);
+    await updateSkillDocument(project, path, updated, current.revision, plan.token!, file);
+    expect(await readFile(join(project, path, file), "utf8")).toBe(updated);
+  }
+});
+
+it("reviews new folders, renames complete trees, and moves removed folders to private trash", async () => {
+  const path = await skill(".agents/skills", "review");
+  const create = await changeProjectSkillFolder(project, path, "folder", undefined, "examples");
+  await expect(lstat(join(project, path, "examples"))).rejects.toMatchObject({ code: "ENOENT" });
+  await changeProjectSkillFolder(project, path, "folder", undefined, "examples", create.token);
+  await put(path + "/examples/nested/notes.md", "# Notes");
+  await expect(changeProjectSkillFolder(project, path, "folder", undefined, "Examples")).rejects.toMatchObject({ status: 422 });
+  await expect(changeProjectSkillFolder(project, path, "folder", undefined, "../outside")).rejects.toMatchObject({ status: 422 });
+  await expect(changeProjectSkillFolder(project, path, "move", "examples", "examples/nested/inside")).rejects.toMatchObject({ status: 422 });
+  await expect(changeProjectSkillFolder(project, path, "remove", "SKILL.md")).rejects.toMatchObject({ status: 422 });
+
+  const rename = await changeProjectSkillFolder(project, path, "move", "examples", "references");
+  expect(rename.affected).toContain("examples/nested/notes.md");
+  await put(path + "/examples/nested/notes.md", "# Updated notes");
+  await expect(changeProjectSkillFolder(project, path, "move", "examples", "references", rename.token)).rejects.toMatchObject({ status: 412 });
+  const fresh = await changeProjectSkillFolder(project, path, "move", "examples", "references");
+  await changeProjectSkillFolder(project, path, "move", "examples", "references", fresh.token);
+  const remove = await changeProjectSkillFolder(project, path, "remove", "references");
+  const removed = await changeProjectSkillFolder(project, path, "remove", "references", undefined, remove.token);
+  expect(await readFile(join(project, removed.backup!, "nested/notes.md"), "utf8")).toBe("# Updated notes");
+  expect(await readFile(join(project, dirname(removed.backup!), "original-path.txt"), "utf8")).toBe(path + "/references\n");
+  await expect(lstat(join(project, path, "references"))).rejects.toMatchObject({ code: "ENOENT" });
+
+  const readOnly = await skill(".claude/skills", "read-only");
+  await expect(changeProjectSkillFolder(project, readOnly, "folder", undefined, "examples")).rejects.toMatchObject({ status: 422 });
+});
+
+it("reviews project supporting file operations and protects the root manifest", async () => {
+  const path = await skill(".agents/skills", "review");
+  const resource = (operation: "file" | "move" | "remove" | "copy", from?: string, to?: string, token?: string) =>
+    changeProjectSkillFolder(project, path, operation, from, to, token);
+  await put(path + "/references/SKILL.md", "# Supporting notes");
+  const source = "references/SKILL.md";
+  await expect(resource("copy", "SKILL.md", "manifest-copy.md")).rejects.toMatchObject({ status: 422 });
+  await expect(resource("file", undefined, "skill.md")).rejects.toMatchObject({ status: 422 });
+  const create = await resource("file", undefined, "references/new.md");
+  await resource("file", undefined, "references/new.md", create.token);
+  expect(await readFile(join(project, path, "references/new.md"), "utf8")).toBe("");
+  const copy = await resource("copy", source, "references/notes.md");
+  await resource("copy", source, "references/notes.md", copy.token);
+  await expect(resource("copy", source, "references/Notes.md")).rejects.toMatchObject({ status: 422 });
+  const move = await resource("move", "references/notes.md", "notes.md");
+  await resource("move", "references/notes.md", "notes.md", move.token);
+  const trash = await resource("remove", "notes.md");
+  const removed = await resource("remove", "notes.md", undefined, trash.token);
+  expect(await readFile(join(project, removed.backup!), "utf8")).toBe("# Supporting notes");
+  expect(await readFile(join(project, path, source), "utf8")).toBe("# Supporting notes");
 });
 
 it("reviews the whole ZIP before writing and keeps repeated copies under independent names", async () => {
@@ -120,7 +189,7 @@ it("reserves configured activation names and occupied paths when adding duplicat
   await put(other + "/notes.md", "Existing folder without a manifest");
   const config =
     "schema_version: 1\nskills:\n  review-copy:\n    enabled: true\n";
-  await put(".contextant/config.yaml", config);
+  await put(".a2c/config.yaml", config);
   const archive = archiveBytes({
     [review + "/SKILL.md"]: metadata("review"),
     [review + "/assets/empty/"]: "",
@@ -157,7 +226,7 @@ it("reserves configured activation names and occupied paths when adding duplicat
   expect(await readdir(join(project, review + "-copy-2/assets/empty"))).toEqual(
     [],
   );
-  expect(await readFile(join(project, ".contextant/config.yaml"), "utf8")).toBe(
+  expect(await readFile(join(project, ".a2c/config.yaml"), "utf8")).toBe(
     config,
   );
   expect((await manageProjectSkills(project)).skills).toEqual(
@@ -245,7 +314,7 @@ it("blocks overwrites for read-only, ambiguous, and pinned matches", async () =>
     ],
   });
   await put(
-    ".contextant/skill-sources.yaml",
+    ".a2c/skill-sources.yaml",
     "schema_version: 1\nmode: merge\ncustom: []\nsources: [.agents/skills, .claude/skills]\n",
   );
   const ambiguous = await importSkillArchive(project, archive);
@@ -259,11 +328,11 @@ it("blocks overwrites for read-only, ambiguous, and pinned matches", async () =>
   });
   await rm(join(project, external), { recursive: true });
   await put(
-    ".contextant/skill-sources.yaml",
+    ".a2c/skill-sources.yaml",
     "schema_version: 1\nmode: single\ncustom: []\nsources: [.agents/skills]\n",
   );
   await put(
-    ".contextant/config.yaml",
+    ".a2c/config.yaml",
     "schema_version: 1\nskills:\n  review:\n    enabled: true\n    version: 1.0.0\n",
   );
   expect(await importSkillArchive(project, archive)).toMatchObject({
@@ -288,7 +357,7 @@ it("initializes a flat context root and only loads its context documents", async
     "config.yaml",
     "project.md",
   ]);
-  await put(".contextant/planning/deep/notes.md", "# Private plan");
+  await put(".a2c/planning/deep/notes.md", "# Private plan");
   for (const directory of [
     "profiles",
     "history",
@@ -297,7 +366,7 @@ it("initializes a flat context root and only loads its context documents", async
     "private",
     "rules",
   ])
-    await put(".contextant/" + directory + "/notes.md", "# Internal");
+    await put(".a2c/" + directory + "/notes.md", "# Internal");
   expect((await createContextStore(context).list()).files).toEqual([
     "planning/deep/notes.md",
     "project.md",
@@ -312,7 +381,7 @@ it("scans multiple sources without writing or executing and keeps invalid packag
   await skill(".claude/skills", "backend");
   await skill(".cursor/skills", "frontend");
   await skill(".clauder/skills", "custom");
-  await skill(".contextant/skills", "legacy");
+  await skill(".a2c/skills", "legacy");
   await put(".cursor/skills/broken/SKILL.md", "# Invalid");
   await put(".claude/rules/not-a-skill.md", "# Rule");
   const data = await scanProjectSkills(project, [".clauder/skills"]);
@@ -455,15 +524,15 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
   await skill(".agents/skills", "review");
   await mkdir(join(project, ".agents/skills/review/empty"));
   await put(".agents/skills/review/assets/logo.bin", Uint8Array.of(255, 1, 0));
-  await put(".contextant/private-note.md", "# Private");
+  await put(".a2c/private-note.md", "# Private");
   await put(
-    ".contextant/leak.md",
+    ".a2c/leak.md",
     '---\nvisibility: shared\n---\napi_key: "secret-fixture-value"',
   );
   const contextZip = await createProjectArchive(project, { mode: "context" });
   expect(Object.keys(unzipSync(contextZip.zip))).toEqual([
-    ".contextant/config.yaml",
-    ".contextant/project.md",
+    ".a2c/config.yaml",
+    ".a2c/project.md",
   ]);
   const skillsZip = await createProjectArchive(project, { mode: "skills" });
   expect(
@@ -476,8 +545,8 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
     includePrivate: true,
   });
   const entries = unzipSync(combined.zip);
-  expect(entries[".contextant/private-note.md"]).toBeDefined();
-  expect(entries[".contextant/leak.md"]).toBeUndefined();
+  expect(entries[".a2c/private-note.md"]).toBeDefined();
+  expect(entries[".a2c/leak.md"]).toBeUndefined();
   expect(entries[".agents/skills/review/scripts/run.js"]).toBeDefined();
   const restored = await importProjectArchive(
     home,
@@ -493,7 +562,7 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
   expect(
     await readdir(join(restored.path, ".agents/skills/review/empty")),
   ).toEqual([]);
-  expect(await readFile(join(restored.path, ".contextant/project.md"))).toEqual(
+  expect(await readFile(join(restored.path, ".a2c/project.md"))).toEqual(
     await readFile(join(context, "project.md")),
   );
 });
@@ -522,8 +591,8 @@ it("rejects out-of-scope sources, junctions, and credential-bearing packages", a
 });
 
 it("migrates context and complete legacy packages once while retaining source bytes", async () => {
-  await put(".contextant/context/planning/note.md", "# Legacy note");
-  await skill(".contextant/context/skills", "review");
+  await put(".a2c/context/planning/note.md", "# Legacy note");
+  await skill(".a2c/context/skills", "review");
   const preview = await migrate(context);
   expect(preview.files[0]?.destination).toBe(join(context, "planning/note.md"));
   expect(preview.skills?.copies[0]?.destination).toBe(".agents/skills/review");
@@ -543,30 +612,6 @@ it("migrates context and complete legacy packages once while retaining source by
   expect((await projectSkills(project)).map((item) => item.name)).toEqual([
     "review",
   ]);
-});
-
-it("imports agent instructions separately after review", async () => {
-  await put("AGENTS.md", "# Agent guide");
-  await put(
-    ".cursor/rules/db.mdc",
-    "---\ndescription: Database rules\n---\nUse migrations.",
-  );
-  await skill(".claude/skills", "review");
-  const choices = ["AGENTS.md", ".cursor/rules/db.mdc"];
-  const preview = await importInstructions(project, choices);
-  expect(preview.files.map((item) => item.source)).toEqual(choices);
-  await put("AGENTS.md", "# Modified guide");
-  await expect(
-    importInstructions(project, choices, preview.token),
-  ).rejects.toMatchObject({ status: 412 });
-  const reviewed = await importInstructions(project, choices);
-  await importInstructions(project, choices, reviewed.token);
-  expect((await createContextStore(context).list()).files).toEqual([
-    "import-agents.md",
-    "import-cursor-rules-db.md",
-    "project.md",
-  ]);
-  expect(await projectSkills(project)).toEqual([]);
 });
 
 it("distributes selected packages to a separate project after reviewing destination paths", async () => {
@@ -593,13 +638,13 @@ it("distributes selected packages to a separate project after reviewing destinat
   expect((await distributeProjectSkills(project, destination)).copies).toEqual(
     [],
   );
-  await expect(lstat(join(destination, ".contextant"))).rejects.toMatchObject({
+  await expect(lstat(join(destination, ".a2c"))).rejects.toMatchObject({
     code: "ENOENT",
   });
 });
 
 it("moves reviewed legacy directories to Trash only after migration", async () => {
-  await put(".contextant/context/note.md", "# Legacy");
+  await put(".a2c/context/note.md", "# Legacy");
   await expect(cleanLegacyLayout(context)).rejects.toMatchObject({
     status: 422,
   });

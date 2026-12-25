@@ -8,10 +8,10 @@ import { buildRegistrySearch } from "../src/registry-search.js";
 import {
   digest,
   snapshot,
-} from "../../../tools/contextant-registry/src/catalog.ts";
+} from "../../../tools/anything2context-registry/src/catalog.ts";
 import { fixtureSkill, fixtureTime } from "./registry-fixture.js";
 
-const env = { CONTEXTANT_DEV_REGISTRY_URL: "http://127.0.0.1:3210/registry/" };
+const env = { A2C_DEV_REGISTRY_URL: "http://127.0.0.1:3210/registry/" };
 function transport(initial: ReturnType<typeof snapshot>) {
   let built = initial;
   let change:
@@ -43,7 +43,7 @@ function transport(initial: ReturnType<typeof snapshot>) {
 }
 
 it("synchronizes once, skips unchanged downloads, updates atomically and keeps offline search", async () => {
-  const home = await mkdtemp(join(tmpdir(), "contextant-registry-test-"));
+  const home = await mkdtemp(join(tmpdir(), "anything2context-registry-test-"));
   try {
     const remote = transport(snapshot([fixtureSkill()], fixtureTime));
     const registry = discoverRegistry(home, { env, fetcher: remote.fetcher });
@@ -81,7 +81,7 @@ it("synchronizes once, skips unchanged downloads, updates atomically and keeps o
 });
 
 it("rejects incompatible, invalid, interrupted, oversized, redirected and corrupted updates", async () => {
-  const home = await mkdtemp(join(tmpdir(), "contextant-registry-test-"));
+  const home = await mkdtemp(join(tmpdir(), "anything2context-registry-test-"));
   try {
     const initial = snapshot([fixtureSkill()], fixtureTime);
     const update = snapshot([fixtureSkill(), fixtureSkill(1)], fixtureTime);
@@ -192,7 +192,7 @@ it("rejects incompatible, invalid, interrupted, oversized, redirected and corrup
     });
     expect(await readFile(cachePath)).toEqual(originalCache);
     const unsafe = discoverRegistry(home, {
-      env: { CONTEXTANT_DEV_REGISTRY_URL: "http://169.254.169.254/" },
+      env: { A2C_DEV_REGISTRY_URL: "http://169.254.169.254/" },
       fetcher: async () => {
         throw new Error("must not fetch");
       },
@@ -235,7 +235,7 @@ it("ranks exact names first and applies full-text, prefix, fuzzy, facets and pag
   );
 });
 
-const benchmarkOutput = process.env.CONTEXTANT_BENCHMARK_REGISTRY;
+const benchmarkOutput = process.env.A2C_BENCHMARK_REGISTRY;
 if (benchmarkOutput) {
   it(
     "benchmarks synthetic catalog synchronization and search",
@@ -244,7 +244,7 @@ if (benchmarkOutput) {
       const report = [];
       for (const count of [1_000, 10_000, 50_000]) {
         const home = await mkdtemp(
-          join(tmpdir(), "contextant-registry-bench-"),
+          join(tmpdir(), "anything2context-registry-bench-"),
         );
         try {
           const skills = Array.from({ length: count }, (_, index) =>

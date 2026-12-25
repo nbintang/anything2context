@@ -22,15 +22,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
   page,
 }, info) => {
   test.setTimeout(120_000);
-  const root = await mkdtemp(join(tmpdir(), "contextant-workspace-"));
-  const home = join(root, ".contextant");
+  const root = await mkdtemp(join(tmpdir(), "anything2context-workspace-"));
+  const home = join(root, ".a2c");
   const first = join(root, "service-api");
   const second = join(root, "web-client");
   const relocated = join(root, "web-client-moved");
   await Promise.all([mkdir(first), mkdir(second)]);
   await writeFile(join(first, "README.md"), "# Existing API source");
   const cli = fileURLToPath(
-    new URL("../../contextant/dist/cli.js", import.meta.url),
+    new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
   const serverErrors: string[] = [];
   const browserErrors: string[] = [];
@@ -86,8 +86,24 @@ test("workspace shell manages two isolated projects and preserves the active pro
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const header = page.locator("main > header");
   const content = page.locator("main");
+  async function expectMenuBelow(trigger: Locator, pointer?: { x: number; y: number }) {
+    const menu = page.getByRole("menu").and(page.locator("[data-open]"));
+    await expect.poll(async () => {
+      const [menuBox, triggerBox] = await Promise.all([
+        menu.boundingBox(),
+        trigger.boundingBox(),
+      ]);
+      if (!menuBox || !triggerBox) return false;
+      const x = triggerBox.x + (pointer?.x ?? 0);
+      const y = triggerBox.y + (pointer?.y ?? triggerBox.height);
+      return Math.abs(menuBox.x - x) <= 2 &&
+        menuBox.y >= y && menuBox.y <= y + 8;
+    }).toBe(true);
+  }
   async function add(path: string, name: string, browse = false) {
-    await nav.getByRole("button", { name: "Add Project", exact: true }).click();
+    const addProject = nav.getByRole("button", { name: "Add Project", exact: true });
+    await addProject.click();
+    await expectMenuBelow(addProject);
     await page.getByRole("menuitem", { name: "Add local project" }).click();
     const dialog = page.getByRole("dialog", { name: "Add Project" });
     await expect(dialog).toBeVisible();
@@ -169,15 +185,58 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const profilePicker = content.getByRole("combobox", { name: "Context profile", exact: true });
     await profilePicker.selectOption("debugging");
     await expect(page.getByText("Active profile updated", { exact: true })).toBeVisible();
-    expect(await readFile(join(first, ".contextant/profile.local.yaml"), "utf8")).toContain("profile: debugging");
+    expect(await readFile(join(first, ".a2c/profile.local.yaml"), "utf8")).toContain("profile: debugging");
     await expect(profilePicker).toHaveValue("debugging");
     await projectPage("Service API", "Overview");
     const openContextEditor = async (name: string) => {
       if (!(await group(name).isVisible())) await nav.getByRole("button", { name, exact: true }).click();
-      await group(name).getByRole("button", { name: "Context actions", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Open Context Editor" }).click();
+      const tree = group(name).getByRole("button", { name: "Context", exact: true });
+      if ((await tree.getAttribute("aria-expanded")) === "false") await tree.click();
+      await group(name).getByRole("link", { name: "project.md", exact: true }).click();
     };
     const firstGroup = group("Service API");
+    const projectRow = nav.getByRole("button", { name: "Service API", exact: true });
+    const projectActions = nav.getByRole("button", { name: "Actions for Service API", exact: true });
+    const projectMenu = page.getByRole("menu", { name: "Actions for Service API" });
+    const labels = ["Open Overview", "Project Settings", "Rename", "Copy Path", "Export Project", "Remove from Workspace"];
+    async function checkProjectMenu() {
+      await expect(projectMenu.getByRole("menuitem")).toHaveText(labels);
+      await expect(projectMenu.getByRole("separator")).toHaveCount(3);
+      await expect(projectMenu.locator("[data-resource-action] > svg")).toHaveCount(labels.length);
+      await expect(projectMenu.locator('[data-variant="destructive"]')).toHaveText("Remove from Workspace");
+    }
+    await projectActions.click();
+    await expectMenuBelow(projectActions);
+    await checkProjectMenu();
+    await capture("project-actions-light");
+    await page.keyboard.press("Escape");
+    const contextClick = { x: 12, y: 12 };
+    await projectRow.click({ button: "right", position: contextClick });
+    await expectMenuBelow(projectRow, contextClick);
+    await checkProjectMenu();
+    await page.keyboard.press("Escape");
+    await projectRow.press("Shift+F10");
+    await expectMenuBelow(projectActions);
+    await page.keyboard.press("ArrowDown");
+    await expect(projectMenu.getByRole("menuitem", { name: "Open Overview" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(projectRow).toBeFocused();
+    await header.getByRole("button", { name: "Use dark theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await projectActions.click();
+    await expectMenuBelow(projectActions);
+    await checkProjectMenu();
+    await capture("project-actions-dark");
+    await page.keyboard.press("Escape");
+    await header.getByRole("button", { name: "Use light theme" }).click();
+    const rootMenu = firstGroup.getByRole("button", { name: "Actions for Context", exact: true });
+    await rootMenu.click();
+    await expectMenuBelow(rootMenu);
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "New File", "New Folder", "Expand All", "Collapse All", "Refresh", "Copy Path", "Export Context",
+    ]);
+    await page.keyboard.press("Escape");
+
     await expect(firstGroup.getByRole("button", { name: "Rules", exact: true })).toHaveCount(0);
     const projectItems = ["Overview", "Context", "Skills", "Settings"].map(
       (name) => firstGroup.getByRole(name === "Context" ? "button" : "link", { name, exact: true }),
@@ -207,7 +266,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(firstGroup.getByRole("link", { name: "project.md", exact: true })).toBeVisible();
     await firstGroup.getByRole("button", { name: "Context", exact: true }).click();
     await expect(firstGroup.getByRole("link", { name: "project.md", exact: true })).toBeHidden();
-    await firstGroup.getByRole("button", { name: "Context actions", exact: true }).click();
+    await firstGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
     await page.getByRole("menuitem", { name: "New Folder" }).click();
     const folderDialog = page.getByRole("dialog", { name: "New Context Folder" });
     await folderDialog.getByLabel("Folder name").fill("Backend!");
@@ -222,8 +281,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(firstGroup.getByRole("button", { name: "backend", exact: true })).toHaveCount(0);
     expect(folderOffsets.icon).toBe(fileOffsets.icon);
     expect(folderOffsets.label).toBe(fileOffsets.label);
-    await firstGroup.getByRole("button", { name: "backend folder actions" }).click();
-    await page.getByRole("menuitem", { name: "New Document" }).click();
+    const backendMenu = firstGroup.getByRole("button", { name: "Actions for backend", exact: true });
+    await backendMenu.click();
+    await expectMenuBelow(backendMenu);
+    await page.getByRole("menuitem", { name: "New File" }).click();
     const create = page.getByRole("dialog", { name: "New Context Document" });
     await create.getByLabel("Document name").fill("API Architecture.MD");
     await create.getByRole("button", { name: "Create Document" }).click();
@@ -346,7 +407,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
         await expect(
           content.getByRole("button", { name: "Apply reviewed changes" }),
         ).toBeVisible();
-        const target = join(second, ".contextant/project.md");
+        const target = join(second, ".a2c/project.md");
         expect(await readFile(target, "utf8")).not.toContain(text);
         await content
           .getByRole("button", { name: "Apply reviewed changes" })
@@ -355,53 +416,6 @@ test("workspace shell manages two isolated projects and preserves the active pro
         await expect(
           page.getByText("Enhanced document saved", { exact: true }).last(),
         ).toBeVisible();
-        if (!external) {
-          const rootPath = "project.md";
-          const childPath = "backend/api-architecture.md";
-          const child = join(first, ".contextant", childPath);
-          const childSource = await readFile(child, "utf8");
-          await writeFile(child, childSource + "\nDescribe the backend API.\n");
-          const skippedPath = "backend/legacy/notes.md";
-          const skipped = join(first, ".contextant", skippedPath);
-          const skippedSource = childSource
-            .replace("id: backend/api-architecture", "id: legacy-notes")
-            .replace("# api architecture", "# Legacy notes");
-          await mkdir(join(first, ".contextant", "backend", "legacy"));
-          await writeFile(skipped, skippedSource);
-
-          await firstGroup.getByRole("button", { name: "Context actions" }).click();
-          await page.getByRole("menuitem", { name: "Enhance Project Context" }).click();
-          const documents = content.getByRole("region", { name: "Project Context documents" });
-          await expect(documents.getByRole("listitem")).toHaveText([
-            rootPath,
-            childPath,
-            skippedPath,
-          ]);
-          await documents.getByRole("button", { name: "Review project documents" }).click();
-
-          for (const path of [rootPath, childPath]) {
-            const file = join(first, ".contextant", path);
-            const original = await readFile(file, "utf8");
-            const progress = content.getByRole("region", { name: "Project enhancement progress" });
-            await expect(progress.getByRole("heading", { name: path })).toBeVisible();
-            await progress.getByRole("button", { name: "Enhance document" }).click();
-            await expect(progress.getByRole("heading", { name: "Review AI request" })).toBeVisible();
-            await expect(progress.getByRole("region", { name: "Outgoing messages" })).toContainText(
-              path === rootPath ? "Describe project instructions here." : "Describe the backend API.",
-            );
-            await progress.getByRole("button", { name: "Approve and send" }).click();
-            await expect(progress.getByLabel("Diff for change 1")).toContainText(text);
-            expect(await readFile(file, "utf8")).toBe(original);
-            await progress.getByRole("button", { name: "Apply reviewed changes" }).click();
-            await expect.poll(() => readFile(file, "utf8")).toContain(text);
-          }
-          await expect(content.getByRole("heading", { name: skippedPath })).toBeVisible();
-          await content.getByRole("button", { name: "Skip document" }).click();
-          await expect(content.getByRole("heading", { name: "Project enhancement complete" })).toBeVisible();
-          await expect(content.getByText("2 saved, 1 skipped.")).toBeVisible();
-          expect(await readFile(skipped, "utf8")).toBe(skippedSource);
-          await openContextEditor("Web Client");
-        }
       } finally {
         model.closeAllConnections();
         await new Promise<void>((r) => model.close(() => r()));
@@ -409,26 +423,13 @@ test("workspace shell manages two isolated projects and preserves the active pro
       }
     }
     await content
-      .getByRole("button", { name: "Review repository evidence" })
-      .click();
-    await expect(
-      content.getByRole("heading", { name: "Repository evidence" }),
-    ).toBeVisible();
-    await content
-      .getByRole("button", { name: "Suggest Memory Bank update" })
-      .click();
-    await expect(
-      content.getByRole("textbox", { name: "Isi Markdown" }),
-    ).toHaveValue(/Memory Bank/);
-    await content.getByRole("button", { name: "Buang draf" }).click();
-    await content
       .getByRole("button", { name: "Markdown", exact: true })
       .click();
     await content
       .getByRole("textbox", { name: "Isi Markdown" })
       .fill("# Web Client instructions\n");
     const webGroup = group("Web Client");
-    await webGroup.getByRole("button", { name: "Context actions", exact: true }).click();
+    await webGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
     await page.getByRole("menuitem", { name: "New Folder" }).click();
     await folderDialog.getByLabel("Folder name").fill("notes");
     await folderDialog.getByRole("button", { name: "Create Folder" }).click();
@@ -452,35 +453,28 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(content.getByRole("heading", { name: "api architecture", exact: true })).toBeVisible();
     expect(
       await readFile(
-        join(second, ".contextant", "project.md"),
+        join(second, ".a2c", "project.md"),
         "utf8",
       ),
     ).toContain("Web Client instructions");
     expect(
       await readFile(
-        join(first, ".contextant", "project.md"),
+        join(first, ".a2c", "project.md"),
         "utf8",
       ),
     ).not.toContain("Web Client instructions");
-    await content
-      .getByRole("tab", { name: "Resolved Context", exact: true })
-      .click();
-    await expect(
-      content.getByLabel("Resolved Markdown", { exact: true }),
-    ).toContainText("api architecture");
-    await capture("06-resolved-context");
-    await firstGroup.getByRole("button", { name: "Context actions", exact: true }).click();
+    await firstGroup.getByRole("button", { name: "Actions for Context", exact: true }).click();
     await page.getByRole("menuitem", { name: "New Folder", exact: true }).click();
     await folderDialog.getByLabel("Folder name").fill("scratch");
     await folderDialog.getByRole("button", { name: "Create Folder" }).click();
-    await firstGroup.getByRole("button", { name: "scratch folder actions" }).click();
-    await page.getByRole("menuitem", { name: "New Document", exact: true }).click();
+    await firstGroup.getByRole("button", { name: "Actions for scratch", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New File", exact: true }).click();
     await create.getByLabel("Document name").fill("temporary");
     await create.getByRole("button", { name: "Create Document" }).click();
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
     const documentActions = (path: string) =>
       firstGroup.getByRole("button", { name: `Actions for ${path}`, exact: true });
-    const itemAction = (name: "Rename" | "Delete") =>
+    const itemAction = (name: "Rename" | "Move to Trash") =>
       page.getByRole("menuitem", { name, exact: true });
     const originalActions = documentActions("scratch/temporary.md");
     await content.getByRole("button", { name: "Markdown", exact: true }).click();
@@ -491,7 +485,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(draft).toHaveValue("# Unsaved scratch");
     await originalActions.click();
-    await itemAction("Delete").click();
+    await itemAction("Move to Trash").click();
     await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(draft).toHaveValue("# Unsaved scratch");
     await content.getByRole("button", { name: "Buang draf" }).click();
@@ -501,39 +495,59 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const renameDocument = page.getByRole("dialog", { name: "Rename Context Document" });
     await expect(renameDocument.getByLabel("Document name")).toHaveValue("temporary");
     await renameDocument.getByLabel("Document name").fill("renamed.md");
-    await expect(renameDocument.getByText(".contextant/scratch/renamed.md", { exact: true })).toBeVisible();
+    await expect(renameDocument.getByText(".a2c/scratch/renamed.md", { exact: true })).toBeVisible();
     await renameDocument.getByRole("button", { name: "Rename Document" }).click();
     await expect(page).toHaveURL(/file=scratch%2Frenamed\.md$/);
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
     await expect(originalActions).toHaveCount(0);
 
-    await firstGroup.getByRole("button", { name: "scratch folder actions" }).click();
+    await firstGroup.getByRole("button", { name: "Actions for scratch", exact: true }).click();
     await itemAction("Rename").click();
     const renameFolder = page.getByRole("dialog", { name: "Rename Context Folder" });
     await renameFolder.getByLabel("Folder name").fill("Archive");
     await expect(
-      renameFolder.getByText(".contextant/archive", { exact: true }),
+      renameFolder.getByText(".a2c/archive", { exact: true }),
     ).toBeVisible();
     await renameFolder.getByRole("button", { name: "Rename Folder" }).click();
     await expect(page).toHaveURL(/file=archive%2Frenamed\.md$/);
     await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
 
+    const archiveDocument = firstGroup.getByRole("link", { name: "archive/renamed.md", exact: true });
+    await archiveDocument.click({ button: "right", position: contextClick });
+    await expectMenuBelow(archiveDocument, contextClick);
+    await expect(page.getByRole("menuitem")).toHaveText(["Open", "RenameF2", "Duplicate", "Copy Path", "Move to...", "Move to Trash"]);
+    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    await expect(page).toHaveURL(/file=archive%2Frenamed-copy\.md$/);
+    await expect(content.getByRole("heading", { name: "temporary", exact: true })).toBeVisible();
+    const duplicate = firstGroup.getByRole("link", { name: "archive/renamed-copy.md", exact: true });
+    await duplicate.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Move to...", exact: true }).click();
+    const moveContext = page.getByRole("dialog", { name: "Move renamed-copy.md to..." });
+    await moveContext.getByLabel("Destination folder").selectOption({ label: "Context root" });
+    await moveContext.getByRole("button", { name: "Review Changes" }).click();
+    await moveContext.getByRole("button", { name: "Move", exact: true }).click();
+    await expect(page).toHaveURL(/file=renamed-copy\.md$/);
+    await documentActions("renamed-copy.md").click();
+    await itemAction("Move to Trash").click();
+    await page.getByRole("alertdialog", { name: "Delete Context document?" }).getByRole("button", { name: "Delete document", exact: true }).click();
+    await archiveDocument.click();
+
     const renamedActions = documentActions("archive/renamed.md");
     await renamedActions.click();
-    await itemAction("Delete").click();
+    await itemAction("Move to Trash").click();
     const deleteDocument = page.getByRole("alertdialog", { name: "Delete Context document?" });
-    await expect(deleteDocument).toContainText(".contextant/archive/renamed.md");
+    await expect(deleteDocument).toContainText(".a2c/archive/renamed.md");
     await capture("06-delete-context");
     await deleteDocument.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(renamedActions).toBeVisible();
     await renamedActions.click();
-    await itemAction("Delete").click();
+    await itemAction("Move to Trash").click();
     await deleteDocument.getByRole("button", { name: "Delete document", exact: true }).click();
     await expect(renamedActions).toHaveCount(0);
     await expect(content.getByRole("heading", { name: "Project Context", exact: true })).toBeVisible();
-    const archiveActions = firstGroup.getByRole("button", { name: "archive folder actions" });
+    const archiveActions = firstGroup.getByRole("button", { name: "Actions for archive", exact: true });
     await archiveActions.click();
-    await itemAction("Delete").click();
+    await itemAction("Move to Trash").click();
     const deleteFolder = page.getByRole("alertdialog", { name: "Delete Context folder?" });
     await expect(deleteFolder).toContainText("all its contents");
     await deleteFolder.getByRole("button", { name: "Delete folder", exact: true }).click();
@@ -543,7 +557,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await itemAction("Rename").click();
     await renameDocument.getByLabel("Document name").fill("Project Notes.MD");
     await expect(
-      renameDocument.getByText(".contextant/project-notes.md", { exact: true }),
+      renameDocument.getByText(".a2c/project-notes.md", { exact: true }),
     ).toBeVisible();
     await renameDocument.getByRole("button", { name: "Rename Document" }).click();
     await expect(page).toHaveURL(/file=project-notes\.md$/);
@@ -565,7 +579,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       .fill("http://127.0.0.1:11434/v1");
     await content
       .getByLabel("Credential environment variable")
-      .fill("CONTEXTANT_TEST_KEY");
+      .fill("A2C_TEST_KEY");
     await content.getByLabel("Provider", { exact: true }).selectOption("local");
     await content.getByLabel("Privacy policy").selectOption("local-only");
     await content.getByLabel("Default model").fill("global-model");
@@ -579,7 +593,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     ).toBeHidden();
     expect(
       await readFile(join(home, "ai", "providers.yaml"), "utf8"),
-    ).toContain("CONTEXTANT_TEST_KEY");
+    ).toContain("A2C_TEST_KEY");
     await expect(content.getByLabel("API key provider")).toHaveValue("local");
     const globalKey = content.getByLabel("API key", { exact: true });
     await globalKey.fill("fixture-global-value");
@@ -612,14 +626,14 @@ test("workspace shell manages two isolated projects and preserves the active pro
       "Inherit shared settings and skills",
     );
     await expect(
-      readFile(join(first, ".contextant/config.yaml"), "utf8"),
+      readFile(join(first, ".a2c/config.yaml"), "utf8"),
     ).resolves.toContain("inherit_global: true");
     await page.getByRole("button", { name: "Back to settings" }).click();
     await expect(inherit).not.toBeChecked();
     await content.getByRole("button", { name: "Review changes" }).click();
     await page.getByRole("button", { name: "Save Configuration" }).click();
     await expect
-      .poll(() => readFile(join(first, ".contextant/config.yaml"), "utf8"))
+      .poll(() => readFile(join(first, ".a2c/config.yaml"), "utf8"))
       .toContain("inherit_global: false");
     await capture("07-settings");
     await content.getByRole("tab", { name: "AI Providers" }).click();
@@ -640,7 +654,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       page.getByRole("alertdialog", { name: "Review configuration" }),
     ).toBeHidden();
     expect(
-      await readFile(join(first, ".contextant/ai.yaml"), "utf8"),
+      await readFile(join(first, ".a2c/ai.yaml"), "utf8"),
     ).toContain("local-model");
     await expect(
       content.getByText("AI enabled", { exact: true }),
@@ -665,7 +679,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await content.getByRole("button", { name: "Review changes" }).click();
     await expect(page.getByLabel("Configuration diff")).toContainText("Use global setting");
     await page.getByRole("button", { name: "Save Configuration" }).click();
-    await expect.poll(() => readFile(join(first, ".contextant/ai.yaml"), "utf8")).not.toContain("local-model");
+    await expect.poll(() => readFile(join(first, ".a2c/ai.yaml"), "utf8")).not.toContain("local-model");
     await expect(content.getByLabel("Model override")).toHaveValue("");
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 375, height: 812 });
@@ -686,13 +700,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.getByRole("button", { name: "Use light theme" }).click();
     await expect(content.getByRole("tab", { name: "Download", exact: true })).toHaveCount(0);
     await content.getByRole("tab", { name: "General", exact: true }).click();
-    await expect(content.getByRole("button", { name: "Find Agent Instructions" })).toBeVisible();
+    await expect(content.getByText("Import Context", { exact: true })).toHaveCount(0);
+    await expect(content.getByRole("button", { name: "Find Agent Instructions" })).toHaveCount(0);
+    await expect(content.getByRole("button", { name: "Preview Legacy Migration" })).toHaveCount(0);
     await content.getByRole("tab", { name: "Backup & Restore" }).click();
     await expect(page).toHaveURL(/\/settings\/backup$/);
     const backupPath = new URL(page.url()).pathname;
     const previewBackup = content.getByRole("button", { name: "Preview backup" });
     const download = content.getByRole("button", { name: "Download ZIP" });
-    const contextPath = join(first, ".contextant", "project.md");
+    const contextPath = join(first, ".a2c", "project.md");
     const contextBefore = await readFile(contextPath, "utf8");
     const docs = join(first, "docs");
     await mkdir(docs);
@@ -723,7 +739,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.keyboard.press("Enter");
     const archive = await pendingDownload;
     const projectId = backupPath.split("/")[2]!;
-    expect(archive.suggestedFilename()).toBe(projectId + ".contextant.zip");
+    expect(archive.suggestedFilename()).toBe(projectId + ".a2c.zip");
     const { "manifest.json": manifest, ...files } = archiveText(await readFile((await archive.path())!));
     expect(JSON.parse(manifest!).backup_type).toBe("project");
     const prefix = "projects/" + projectId + "/";
@@ -736,7 +752,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(readFile(join(first, "AGENTS.md"))).rejects.toMatchObject({
       code: "ENOENT",
     });
-    const blocked = join(first, ".contextant", "blocked.md");
+    const blocked = join(first, ".a2c", "blocked.md");
     await writeFile(
       blocked,
       '---\nvisibility: shared\n---\napi_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
@@ -758,20 +774,37 @@ test("workspace shell manages two isolated projects and preserves the active pro
       buffer: Buffer.from(archiveBytes(Object.fromEntries(
         [name, ...otherNames].map((skill) => [
           `.agents/skills/${skill}/SKILL.md`,
-          `---\nname: ${skill}\ndescription: Imported example\n---\n# ${skill}\n`,
+          `---\nname: ${skill}\ndescription: Imported example from .agents/skills. More import details.\n---\n# ${skill}\n`,
         ]),
       ))),
     });
     await projectPage("Web Client", "Skills");
-    const skillDrop = content.getByRole("group", { name: "Skills ZIP" });
-    await expect(skillDrop).toHaveClass(/\bborder-dashed\b/);
-    await expect(skillDrop.getByRole("heading", { name: "No skills detected" })).toBeVisible();
-    await expect(skillDrop.getByRole("button", { name: "Browse files" })).toBeVisible();
-    await expect(skillDrop.getByRole("button", { name: "Create New Skill" })).toBeVisible();
-    await expect(skillDrop.getByRole("button", { name: "Detect Existing Skills" })).toBeVisible();
+    const inlineSkillDrop = content.getByRole("group", { name: "Skills ZIP" });
+    await expect(inlineSkillDrop).toHaveClass(/\bborder-dashed\b/);
+    await expect(inlineSkillDrop.getByRole("heading", { name: "No skills detected" })).toBeVisible();
+    await expect(inlineSkillDrop.getByRole("button", { name: "Browse files" })).toBeVisible();
+    await expect(inlineSkillDrop.getByRole("button", { name: "Create New Skill" })).toBeVisible();
+    await expect(inlineSkillDrop.getByRole("button", { name: "Detect Existing Skills" })).toBeVisible();
     await capture("08-skills-empty");
-    await skillDrop.drop({ files: zipSkill("empty-fixture", "second-fixture") });
-    await expect(content.getByRole("button", { name: "Open empty-fixture", exact: true })).toBeVisible();
+    await inlineSkillDrop.drop({ files: zipSkill("empty-fixture", "second-fixture") });
+    const importedSkill = content.getByRole("button", {
+      name: "Open Empty Fixture",
+      exact: true,
+    });
+    await expect(importedSkill).toBeVisible();
+    await expect(importedSkill).toContainText("Imported example from .agents/skills.");
+    await expect(importedSkill).not.toContainText("More import details.");
+    await expect(importedSkill.getByText("Agents", { exact: true })).toBeVisible();
+    await expect(importedSkill.getByText("Inactive", { exact: true })).toBeVisible();
+    await expect(importedSkill.locator("svg")).toHaveCount(0);
+    const [title, description, badge] = await Promise.all([
+      importedSkill.getByText("Empty Fixture", { exact: true }).boundingBox(),
+      importedSkill.getByText("Imported example from .agents/skills.", { exact: true }).boundingBox(),
+      importedSkill.getByText("Agents", { exact: true }).boundingBox(),
+    ]);
+    expect(description!.y - title!.y - title!.height).toBeGreaterThanOrEqual(7);
+    expect(badge!.y - description!.y - description!.height).toBeGreaterThanOrEqual(7);
+    await expect(inlineSkillDrop).toHaveCount(0);
     const notifications = page.locator('[data-slot="toast"]');
     await expect(notifications.filter({ hasText: "Imported 2 skill packages." })).toBeVisible();
 
@@ -782,6 +815,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
       "---\nname: review\ndescription: Review code\n---\n# Review",
     );
     await projectPage("Service API", "Skills");
+    await expect(
+      content.getByRole("button", { name: "Open Review", exact: true })
+        .getByText("Claude", { exact: true }),
+    ).toBeVisible();
     await content.getByRole("button", { name: "Detect Sources" }).click();
     const sources = page.getByRole("dialog", { name: "Manage Skill Sources" });
     await sources.getByRole("button", { name: "Scan Project Skills" }).click();
@@ -797,31 +834,43 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await sources.getByRole("button", { name: "Close" }).click();
     const dropped = zipSkill("drop-fixture");
     const chosen = zipSkill("browse-fixture");
-    await expect(content.getByRole("button", { name: "Import Skills", exact: true })).toHaveCount(0);
+    const addSkills = content.getByRole("button", { name: "Add Skills", exact: true });
+    const importDialog = page.getByRole("dialog", { name: "Import Skills" });
+    const skillDrop = importDialog.getByRole("group", { name: "Skills ZIP" });
+    async function openSkillImport() {
+      await addSkills.click();
+      await page.getByRole("menuitem", { name: "Import ZIP", exact: true }).click();
+      await expect(importDialog).toBeVisible();
+    }
+    await expect(inlineSkillDrop).toHaveCount(0);
+    await openSkillImport();
     await skillDrop.drop({ files: [dropped, chosen] });
-    await expect(content.getByRole("alert")).toContainText("Choose one file at a time.");
+    await expect(importDialog.getByRole("alert")).toContainText("Choose one file at a time.");
     await expect(readFile(join(first, ".agents/skills/drop-fixture/SKILL.md"))).rejects.toMatchObject({ code: "ENOENT" });
     await skillDrop.drop({
       files: { name: "not-a-zip.txt", mimeType: "text/plain", buffer: Buffer.from("text") },
     });
-    await expect(content.getByRole("alert")).toContainText("is not an accepted file type");
+    await expect(importDialog.getByRole("alert")).toContainText("is not an accepted file type");
     await skillDrop.drop({
       files: { name: "broken.zip", mimeType: "application/zip", buffer: Buffer.from("invalid ZIP") },
     });
-    await expect(content.getByRole("alert")).toContainText("Could not read the ZIP archive");
+    await expect(importDialog.getByRole("alert")).toContainText("Could not read the ZIP archive");
     await skillDrop.drop({ files: dropped });
     await expect(notifications.filter({ hasText: "Imported 1 skill package." })).toBeVisible();
-    await expect(content.getByRole("button", { name: "Open drop-fixture", exact: true })).toBeVisible();
+    await expect(content.getByRole("button", { name: "Open Drop Fixture", exact: true })).toBeVisible();
+    await expect(importDialog).toBeHidden();
+    await openSkillImport();
     const [skillChooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       skillDrop.getByRole("button", { name: "Browse files" }).press("Enter"),
     ]);
     await skillChooser.setFiles(chosen);
-    await expect(content.getByRole("button", { name: "Open browse-fixture", exact: true })).toBeVisible();
+    await expect(content.getByRole("button", { name: "Open Browse Fixture", exact: true })).toBeVisible();
     const droppedManifest = join(first, ".agents/skills/drop-fixture/SKILL.md");
     const existingSkill = await readFile(droppedManifest, "utf8");
     const duplicates = page.getByRole("alertdialog", { name: "Duplicate skills found" });
     const mixed = zipSkill("drop-fixture", "new-with-conflict");
+    await openSkillImport();
     await skillDrop.drop({ files: mixed });
     await expect(duplicates).toBeVisible();
     await expect(duplicates.getByText(".agents/skills/drop-fixture-copy", { exact: true })).toBeVisible();
@@ -836,34 +885,35 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const externalEdit = existingSkill + "\nExternal edit.";
     await writeFile(droppedManifest, externalEdit);
     await duplicates.getByRole("button", { name: "Add Duplicate" }).click();
-    await expect(content.getByRole("alert")).toContainText("Choose the ZIP again");
+    await expect(importDialog.getByRole("alert")).toContainText("Choose the ZIP again");
     await expect(duplicates).toBeHidden();
     expect(await readFile(droppedManifest, "utf8")).toBe(externalEdit);
     await expect(readFile(newManifest)).rejects.toMatchObject({ code: "ENOENT" });
     await skillDrop.drop({ files: mixed });
     await duplicates.getByRole("button", { name: "Add Duplicate" }).click();
-    await expect(content.getByRole("button", { name: "Open drop-fixture-copy", exact: true })).toBeVisible();
-    await expect(content.getByRole("button", { name: "Open new-with-conflict", exact: true })).toBeVisible();
+    await expect(content.getByRole("button", { name: "Open Drop Fixture Copy", exact: true })).toBeVisible();
+    await expect(content.getByRole("button", { name: "Open New With Conflict", exact: true })).toBeVisible();
     expect(await readFile(droppedManifest, "utf8")).toBe(externalEdit);
 
     const updatedSkill = existingSkill.replace("Imported example", "Overwrite example");
+    await openSkillImport();
     await skillDrop.drop({
       files: { ...dropped, buffer: Buffer.from(archiveBytes({ ".agents/skills/drop-fixture/SKILL.md": updatedSkill })) },
     });
     await expect(duplicates.getByText("+description: Overwrite example", { exact: false })).toBeVisible();
     await duplicates.getByRole("button", { name: "Overwrite", exact: true }).click();
     await expect(duplicates).toBeHidden();
-    await expect(content.getByRole("button", { name: "Open drop-fixture", exact: true })).toContainText("Overwrite example");
+    await expect(content.getByRole("button", { name: "Open Drop Fixture", exact: true })).toContainText("Overwrite example");
     expect(await readFile(droppedManifest, "utf8")).toBe(updatedSkill);
     await content.getByLabel("Search skills").fill("missing");
     await expect(content.getByText("No matching skills")).toBeVisible();
     await content.getByLabel("Search skills").fill("drop-fixture");
     const status = content.getByRole("combobox", { name: "Status" });
     await status.press("Enter");
-    await page.getByRole("option", { name: "Valid", exact: true }).click();
-    await expect(status.locator('[data-slot="select-value"]')).toHaveText("Valid");
+    await page.getByRole("option", { name: "Valid manifest", exact: true }).click();
+    await expect(status.locator('[data-slot="select-value"]')).toHaveText("Valid manifest");
     await expect(
-      content.getByRole("button", { name: "Open drop-fixture", exact: true }),
+      content.getByRole("button", { name: "Open Drop Fixture", exact: true }),
     ).toBeVisible();
     const sourceFilter = content.getByRole("combobox", {
       name: "Source",
@@ -886,16 +936,26 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.setViewportSize({ width: 390, height: 844 });
     await noOverflow();
     await page.setViewportSize(skillsViewport);
-    await content.getByRole("button", { name: "New Skill", exact: true }).click();
+    await addSkills.click();
+    await page.getByRole("menuitem", { name: "New Skill", exact: true }).click();
     const newSkill = page.getByRole("dialog", { name: "New Skill" });
     await newSkill.getByLabel("Skill name").fill("api-guide");
     await newSkill.getByLabel("Description").fill("Draft API guides");
     await newSkill.getByRole("button", { name: "Create Skill" }).click();
     const skillEditor = content.getByRole("region", { name: "Skill editor" });
     await expect(skillEditor.getByRole("heading", { name: "api-guide" })).toBeVisible();
-    await skillEditor.getByText("Raw Markdown", { exact: true }).click();
+    const properties = skillEditor.getByRole("group", { name: "Properties" });
+    await expect(properties.getByText("Anything2Context", { exact: true })).toBeVisible();
+    await expect(properties.getByText("Inactive", { exact: true })).toBeVisible();
+    await expect(properties.getByRole("button", { name: "Rename", exact: true })).toBeEnabled();
+    await expect(properties.getByLabel("Description")).toHaveValue("Draft API guides");
+    await expect(properties.locator("dl dt")).toHaveText(["Scope", "Source", "Modified"]);
+    await expect(properties.getByText("Validation: no issues found", { exact: true })).toBeVisible();
+    const modes = skillEditor.getByRole("group", { name: "Skill editor mode" });
+    await modes.getByRole("button", { name: "Markdown", exact: true }).click();
     await skillEditor.getByLabel("Skill Markdown").fill("---\nname: api-guide\ndescription: Draft API guides\ncustom: keep\n---\n\n# API guides\n");
-    await skillEditor.getByLabel("Description").fill("Review API guides");
+    await properties.getByLabel("Description").fill("Review API guides");
+    await expect(properties.getByText("Checks run before save.")).toBeVisible();
     await skillEditor.getByText("Visual", { exact: true }).click();
     await expect(skillEditor.getByRole("heading", { name: "API guides", exact: true })).toBeVisible();
     await skillEditor.getByRole("textbox", { name: "Visual skill Markdown" }).click();
@@ -904,7 +964,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.keyboard.type("Visual skill edit");
     await skillEditor.getByText("Preview", { exact: true }).click();
     await expect(skillEditor.getByRole("heading", { name: "API guides", exact: true })).toBeVisible();
-    await skillEditor.getByText("Raw Markdown", { exact: true }).click();
+    await modes.getByRole("button", { name: "Markdown", exact: true }).click();
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(/custom: keep/);
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(/Visual skill edit/);
     await skillEditor.getByRole("button", { name: "Save Changes" }).click();
@@ -912,8 +972,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(skillEditor.getByText("Saved to disk.")).toBeVisible();
     await page.reload();
     await expect(skillEditor.getByLabel("Description")).toHaveValue("Review API guides");
-    await skillEditor.getByRole("button", { name: "Activate", exact: true }).click();
-    await expect(skillEditor.getByText("Active in Contextant", { exact: true })).toBeVisible();
+    await properties.getByRole("button", { name: "Activate", exact: true }).click();
+    await expect(properties.getByText("Active", { exact: true })).toBeVisible();
+    await expect(properties.getByRole("button", { name: "Deactivate", exact: true })).toBeEnabled();
     await page.setViewportSize({ width: 390, height: 844 });
     await noOverflow();
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -937,9 +998,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await menu.focus();
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("menuitem", { name: "Rename Project" }),
+      page.getByRole("menuitem", { name: "Rename", exact: true }),
     ).toBeVisible();
-    await page.getByRole("menuitem", { name: "Rename Project" }).click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
     const renamer = page.getByRole("dialog", { name: "Rename Project" });
     await renamer.getByLabel("Project name").fill("Web Workspace");
     const waitForWebResolution = () => page.waitForResponse((response) =>
@@ -959,10 +1020,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     ).id;
     expect((await renamedResolution).ok()).toBe(true);
     await rename(second, relocated);
-    await nav
-      .getByRole("button", { name: "Actions for Web Workspace" })
-      .click();
-    await page.getByRole("menuitem", { name: "Relocate Project" }).click();
+    await content.getByRole("button", { name: "Refresh Project" }).click();
+    await expect(content.getByText("Unavailable", { exact: true })).toBeVisible();
+    await content.getByRole("button", { name: "Relocate Project" }).click();
     const mover = page.getByRole("dialog", { name: "Relocate Project" });
     await mover.getByLabel("New local directory").fill(relocated);
     await mover.getByRole("button", { name: "Relocate Project" }).click();
@@ -974,7 +1034,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     expect(active.projectId).toBe(stable);
     expect(active.project).toBe(relocated);
 
-    const webContext = join(relocated, ".contextant");
+    const webContext = join(relocated, ".a2c");
     const projectDocument = join(webContext, "project.md");
     const nested = join(webContext, "notes", "nested");
     const parkedDocument = join(nested, "project.txt");
@@ -982,15 +1042,13 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await rename(projectDocument, parkedDocument);
     await page.reload();
     const renamedGroup = group("Web Workspace");
-    for (const name of ["Context", "notes", "nested"]) {
-      const label = renamedGroup.locator('[data-sidebar="menu-button"]').filter({
-        hasText: new RegExp(`^${name}$`),
-      });
-      await expect(label).toBeVisible();
-      await expect(label.locator(".lucide-chevron-right")).toHaveCount(0);
-      await expect(renamedGroup.getByRole("button", { name, exact: true })).toHaveCount(0);
-    }
-    await expect(renamedGroup.getByRole("button", { name: "nested folder actions" })).toBeVisible();
+    const contextActions = renamedGroup.getByRole("button", { name: "Actions for Context" });
+    await contextActions.click();
+    await page.getByRole("menuitem", { name: "Expand All" }).click();
+    await expect(renamedGroup.getByRole("button", { name: "Actions for nested", exact: true })).toBeVisible();
+    await contextActions.click();
+    await page.getByRole("menuitem", { name: "Collapse All" }).click();
+    await expect(renamedGroup.getByRole("button", { name: "Actions for nested", exact: true })).toBeHidden();
     const nestedDocument = join(nested, "project.md");
     await rename(parkedDocument, nestedDocument);
     const nestedResolution = waitForWebResolution();
@@ -1008,10 +1066,10 @@ test("workspace shell manages two isolated projects and preserves the active pro
       .getByRole("button", { name: "Actions for Web Workspace" })
       .click();
     await page
-      .getByRole("menuitem", { name: "Remove from Contextant" })
+      .getByRole("menuitem", { name: "Remove from Workspace" })
       .click();
     await page
-      .getByRole("dialog", { name: "Remove from Contextant" })
+      .getByRole("dialog", { name: "Remove from Anything2Context" })
       .getByRole("button", { name: "Remove Project" })
       .click();
     await expect(content.getByRole("article")).toHaveCount(1);
@@ -1023,7 +1081,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.goto(server.url);
     expect(
       await readFile(
-        join(relocated, ".contextant", "project.md"),
+        join(relocated, ".a2c", "project.md"),
         "utf8",
       ),
     ).toContain("Web Client instructions");
@@ -1064,14 +1122,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(
       page.locator('[data-slot="sidebar"][data-state="collapsed"]'),
     ).toBeVisible();
-    const brand = page.getByRole("link", { name: "Contextant Overview" });
+    const brand = page.getByRole("link", { name: "Anything2Context Overview" });
+    await expect(brand.locator(".workspace-mark")).toHaveText("a2c");
     await expect
       .poll(() =>
         brand.evaluate((link) => {
           const rail = link
             .closest('[data-slot="sidebar-inner"]')
             ?.getBoundingClientRect();
-          const icon = link.querySelector("svg")?.getBoundingClientRect();
+          const icon = link.querySelector(".workspace-mark")?.getBoundingClientRect();
           if (!rail || !icon) throw new Error("Sidebar logo or rail is missing");
           return Math.abs(icon.x + icon.width / 2 - (rail.x + rail.width / 2));
         }),
@@ -1096,7 +1155,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await importer.getByLabel("Project ZIP").setInputFiles({
       name: "service-api-context.zip",
       mimeType: "application/zip",
-      buffer: Buffer.from(archiveBytes({ ".contextant/project.md": contextBefore })),
+      buffer: Buffer.from(archiveBytes({ ".a2c/project.md": contextBefore })),
     });
     await importer.getByLabel("Project name").fill("Restored Service API");
     await capture("13-import-project");
@@ -1119,7 +1178,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       .rejects.toMatchObject({ code: "ENOENT" });
     expect(
       await readFile(
-        join(restored.project, ".contextant", "project.md"),
+        join(restored.project, ".a2c", "project.md"),
         "utf8",
       ),
     ).toBe(contextBefore);

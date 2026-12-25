@@ -10,10 +10,10 @@ import { expect, test } from "@playwright/test";
 test("My Skills manages a local package through validation, export and Trash", async ({
   page,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), "contextant-my-skills-"));
+  const root = await mkdtemp(join(tmpdir(), "anything2context-my-skills-"));
   const home = join(root, "home");
   const cli = fileURLToPath(
-    new URL("../../contextant/dist/cli.js", import.meta.url),
+    new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
   const child = spawn(
     process.execPath,
@@ -84,21 +84,40 @@ test("My Skills manages a local package through validation, export and Trash", a
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export ZIP" }).click();
     const exported = await download;
-    expect(exported.suggestedFilename()).toBe("contextant-skills.zip");
+    expect(exported.suggestedFilename()).toBe("anything2context-skills.zip");
     const zip = await readFile(await exported.path());
     await page.getByRole("button", { name: "review", exact: true }).click();
-    await expect(page.getByRole("button", { name: "New File" })).toBeVisible();
-    await page.getByRole("button", { name: "New File" }).click();
-    await page.getByLabel("Package-relative path").fill("notes.txt");
-    await page.getByRole("button", { name: "Review Changes" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "New File" })
-      .click();
-    await expect(page.getByRole("button", { name: "notes.txt" })).toBeVisible();
+    const explorer = page.getByRole("complementary", { name: "Explorer" });
+    const notes = explorer.getByRole("treeitem", { name: "notes.txt" });
+    await explorer.getByRole("button", { name: "New Folder" }).click();
+    const folderDialog = page.getByRole("dialog", { name: "New Folder" });
+    await folderDialog.getByLabel("Name").fill("references");
+    await folderDialog.getByRole("button", { name: "Review Changes" }).click();
+    await folderDialog.getByRole("button", { name: "New Folder" }).click();
+    const references = explorer.getByRole("treeitem", { name: "references" });
+    await references.click();
+    await explorer.getByRole("button", { name: "New File" }).click();
+    const fileDialog = page.getByRole("dialog", { name: "New File" });
+    await expect(fileDialog.getByLabel("Name")).toHaveValue("");
+    await fileDialog.getByLabel("Name").fill("notes.txt");
+    await fileDialog.getByRole("button", { name: "Review Changes" }).click();
+    await fileDialog.getByRole("button", { name: "New File" }).click();
+    await expect(notes).toBeVisible();
     expect(
-      await readFile(join(home, "skills", "review", "notes.txt"), "utf8"),
+      await readFile(
+        join(home, "skills", "review", "references", "notes.txt"),
+        "utf8",
+      ),
     ).toBe("");
+    await notes.click();
+    await notes.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to...", exact: true }).click();
+    const move = page.getByRole("dialog", { name: "Move File" });
+    await move.getByLabel("Destination folder").selectOption({ label: "Package root" });
+    await move.getByRole("button", { name: "Review Changes" }).click();
+    await move.getByRole("button", { name: "Move File" }).click();
+    await expect(notes).toHaveAttribute("aria-level", "2");
+    await expect(notes).toHaveAttribute("aria-current", "page");
     await page.goto(url + "/skills");
     await page.getByRole("button", { name: "Actions for review" }).click();
     await page.getByRole("menuitem", { name: "Move to Trash" }).click();

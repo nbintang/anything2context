@@ -14,7 +14,7 @@ TanStack Router drives the static React SPA through browser history. Hono serves
 - `storage/project-context-source.ts`: shared document layout, reserved directories, and legacy discovery.
 - `storage/project-skills.ts`: project source inventory, package digests, reviewed editing, activation checks, package operations, consolidation, and distribution.
 - `storage/project-archive.ts` and `project-import.ts`: independent context and skill ZIP resources with bounded I/O and validation.
-- `storage/ai-provider.ts`: Contextant-owned provider interface backed by the Vercel AI SDK OpenAI-compatible adapter. Model listing stays a bounded direct `/models` request. The adapter uses the configured endpoint and refuses redirects.
+- `storage/ai-provider.ts`: Anything2Context-owned provider interface backed by the Vercel AI SDK OpenAI-compatible adapter. Model listing stays a bounded direct `/models` request. The adapter uses the configured endpoint and refuses redirects.
 - `server`: scoped APIs, preview authorization and local HTTP boundary.
 
 ## Pipeline
@@ -29,7 +29,7 @@ Settings merge recursively, project values take precedence, and arrays replace. 
 
 ## I/O and security
 
-Global configuration resides under `~/.contextant/`; projects optionally own `.contextant/`. Source and output directories are independent. Symbolic links/junctions are refused along existing path components. Project API identity must be registered and still initialized. The server binds to `127.0.0.1` by default, checks Host and Origin, and retains revision checks on editor saves.
+Global configuration resides under `~/.a2c/`; projects optionally own `.a2c/`. Source and output directories are independent. Symbolic links/junctions are refused along existing path components. Project API identity must be registered and still initialized. The server binds to `127.0.0.1` by default, checks Host and Origin, and retains revision checks on editor saves.
 
 The server owns dashboard access and session enforcement. The CLI and server share the private password store in `storage`; the browser only receives sanitized auth status. See [dashboard security](13-dashboard-security.md) for local and reverse-proxy deployments.
 

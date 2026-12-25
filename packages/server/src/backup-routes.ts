@@ -1,4 +1,4 @@
-import { backupOptionsSchema, restoreOptionsSchema } from "@contextant/core";
+import { backupOptionsSchema, restoreOptionsSchema } from "@anything2context/core";
 import {
   applyRestore,
   backupName,
@@ -6,7 +6,7 @@ import {
   inspectBackup,
   maxBackupUploadBytes,
   previewRestore,
-} from "@contextant/storage";
+} from "@anything2context/storage";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 

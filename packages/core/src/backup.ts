@@ -12,7 +12,7 @@ const project = z.strictObject({
 });
 const checksum = z.string().regex(/^[a-f0-9]{64}$/);
 export const backupManifestSchema = z.strictObject({
-  format: z.literal("contextant-backup"),
+  format: z.enum(["anything2context-backup", "contextant-backup"]),
   schema_version: z.literal(1),
   app_version: z.string().min(1).max(128),
   backup_type: z.enum(["project", "full"]),
@@ -20,7 +20,7 @@ export const backupManifestSchema = z.strictObject({
   complete: z.boolean(),
   includes_credentials: z.literal(false),
   includes_private: z.boolean(),
-  compatibility: z.literal("contextant-backup/1"),
+  compatibility: z.enum(["anything2context-backup/1", "contextant-backup/1"]),
   projects: z.array(project).max(5000),
   unavailable: z
     .array(project.extend({ reason: z.string().max(512) }))
@@ -53,7 +53,7 @@ export const backupManifestSchema = z.strictObject({
       }),
     )
     .max(5000),
-});
+}).refine(({ format, compatibility }) => compatibility === format + "/1");
 
 export const backupOptionsSchema = z.strictObject({
   type: z.enum(["project", "full"]),

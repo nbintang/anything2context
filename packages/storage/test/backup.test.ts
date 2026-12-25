@@ -58,18 +58,18 @@ async function put(path: string, data: string | Uint8Array) {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-backup-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-backup-"));
   home = join(root, "source-home");
   source = join(root, "repos", "one");
   destination = join(root, "elsewhere", "one");
   await mkdir(destination, { recursive: true });
-  await put(join(source, ".contextant", "config.yaml"), config);
+  await put(join(source, ".a2c", "config.yaml"), config);
   await put(
-    join(source, ".contextant", "設計.md"),
+    join(source, ".a2c", "設計.md"),
     context("project", "# Café\r\n"),
   );
   await put(
-    join(source, ".contextant", "private-note.md"),
+    join(source, ".a2c", "private-note.md"),
     context("project", "private note", "note", "private"),
   );
   await put(join(source, ".agents", "skills", "lint-guide", "SKILL.md"), skill);
@@ -84,7 +84,7 @@ beforeEach(async () => {
   await mkdir(join(source, ".agents", "skills", "lint-guide", "empty"), {
     recursive: true,
   });
-  await mkdir(join(source, ".contextant", "empty"), { recursive: true });
+  await mkdir(join(source, ".a2c", "empty"), { recursive: true });
   await put(join(source, "README.md"), "Repository source");
   await registerProject(home, source);
   projectId = (await projectRecords(home))[0]!.id;
@@ -97,7 +97,7 @@ it("round-trips project bytes, Unicode, skill assets and pinned blocks through a
     "\r\n---\r\n",
     '\r\nincludes: ["review@1.2.3"]\r\n---\r\n',
   );
-  await put(join(source, ".contextant", "linked.md"), linked);
+  await put(join(source, ".a2c", "linked.md"), linked);
   const block = context("global", "# Review\n", "review").replace(
     "\r\n---\r\n",
     "\r\nname: Review\r\nversion: 1.2.3\r\ntags: []\r\n---\r\n",
@@ -121,16 +121,16 @@ it("round-trips project bytes, Unicode, skill assets and pinned blocks through a
   const review = await previewRestore(target, zip, options);
   expect(review.canApply).toBe(true);
   await expect(
-    readFile(join(destination, ".contextant", "設計.md")),
+    readFile(join(destination, ".a2c", "設計.md")),
   ).rejects.toMatchObject({ code: "ENOENT" });
   expect(
     (await applyRestore(target, zip, options, review.token)).written,
   ).toBeGreaterThan(4);
   expect(
-    await readFile(join(destination, ".contextant", "設計.md"), "utf8"),
+    await readFile(join(destination, ".a2c", "設計.md"), "utf8"),
   ).toBe(context("project", "# Café\r\n"));
   expect(
-    await readFile(join(destination, ".contextant", "config.yaml"), "utf8"),
+    await readFile(join(destination, ".a2c", "config.yaml"), "utf8"),
   ).toBe(config);
   expect(
     await readFile(join(target, "blocks", "review", "1.2.3.md"), "utf8"),
@@ -171,7 +171,7 @@ it("round-trips project bytes, Unicode, skill assets and pinned blocks through a
       join(destination, ".agents", "skills", "lint-guide", "empty"),
     ),
   ).toEqual([]);
-  expect(await readdir(join(destination, ".contextant", "empty"))).toEqual([]);
+  expect(await readdir(join(destination, ".a2c", "empty"))).toEqual([]);
   expect((await projectRecords(target))[0]).toMatchObject({
     id: projectId,
     path: destination,
@@ -186,7 +186,7 @@ it("round-trips project bytes, Unicode, skill assets and pinned blocks through a
 
 it("backs up registered projects outside home, keeps auth state, strips environment bindings and preserves existing repository files", async () => {
   const other = join(root, "repos", "two");
-  await put(join(other, ".contextant", "two.md"), context("project", "Second"));
+  await put(join(other, ".a2c", "two.md"), context("project", "Second"));
   await registerProject(home, other);
   await put(join(home, "global.md"), context("global", "Global"));
   await put(
@@ -242,7 +242,7 @@ it("backs up registered projects outside home, keeps auth state, strips environm
   ).toBe(skill);
   expect(
     await readFile(
-      join(review.mappings[otherId]!.root, ".contextant", "two.md"),
+      join(review.mappings[otherId]!.root, ".a2c", "two.md"),
       "utf8",
     ),
   ).toContain("Second");
@@ -251,9 +251,9 @@ it("backs up registered projects outside home, keeps auth state, strips environm
 
 it("reports unavailable projects and requires explicit consent for a partial backup", async () => {
   const missing = join(root, "missing");
-  await put(join(missing, ".contextant", "config.yaml"), config);
+  await put(join(missing, ".a2c", "config.yaml"), config);
   await registerProject(home, missing);
-  await rm(join(missing, ".contextant", "config.yaml"));
+  await rm(join(missing, ".a2c", "config.yaml"));
   await rm(missing, { recursive: true });
   const blocked = await collectBackup(home, { type: "full" }, "0.4.0");
   expect(blocked.manifest.unavailable).toHaveLength(1);
@@ -268,7 +268,7 @@ it("reports unavailable projects and requires explicit consent for a partial bac
 
 it("requires a conflict decision, rejects stale reviews, and keeps a pre-restore snapshot", async () => {
   const target = join(root, "target-home");
-  const existing = join(destination, ".contextant", "設計.md");
+  const existing = join(destination, ".a2c", "設計.md");
   await put(existing, context("project", "Existing content"));
   await registerProject(target, destination);
   const zip = (
@@ -351,7 +351,7 @@ it("rolls back writes completed before a later write fails", async () => {
   const review = await previewRestore(target, zip, options);
   const atomic = vi.mocked(writeFileAtomic);
   const original = atomic.getMockImplementation()!;
-  const failure = join(destination, ".contextant", "config.yaml");
+  const failure = join(destination, ".a2c", "config.yaml");
   atomic.mockImplementation(async (path, ...args) => {
     if (path === failure) throw new Error("Simulated write failure");
     return original(path, ...args);
@@ -364,7 +364,7 @@ it("rolls back writes completed before a later write fails", async () => {
     atomic.mockImplementation(original);
   }
   await expect(
-    readFile(join(destination, ".contextant", "設計.md")),
+    readFile(join(destination, ".a2c", "設計.md")),
   ).rejects.toMatchObject({ code: "ENOENT" });
   expect(await projectRecords(target)).toEqual([]);
   const [snapshot] = await readdir(join(target, "private", "restore"));
@@ -412,7 +412,7 @@ it("checks ZIP scope, archive contents and link-free destinations before writing
     ),
   ).toThrow(/schema version/i);
   const target = join(root, "target-home");
-  await symlink(source, join(destination, ".contextant"), "junction");
+  await symlink(source, join(destination, ".a2c"), "junction");
   await expect(
     previewRestore(target, zip, {
       mode: "new",
@@ -437,7 +437,7 @@ it("previews full-installation merge and replaces only the reviewed portable fil
     context("global", "Local private", "private", "private"),
   );
   await put(unmanaged, '{"arbitrary":true}');
-  await put(join(destination, ".contextant", "config.yaml"), config);
+  await put(join(destination, ".a2c", "config.yaml"), config);
   await registerProject(target, destination);
   const targetProject = (await projectRecords(target))[0]!.id;
   const zip = (await collectBackup(home, { type: "full" }, "0.4.0")).archive();
@@ -496,7 +496,7 @@ it("can import a second copy without changing the existing project identity", as
 
 it("carries managed skills even when the project's source policy skips skill discovery", async () => {
   await put(
-    join(source, ".contextant", "skill-sources.yaml"),
+    join(source, ".a2c", "skill-sources.yaml"),
     "schema_version: 1\nmode: skip\n",
   );
   const zip = (
@@ -513,4 +513,25 @@ it("carries managed skills even when the project's source policy skips skill dis
       inspected.files.get("projects/" + projectId + "/skill-sources.yaml")!,
     ).toString(),
   ).toContain("mode: skip");
+});
+
+it("restores a Contextant v1 backup into the A2C paths and accepts legacy resource ZIPs", async () => {
+  const { archive } = await collectBackup(home, { type: "project", project: projectId }, "0.4.0");
+  const files = unzipSync(archive());
+  const name = "manifest.json";
+  const manifest = JSON.parse(Buffer.from(files[name]!).toString("utf8"));
+  expect(manifest.format).toBe("anything2context-backup");
+  manifest.format = "contextant-backup";
+  manifest.compatibility = "contextant-backup/1";
+  files[name] = Buffer.from(JSON.stringify(manifest));
+  const legacy = zipSync(files, { level: 0 });
+  expect(inspectBackup(legacy).manifest.format).toBe("contextant-backup");
+  const plan = { mode: "new" as const, destinations: { [projectId]: destination } };
+  const preview = await previewRestore(home, legacy, plan);
+  await applyRestore(home, legacy, plan, preview.token);
+  expect(await readFile(join(destination, ".a2c", "config.yaml"), "utf8")).toBe(config);
+  expect(await readFile(join(destination, ".agents", "skills", "lint-guide", "SKILL.md"), "utf8")).toBe(skill);
+
+  const resources = zipSync({ ".contextant/config.yaml": Buffer.from(config) });
+  expect(inspectBackup(resources).manifest.files[0]?.path).toBe("projects/legacy/config.yaml");
 });

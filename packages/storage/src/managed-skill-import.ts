@@ -1,10 +1,10 @@
-import { githubCommitZip, DownloadError } from "@contextant/core/github-zip";
-import { githubZipRoot, skillZipPackages, ZipError } from "@contextant/core/skill-zip";
+import { githubCommitZip, DownloadError } from "@anything2context/core/github-zip";
+import { githubZipRoot, skillZipPackages, ZipError } from "@anything2context/core/skill-zip";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, isAbsolute, join, parse } from "node:path";
 import { zipSync, type Zippable } from "fflate";
-import { classifySkills, parseSkill } from "@contextant/core";
-import { renderDiff } from "@contextant/core/diff";
+import { classifySkills, parseSkill } from "@anything2context/core";
+import { renderDiff } from "@anything2context/core/diff";
 import {
   ContextStoreError,
   decodeMarkdown,
@@ -246,7 +246,7 @@ export async function githubSkillCandidates(
         signal,
         redirect: "manual",
         credentials: "omit",
-        headers: { "User-Agent": "Contextant" },
+        headers: { "User-Agent": "Anything2Context" },
       });
     } catch {
       throw managedError("Could not reach GitHub. Try again.");
@@ -647,7 +647,7 @@ export async function exportManagedSkills(
     }
   }
   if (includeProvenance && Object.keys(provenance).length)
-    files["contextant-provenance.json"] = Buffer.from(
+    files["anything2context-provenance.json"] = Buffer.from(
       JSON.stringify({ schema_version: 1, packages: provenance }, null, 2),
     );
   return { zip: zipSync(files), omitted };

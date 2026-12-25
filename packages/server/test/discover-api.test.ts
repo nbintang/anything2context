@@ -12,12 +12,12 @@ import {
 } from "../../storage/test/registry-fixture.js";
 
 it("imports the exact catalog revision through existing authenticated review and records its relationship", async () => {
-  const root = await mkdtemp(join(tmpdir(), "contextant-discover-api-"));
+  const root = await mkdtemp(join(tmpdir(), "anything2context-discover-api-"));
   const home = join(root, "home");
   const directory = join(root, "registry");
   const skill = fixtureSkill();
   await writeRegistryFixture(directory, [skill]);
-  vi.stubEnv("CONTEXTANT_DEV_REGISTRY_DIR", directory);
+  vi.stubEnv("A2C_DEV_REGISTRY_DIR", directory);
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));
     expect(url.origin).toBe("https://api.github.com");

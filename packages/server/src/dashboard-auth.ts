@@ -1,3 +1,4 @@
+import { contextEnvironment } from "@anything2context/storage";
 import { randomBytes } from "node:crypto";
 import { isIP, SocketAddress } from "node:net";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -8,12 +9,12 @@ import {
   validDashboardSecret,
   validSessionMinutes,
   type DashboardAuthStatus,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   createDashboardAuthStore,
   DashboardAuthError,
   verifyDashboardPassword,
-} from "@contextant/storage";
+} from "@anything2context/storage";
 
 export type DashboardAccess = { bind: string; origin?: string; proxy?: string };
 
@@ -35,9 +36,9 @@ function address(value: string) {
 export function dashboardAccess(
   env: NodeJS.ProcessEnv = process.env,
 ): DashboardAccess {
-  const bind = env.CONTEXTANT_BIND ?? "127.0.0.1";
-  const remoteOrigin = env.CONTEXTANT_PUBLIC_ORIGIN;
-  const proxy = env.CONTEXTANT_TRUSTED_PROXY;
+  const bind = contextEnvironment("BIND", env) ?? "127.0.0.1";
+  const remoteOrigin = contextEnvironment("PUBLIC_ORIGIN", env);
+  const proxy = contextEnvironment("TRUSTED_PROXY", env);
   if (bind === "127.0.0.1" && !remoteOrigin && !proxy) return { bind };
   const url = URL.canParse(remoteOrigin ?? "")
     ? new URL(remoteOrigin!)
@@ -52,7 +53,7 @@ export function dashboardAccess(
     ["0.0.0.0", "::"].includes(address(proxy))
   ) {
     throw new Error(
-      "Remote UI requires an HTTPS CONTEXTANT_PUBLIC_ORIGIN and a single CONTEXTANT_TRUSTED_PROXY IP.",
+      "Remote UI requires an HTTPS A2C_PUBLIC_ORIGIN and a single A2C_TRUSTED_PROXY IP.",
     );
   }
   return { bind, origin: url.origin, proxy: address(proxy) };
@@ -77,7 +78,7 @@ export function configureDashboardAuth(
 ) {
   const publicUrl = access.origin && new URL(access.origin);
   const remote = Boolean(publicUrl);
-  const cookie = remote ? "__Host-contextant-session" : "contextant-session";
+  const cookie = remote ? "__Host-anything2context-session" : "anything2context-session";
   const cookieOptions = {
     path: "/",
     httpOnly: true,

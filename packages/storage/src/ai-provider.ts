@@ -10,7 +10,7 @@ import {
   enhancementOutput,
   type EnhancementOutput,
   type resolveAiSettings,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { ContextStoreError } from "./context-store.js";
 
 type Provider = NonNullable<ReturnType<typeof resolveAiSettings>["provider"]>;

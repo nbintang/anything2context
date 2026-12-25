@@ -1,7 +1,8 @@
+import { contextDirectory, legacyContextDirectory, projectContextHome } from "./context-home.js";
 import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import { zipSync, type Zippable } from "fflate";
-import { isPrivateMarkdown, scanSecrets } from "@contextant/core";
+import { isPrivateMarkdown, scanSecrets } from "@anything2context/core";
 import {
   ContextStoreError,
   safePath,
@@ -38,23 +39,23 @@ export async function createProjectArchive(
   const files: Zippable = Object.create(null);
   const paths = new Map<string, string>();
   const excluded = options.exclude ?? [];
-  const contextRoot = join(root, ".contextant");
+  const contextRoot = projectContextHome(root);
   const { canonical, legacy } =
     options.mode === "skills"
       ? { canonical: [], legacy: [] }
       : await projectContextSources(contextRoot);
   const contexts = new Map(
-    canonical.map((path) => [path, relative(root, path).split(sep).join("/")]),
+    canonical.map((path) => [path, contextDirectory + "/" + relative(contextRoot, path).split(sep).join("/")]),
   );
   const current = new Set(contexts.values());
   for (const path of legacy) {
     const normalized =
-      ".contextant/" +
+      ".a2c/" +
       relative(join(contextRoot, "context"), path).split(sep).join("/");
     if (!current.has(normalized))
       contexts.set(
         path,
-        options.mode ? normalized : relative(root, path).split(sep).join("/"),
+        options.mode ? normalized : contextDirectory + "/" + relative(contextRoot, path).split(sep).join("/"),
       );
   }
   const skillPaths =
@@ -84,6 +85,7 @@ export async function createProjectArchive(
       const path = join(dir, entry.name);
       const relativeName = relative(root, path).split(sep).join("/");
       if (entry.isDirectory()) {
+        if ([contextDirectory, legacyContextDirectory].includes(relativeName.toLowerCase()) && path !== contextRoot) continue;
         if (skillPaths.has(relativeName.normalize("NFC").toLowerCase()))
           continue;
         if (!excluded.some((other) => relative(path, other) === ""))
@@ -92,8 +94,8 @@ export async function createProjectArchive(
       }
       const insideContext = relativeName
         .toLowerCase()
-        .startsWith(".contextant/");
-      const config = options.mode && relativeName === ".contextant/config.yaml";
+        .startsWith(basename(contextRoot).toLowerCase() + "/");
+      const config = options.mode && path === join(contextRoot, "config.yaml");
       if (
         !entry.isFile() ||
         (!config && !/\.(?:md|markdown)$/i.test(entry.name)) ||
@@ -101,7 +103,7 @@ export async function createProjectArchive(
         entry.name.toLowerCase() === "skill.md"
       )
         continue;
-      const name = contexts.get(path) ?? relativeName;
+      const name = config ? contextDirectory + "/config.yaml" : contexts.get(path) ?? relativeName;
       const segments = name.split("/");
       if (segments.some(isUnsafeArchiveSegment))
         throw new ContextStoreError(422, `Unsafe archive path: ${name}`);

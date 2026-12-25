@@ -1,15 +1,19 @@
+import { ResourceMenu } from "./ResourceMenu";
+import { copyResourcePath } from "./resource-actions";
+import { downloadResourceZip } from "./resource-download";
 import { useState } from "react";
 import {
   Download,
-  BookOpen,
+  ChevronDown,
   Ellipsis,
   FolderSearch,
   Plus,
   Search,
   Settings2,
 } from "lucide-react";
-import { renderDiff } from "@contextant/core/diff";
-import { skillNamePattern } from "@contextant/core/skills";
+import { renderDiff } from "@anything2context/core/diff";
+import { SkillCopyDialog } from "./SkillCopyDialog";
+import { skillNamePattern } from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +61,13 @@ import { contextRequest } from "./context-api";
 import { api, json, useResource } from "./workspace";
 
 const canonical = ".agents/skills";
+
+function skillTitle(name: string) {
+  return name
+    .replaceAll("-", " ")
+    .replace(/\b[a-z]/g, (initial) => initial.toUpperCase());
+}
+
 interface SkillRow {
   path: string;
   name: string;
@@ -66,6 +77,7 @@ interface SkillRow {
   active: boolean;
   canActivate: boolean;
   issues: string[];
+  diagnostics?: string[];
   modified?: number;
 }
 interface Inventory {
@@ -79,6 +91,7 @@ interface Inventory {
   consolidatedSources: string[];
   skills: SkillRow[];
   invalid: { path: string; source: string; error: string }[];
+  unavailable?: { path: string; source: string; error: string }[];
 }
 
 function SkillConfiguration({
@@ -113,7 +126,7 @@ function SkillConfiguration({
           <DialogTitle>Skill Configuration</DialogTitle>
           <DialogDescription>
             Edit activation rules and version pins under skills in
-            .contextant/config.yaml.
+            .a2c/config.yaml.
           </DialogDescription>
         </DialogHeader>
         {config.error && (
@@ -199,8 +212,8 @@ const skillStatuses = [
   { value: "all", label: "All skills" },
   { value: "active", label: "Active" },
   { value: "inactive", label: "Inactive" },
-  { value: "valid", label: "Valid" },
-  { value: "invalid", label: "Invalid" },
+  { value: "valid", label: "Valid manifest" },
+  { value: "invalid", label: "Invalid manifest" },
 ];
 
 const skillSortOrders = [
@@ -224,6 +237,7 @@ export function ProjectSkills({
   );
   const [discover, setDiscover] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [copying, setCopying] = useState<{
     row: SkillRow;
@@ -245,6 +259,7 @@ export function ProjectSkills({
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const data = inventory.data;
+  const unavailable = data?.unavailable ?? [];
   const rows: SkillRow[] = [
     ...(data?.skills ?? []),
     ...(data?.invalid ?? []).map((item) => ({
@@ -258,6 +273,12 @@ export function ProjectSkills({
     })),
   ];
   const noSkills = data !== undefined && rows.length === 0;
+  const agentsBySource = new Map(
+    data?.sources
+      .filter(({ agent }) => agent !== "Custom" && agent !== "Configured")
+      .map(({ path, agent }) => [path, agent]),
+  );
+  agentsBySource.set(canonical, "Agents");
   const search = query.trim().toLowerCase();
   const visible = rows
     .filter(
@@ -297,7 +318,7 @@ export function ProjectSkills({
               data?.sources.some((source) => source.path === canonical)
                 ? canonical
                 : (data?.sources.find(
-                    (source) => source.agent === "Legacy Contextant",
+                    (source) => source.agent === "Legacy Anything2Context",
                   )?.path ?? canonical),
             ]
           ).join(", ");
@@ -312,10 +333,6 @@ export function ProjectSkills({
     setCreating(true);
   }
   function openCopy(row: SkillRow, duplicate: boolean) {
-    setName(
-      duplicate ? row.name.slice(0, 59).replace(/-$/, "") + "-copy" : row.name,
-    );
-    setError("");
     setCopying({ row, duplicate });
   }
   async function run(operation: () => Promise<void>) {
@@ -332,28 +349,12 @@ export function ProjectSkills({
   }
   function download(paths?: string[]) {
     void run(async () => {
-      const response = await fetch(
+      const headers = await downloadResourceZip(
         api("projects/archive", id),
-        json("POST", {
-          includePrivate: false,
-          mode: "skills",
-          skillPaths: paths,
-        }),
+        json("POST", { includePrivate: false, mode: "skills", skillPaths: paths }),
+        "project-skills.zip",
       );
-      if (!response.ok)
-        throw new Error(
-          (await response.json().catch(() => null))?.error ??
-            "Skill download failed.",
-        );
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "project-skills.zip";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const skipped = Number(
-        response.headers.get("X-Contextant-Skipped-Skills") ?? 0,
-      );
+      const skipped = Number(headers.get("X-Contextant-Skipped-Skills"));
       setNotice(
         skipped
           ? `ZIP downloaded. ${skipped} packages with possible secrets or excluded files were skipped.`
@@ -394,15 +395,24 @@ export function ProjectSkills({
         </div>
         <div className="flex flex-wrap gap-2">
           {!noSkills && (
-            <>
-              <Button variant="outline" onClick={() => setDiscover(true)}>
-                <FolderSearch data-icon="inline-start" /> Detect Sources
-              </Button>
-              <Button onClick={newSkill}>
-                <Plus data-icon="inline-start" /> New Skill
-              </Button>
-            </>
+            <Button variant="outline" onClick={() => setDiscover(true)}>
+              <FolderSearch data-icon="inline-start" /> Detect Sources
+            </Button>
           )}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button />}>
+              <Plus data-icon="inline-start" /> Add Skills
+              <ChevronDown data-icon="inline-end" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setImporting(true)}>
+                  Import ZIP
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={newSkill}>New Skill</DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Skill management actions"
@@ -467,6 +477,8 @@ export function ProjectSkills({
       <SkillZipImport
         id={id}
         refresh={reload}
+        open={importing}
+        onClose={() => setImporting(false)}
         emptyActions={
           noSkills ? (
             <div className="flex flex-wrap justify-center gap-2">
@@ -500,6 +512,18 @@ export function ProjectSkills({
           <Button size="sm" variant="outline" onClick={reload}>
             Retry
           </Button>
+        </Alert>
+      )}
+      {unavailable.length > 0 && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            <p>Some skill packages could not be read.</p>
+            <ul>
+              {unavailable.map(({ path, error }) => (
+                <li key={path} className="break-words">{path} · {error}</li>
+              ))}
+            </ul>
+          </AlertDescription>
         </Alert>
       )}
       {!data && !inventory.error && (
@@ -560,142 +584,88 @@ export function ProjectSkills({
           {visible.length > 0 && (
             <ul className="divide-y rounded-lg border bg-card">
               {visible.map((row) => (
-                <li
+                <ResourceMenu
                   key={row.path}
-                  className="flex min-w-0 items-center gap-2 px-3 py-2 sm:gap-3"
+                  kind="skillInventory"
+                  name={row.name}
+                  handlers={{
+                    open: { run: () => open(row.path) },
+                    ...(!row.issues.length ? {
+                      duplicate: { run: () => openCopy(row, true), disabled: busy },
+                      exportZip: { run: () => download([row.path]), disabled: busy },
+                      ...(row.source !== canonical ? { copyEdit: { run: () => openCopy(row, false), disabled: busy } } : {}),
+                    } : {}),
+                    ...(data.destinations.includes(row.source) ? {
+                      ...(!row.issues.length ? { rename: { run: () => setPackageAction({ path: row.path, operation: "rename" }), disabled: busy } } : {}),
+                      trash: { run: () => setPackageAction({ path: row.path, operation: "trash" }), disabled: busy },
+                    } : {}),
+                    copyPath: { run: copyResourcePath(row.path, (message, failed) => failed ? setError(message) : setNotice(message)) },
+                    [row.active ? "deactivate" : "activate"]: {
+                      disabled: busy || (!row.canActivate && !row.active),
+                      run: () => void run(async () => {
+                        await contextRequest(api("projects/skill/activation", id, { path: row.path }), json("PUT", { enabled: !row.active }));
+                        reload();
+                      }),
+                    },
+                    validate: {
+                      disabled: busy,
+                      run: () => void run(async () => {
+                        const result = await contextRequest<{ issues: string[] }>(api("projects/skill", id, { path: row.path }));
+                        setNotice(result.issues.length ? result.issues.join(" ") : `${row.name}: valid manifest.`);
+                      }),
+                    },
+                    [selected.includes(row.path) ? "deselect" : "select"]: {
+                      run: () => setSelected((current) => current.includes(row.path)
+                        ? current.filter((path) => path !== row.path) : [...current, row.path]),
+                    },
+                  }}
                 >
+                  {(actions, trigger) => <li {...actions} className="flex min-w-0 items-center gap-2 px-3 py-2 sm:gap-3">
                   <Button
                     variant="ghost"
-                    aria-label={`Open ${row.name}`}
-                    className="h-auto min-w-0 flex-1 justify-start gap-3 px-1 text-left"
+                    aria-label={`Open ${skillTitle(row.name)}`}
+                    aria-describedby={`skill-badges-${encodeURIComponent(row.path)}`}
+                    className="h-auto min-w-0 flex-1 items-start justify-start px-1 py-2 text-left"
                     onClick={() => open(row.path)}
                   >
-                    <BookOpen data-icon="inline-start" />
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <strong className="truncate">{row.name}</strong>
+                    <span className="flex min-w-0 flex-col gap-2">
+                      <strong className="truncate leading-5">{skillTitle(row.name)}</strong>
                       {row.description && (
                         <span className="line-clamp-2 whitespace-normal text-xs font-normal text-muted-foreground">
-                          {row.description}
+                          {row.description
+                            .trim()
+                            .match(/^.*?\.(?=\s|$)/s)?.[0] ?? row.description}
                         </span>
                       )}
-                      <code className="truncate text-xs font-normal text-muted-foreground">
-                        {row.source}
-                      </code>
+                      <span
+                        id={`skill-badges-${encodeURIComponent(row.path)}`}
+                        className="flex flex-wrap items-center gap-1"
+                      >
+                        <Badge
+                          variant="outline"
+                          title={row.source}
+                          className="max-w-full capitalize"
+                        >
+                          <span className="truncate">
+                            {agentsBySource.get(row.source) ??
+                              row.source.split("/")[0]?.replace(/^\./, "")}
+                          </span>
+                        </Badge>
+                        <Badge variant={row.active ? "secondary" : "outline"}>
+                          {row.active ? "Active" : "Inactive"}
+                        </Badge>
+                        {!!row.issues.length && (
+                          <Badge variant="destructive">Invalid manifest</Badge>
+                        )}
+                        {!!row.diagnostics?.length && (
+                          <Badge variant="outline" title={row.diagnostics.join(" ")}>Source or activation warning</Badge>
+                        )}
+                      </span>
                     </span>
                   </Button>
-                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
-                    <Badge variant={row.active ? "secondary" : "outline"}>
-                      {row.active ? "Active" : "Inactive"}
-                    </Badge>
-                    {!!row.issues.length && (
-                      <Badge variant="destructive">Issues</Badge>
-                    )}
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      aria-label={`Actions for ${row.name}`}
-                      render={<Button variant="ghost" size="icon-sm" />}
-                    >
-                      <Ellipsis />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem onClick={() => open(row.path)}>
-                          Open Skill
-                        </DropdownMenuItem>
-                        {!row.issues.length && (
-                          <DropdownMenuItem onClick={() => openCopy(row, true)}>
-                            Duplicate
-                          </DropdownMenuItem>
-                        )}
-                        {!row.issues.length && row.source !== canonical && (
-                          <DropdownMenuItem
-                            onClick={() => openCopy(row, false)}
-                          >
-                            Copy &amp; Edit
-                          </DropdownMenuItem>
-                        )}
-                        {data.destinations.includes(row.source) &&
-                          !row.issues.length && (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                setPackageAction({
-                                  path: row.path,
-                                  operation: "rename",
-                                })
-                              }
-                            >
-                              Rename
-                            </DropdownMenuItem>
-                          )}
-                        <DropdownMenuItem
-                          disabled={busy || (!row.canActivate && !row.active)}
-                          onClick={() =>
-                            void run(async () => {
-                              await contextRequest(
-                                api("projects/skill/activation", id, {
-                                  path: row.path,
-                                }),
-                                json("PUT", { enabled: !row.active }),
-                              );
-                              reload();
-                            })
-                          }
-                        >
-                          {row.active ? "Deactivate" : "Activate"}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            void run(async () => {
-                              const result = await contextRequest<{
-                                issues: string[];
-                              }>(api("projects/skill", id, { path: row.path }));
-                              setNotice(
-                                result.issues.length
-                                  ? result.issues.join(" ")
-                                  : `${row.name}: no validation issues.`,
-                              );
-                            })
-                          }
-                        >
-                          Validate
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={busy || !!row.issues.length}
-                          onClick={() => download([row.path])}
-                        >
-                          <Download aria-hidden="true" /> Download
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            setSelected((current) =>
-                              current.includes(row.path)
-                                ? current.filter((path) => path !== row.path)
-                                : [...current, row.path],
-                            )
-                          }
-                        >
-                          {selected.includes(row.path)
-                            ? "Deselect for download"
-                            : "Select for download"}
-                        </DropdownMenuItem>
-                        {data.destinations.includes(row.source) && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              setPackageAction({
-                                path: row.path,
-                                operation: "trash",
-                              })
-                            }
-                          >
-                            Move Package to Trash
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </li>
+                  {trigger}
+                  </li>}
+                </ResourceMenu>
               ))}
             </ul>
           )}
@@ -806,63 +776,16 @@ export function ProjectSkills({
           </form>
         </DialogContent>
       </Dialog>
-      <Dialog
-        open={!!copying}
-        onOpenChange={(open) => {
-          if (!open && !busy) setCopying(undefined);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {copying?.duplicate ? "Duplicate Skill" : "Copy & Edit"}
-            </DialogTitle>
-            <DialogDescription>
-              Copy the complete package and its resources to .agents/skills/.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!copying) return;
-              void run(async () => {
-                const result = await contextRequest<{ path: string }>(
-                  api("projects/skill/copy", id, { path: copying.row.path }),
-                  json("POST", { name }),
-                );
-                setCopying(undefined);
-                open(result.path);
-              });
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor="copy-skill-name">
-                Destination name
-              </FieldLabel>
-              <Input
-                id="copy-skill-name"
-                maxLength={64}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            <DialogFooter>
-              <Button
-                type="submit"
-                disabled={busy || !skillNamePattern.test(name)}
-              >
-                Copy Skill
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {copying && (
+        <SkillCopyDialog
+          id={id}
+          path={copying.row.path}
+          name={copying.row.name}
+          duplicate={copying.duplicate}
+          close={() => setCopying(undefined)}
+          saved={(path) => { setCopying(undefined); open(path); }}
+        />
+      )}
       {packageAction && (
         <SkillPackageDialog
           id={id}

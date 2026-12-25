@@ -3,7 +3,7 @@
 ## Struktur repo
 
 ```
-contextant/
+anything2context/
 ├── AGENTS.md
 ├── README.md
 ├── LICENSE
@@ -49,12 +49,12 @@ contextant/
 │   │       ├── lib/           # klien API, util
 │   │       └── styles/
 │   │
-│   └── contextant/            # paket yang dipublikasikan ke npm
-│       ├── package.json       # name: "contextant", bin: contextant, ctxt
+│   └── anything2context/            # paket yang dipublikasikan ke npm
+│       ├── package.json       # name: "anything2context", bin: anything2context, a2c
 │       ├── tsup.config.ts
 │       └── src/cli/           # init, export, ui, mcp, lint
 │
-└── examples/                  # contoh folder ~/.contextant untuk uji dan demo
+└── examples/                  # contoh folder ~/.a2c untuk uji dan demo
 ```
 
 ## Tanggung jawab tiap package
@@ -66,35 +66,35 @@ contextant/
 | `server`     | Menyajikan UI dan API                   | Hanya memanggil `core`, tanpa logika sendiri                                  |
 | `mcp`        | Mengekspos konteks ke agent             | Lapisan tipis di atas `core`                                                  |
 | `ui`         | Antarmuka                               | Bicara ke `server` lewat HTTP                                                 |
-| `contextant` | Paket rilis                             | Satu-satunya yang dipublikasikan; membundel yang lain                         |
+| `anything2context` | Paket rilis                             | Satu-satunya yang dipublikasikan; membundel yang lain                         |
 
 ## Arah ketergantungan
 
 ```
-contextant → cli / server / mcp / ui → storage → core
+anything2context → cli / server / mcp / ui → storage → core
 ```
 
 - `core` tidak boleh mengimpor dari package lain.
 - `storage` hanya boleh mengimpor `core` dari workspace.
-- Tidak ada impor melingkar. Impor antar package lewat nama workspace (`@contextant/core`), bukan path relatif.
+- Tidak ada impor melingkar. Impor antar package lewat nama workspace (`@anything2context/core`), bukan path relatif.
 
 ## Penamaan package
 
 | Folder                | Nama workspace         | Dipublikasikan?           |
 | --------------------- | ---------------------- | ------------------------- |
-| `packages/core`       | `@contextant/core`     | tidak (`"private": true`) |
-| `packages/storage`    | `@contextant/storage`  | tidak                     |
-| `packages/server`     | `@contextant/server`   | tidak                     |
-| `packages/mcp`        | `@contextant/mcp`      | tidak                     |
-| `packages/ui`         | `@contextant/ui`       | tidak                     |
-| `packages/contextant` | `contextant`           | **ya**                    |
+| `packages/core`       | `@anything2context/core`     | tidak (`"private": true`) |
+| `packages/storage`    | `@anything2context/storage`  | tidak                     |
+| `packages/server`     | `@anything2context/server`   | tidak                     |
+| `packages/mcp`        | `@anything2context/mcp`      | tidak                     |
+| `packages/ui`         | `@anything2context/ui`       | tidak                     |
+| `packages/anything2context` | `anything2context`           | **ya**                    |
 
 ## Struktur data pengguna (terpisah dari repo)
 
-Dibuat oleh `contextant setup` di komputer pengguna. `contextant init` membuat `.contextant/` proyek secara terpisah. Detail di `04-data-model.md`.
+Dibuat oleh `anything2context setup` di komputer pengguna. `anything2context init` membuat `.a2c/` proyek secara terpisah. Detail di `04-data-model.md`.
 
 ```
-~/.contextant/
+~/.a2c/
 ├── config.yaml
 ├── preferences.md
 ├── projects.yaml
@@ -103,4 +103,4 @@ Dibuat oleh `contextant setup` di komputer pengguna. `contextant init` membuat `
 
 ## Mulai kecil
 
-Workspace memakai satu lockfile untuk `core`, `storage`, `server`, `ui`, dan `contextant`. Server menyajikan build UI dan mengakses file sumber lewat storage lokal.
+Workspace memakai satu lockfile untuk `core`, `storage`, `server`, `ui`, dan `anything2context`. Server menyajikan build UI dan mengakses file sumber lewat storage lokal.

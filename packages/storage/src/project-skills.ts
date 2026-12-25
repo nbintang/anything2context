@@ -1,3 +1,4 @@
+import { contextDirectory, legacyContextDirectory, projectContextHome } from "./context-home.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -33,7 +34,7 @@ import {
   type SkillImportConflict,
   type SkillImportResolution,
   type SkillImportResult,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   decodeMarkdown,
@@ -59,12 +60,11 @@ const sourceRegistry = new Map([
   [".windsurf/skills", "Windsurf"],
 ]);
 export const builtinSkillSources = [...sourceRegistry.keys()];
-export const legacySkillSources = [
-  ".contextant/skills",
-  ".contextant/.agents/skills",
-  ".contextant/context/skills",
-];
-const policyPath = ".contextant/skill-sources.yaml";
+export const nestedSkillPaths = ["skills", ".agents/skills", "context/skills"];
+export const legacySkillSources = [contextDirectory, legacyContextDirectory].flatMap(
+  (folder) => nestedSkillPaths.map((path) => folder + "/" + path),
+);
+const policyPath = (project: string) => join(projectContextHome(project), "skill-sources.yaml");
 const key = (name: string) => name.normalize("NFC").toLowerCase();
 const digest = (value: string | Uint8Array) =>
   createHash("sha256").update(value).digest("hex");
@@ -130,7 +130,7 @@ function customPath(path: string) {
         (segment) =>
           isUnsafeArchiveSegment(segment) ||
           isExcludedArchiveSegment(segment) ||
-          key(segment) === ".contextant" ||
+          [contextDirectory, legacyContextDirectory].includes(key(segment)) ||
           (key(segment) === ".agents" && path !== canonicalSkillSource),
       )
   )
@@ -151,7 +151,7 @@ function parsePolicy(input: Record<string, unknown>): Policy {
 }
 
 async function settings(project: string) {
-  const path = await safePath(project, join(project, policyPath));
+  const path = await safePath(project, policyPath(project));
   const source = (await exists(path)) ? await readFile(path, "utf8") : "";
   if (!source) return { path, source, policy: undefined };
   const parsed = object(parseYaml(source));
@@ -274,6 +274,12 @@ export async function readPackageResources(
   return { files, directories };
 }
 
+class SkillManifestError extends ContextStoreError {
+  constructor(message: string) {
+    super(422, message);
+  }
+}
+
 async function readPackage(
   project: string,
   source: string,
@@ -286,17 +292,21 @@ async function readPackage(
     budget,
   );
   const markdown = files.find((file) => file.path === "SKILL.md");
-  if (!markdown) throw invalid(`Missing SKILL.md: ${path}`);
-  const skill = parseSkill(
-    decodeMarkdown(markdown.bytes),
-    join(project, path, "SKILL.md"),
-    "project",
-  );
+  const manifest = textResource(markdown);
+  if (manifest === undefined)
+    throw new SkillManifestError(`Missing, oversized, or unreadable SKILL.md: ${path}`);
+  const skill = (() => {
+    try {
+      return parseSkill(manifest, join(project, path, "SKILL.md"), "project");
+    } catch (error) {
+      throw new SkillManifestError((error as Error).message);
+    }
+  })();
   if (
     isUnsafeArchiveSegment(skill.name) ||
     isExcludedArchiveSegment(skill.name)
   )
-    throw invalid(`Skill identity has no safe destination: ${path}`);
+    throw new SkillManifestError(`Skill identity has no safe destination: ${path}`);
   const hash = digest(
     JSON.stringify([
       directories,
@@ -316,11 +326,11 @@ async function inventory(
   for (const path of custom)
     if (!sources.has(path)) sources.set(path, "Custom");
   if (includeLegacy)
-    for (const path of legacySkillSources)
-      sources.set(path, "Legacy Contextant");
+    for (const path of legacySkillSources.filter((path) => path.startsWith(basename(projectContextHome(project)) + "/")))
+      sources.set(path, "Legacy Anything2Context");
   const packages: Package[] = [];
   const detected: { path: string; agent: string; error?: string }[] = [];
-  const errors: { path: string; source: string; error: string }[] = [];
+  const errors: { path: string; source: string; error: string; manifest: boolean }[] = [];
   const destinationNames: string[] = [];
   const budget = { files: 0, bytes: 0 };
   for (const [source, agent] of sources) {
@@ -350,6 +360,7 @@ async function inventory(
           errors.push({
             path,
             source,
+            manifest: error instanceof SkillManifestError,
             error:
               error instanceof ContextStoreError
                 ? error.message
@@ -407,7 +418,7 @@ export async function scanProjectSkills(project: string, additional?: unknown) {
     policy: state.policy,
     sources: result.detected,
     skills: describe(result.packages),
-    invalid: result.errors,
+    invalid: result.errors.map(({ path, source, error }) => ({ path, source, error })),
   };
 }
 
@@ -458,7 +469,8 @@ export async function projectSkills(project: string) {
 }
 
 const maxSkillTextBytes = 512 * 1024;
-const editableSkillFile = /\.(?:md|markdown|txt)$/i;
+const editableSkillFile =
+  /\.(?:md|markdown|txt|json|ya?ml|toml|js|ts|py|sh|ps1|bat|css|html|xml|ini|csv|rs|go|rb)$/i;
 type SourceSettings = Awaited<ReturnType<typeof settings>>;
 
 function knownOrigins(value: unknown): { source: string }[] {
@@ -498,7 +510,7 @@ function skillLocation(path: string, state: SourceSettings) {
 async function configSource(project: string) {
   const path = await safePath(
     project,
-    join(project, ".contextant/config.yaml"),
+    join(projectContextHome(project), "config.yaml"),
   );
   return (await exists(path)) ? await readFile(path, "utf8") : undefined;
 }
@@ -517,13 +529,9 @@ function manifestIssue(path: string, name: string, text: string) {
   }
 }
 
-function resourceIssues(files: Resource[]) {
-  return files.flatMap((file) =>
-    file.path.split("/").some(isExcludedArchiveSegment) ||
-    skillResourceHasSecret(file.bytes)
-      ? [`Possible secret or excluded resource: ${file.path}`]
-      : [],
-  );
+function restrictedResource(file: Resource) {
+  return file.path.split("/").some(isExcludedArchiveSegment) ||
+    skillResourceHasSecret(file.bytes);
 }
 
 async function inspectSkill(project: string, path: string) {
@@ -558,6 +566,110 @@ export function resourceRevision(item: { files: Resource[]; directories: string[
       item.files.map((file) => [file.path, digest(file.bytes), file.mode]),
     ]),
   );
+}
+
+export async function changeProjectSkillFolder(
+  project: string,
+  path: string,
+  operation: "file" | "folder" | "move" | "remove" | "copy",
+  from?: string,
+  to?: string,
+  approval?: string,
+) {
+  function validatePath(value: string | undefined) {
+    const parts = value?.split("/") ?? [];
+    if (
+      !parts.length ||
+      parts.length > 64 ||
+      parts.some((part) => !part || isUnsafeArchiveSegment(part) || isExcludedArchiveSegment(part))
+    )
+      throw invalid("Enter a safe path relative to the skill folder.");
+    return parts.join("/");
+  }
+
+  async function prepare() {
+    const item = await inspectSkill(project, path);
+    if (!writableSource(item.source, item.state))
+      throw invalid("This skill source is read only.");
+    const source = operation === "folder" || operation === "file" ? undefined : validatePath(from);
+    const destination = operation === "remove" ? undefined : validatePath(to);
+    const paths = [...item.directories, ...item.files.map((file) => file.path)];
+    const copiedFile = operation === "copy" ? item.files.find((file) => file.path === source) : undefined;
+    if (source && (source === "SKILL.md" || !paths.includes(source)))
+      throw invalid("Choose an existing resource other than SKILL.md.");
+    if (operation === "copy" && !copiedFile)
+      throw invalid("Choose an existing supporting file.");
+    if ((operation === "file" || copiedFile) &&
+        (item.files.length >= maxArchiveFiles ||
+          item.files.reduce((bytes, file) => bytes + file.bytes.length, copiedFile?.bytes.length ?? 0) > maxArchiveBytes))
+      throw invalid("Skill package resource limit exceeded.");
+    const affected = source
+      ? paths.filter((entry) => entry === source || entry.startsWith(source + "/"))
+      : [destination!];
+    if (destination) {
+      const parent = destination.split("/").slice(0, -1).join("/");
+      if (
+        (parent && !item.directories.includes(parent)) ||
+        key(destination) === key("SKILL.md") ||
+        paths.some((entry) => key(entry) === key(destination)) ||
+        (source && (destination.startsWith(source + "/") ||
+          affected.some((entry) => (destination + entry.slice(source.length)).split("/").length > 64)))
+      )
+        throw invalid("Choose an unused path in an existing folder outside the moved folder.");
+      if (operation === "folder" && item.directories.length >= maxArchiveFiles)
+        throw invalid("Skill package has too many directories.");
+    }
+    const revision = resourceRevision(item);
+    return {
+      affected,
+      copiedFile,
+      destination,
+      folder: item.folder,
+      source,
+      token: digest(JSON.stringify([path, operation, source, destination, revision])),
+    };
+  }
+
+  if (approval === undefined) {
+    const plan = await prepare();
+    return { token: plan.token, affected: plan.affected };
+  }
+  return withManagerLock(project, async () => {
+    const plan = await prepare();
+    if (approval !== plan.token) throw stale();
+    const destination = plan.destination &&
+      await safePath(project, join(plan.folder, plan.destination));
+    if (destination && await exists(destination)) throw stale();
+    if (operation === "folder") {
+      await mkdir(destination!);
+    } else if (operation === "file" || plan.copiedFile) {
+      await writeFile(destination!, plan.copiedFile?.bytes ?? "", {
+        flag: "wx",
+        mode: plan.copiedFile?.mode ?? 0o600,
+      });
+    } else {
+      const source = await safePath(project, join(plan.folder, plan.source!));
+      if (destination) {
+        await rename(source, destination);
+      } else {
+        const trash = await safePath(project, join(project, privateSkillRoot, "skill-trash"));
+        await mkdir(trash, { recursive: true, mode: 0o700 });
+        const batch = await mkdtemp(join(trash, "resource-"));
+        const recovery = join(batch, "resource");
+        const original = join(batch, "original-path.txt");
+        try {
+          await writeFile(original, path + "/" + plan.source + "\n", { flag: "wx", mode: 0o600 });
+          await rename(source, recovery);
+        } catch (error) {
+          await unlink(original).catch(() => undefined);
+          await rmdir(batch).catch(() => undefined);
+          throw error;
+        }
+        return { backup: relative(project, recovery).split("\\").join("/") };
+      }
+    }
+    return { destination: plan.destination };
+  });
 }
 
 export async function changeSkillPackage(
@@ -779,24 +891,28 @@ export async function manageProjectSkills(project: string) {
     skills: describe(packages).map((item, index) => {
       const pkg = packages[index]!;
       const rule = activation[item.name];
-      const issues = resourceIssues(pkg.files);
+      const issues: string[] = [];
+      const diagnostics: string[] = [];
       if (item.name !== basename(item.path))
         issues.unshift("SKILL.md name must match its directory.");
       if (item.status === "conflicting")
-        issues.push("Different packages use this skill identity.");
+        diagnostics.push("Different packages use this skill identity.");
       if (rule?.enabled && rule.version && rule.version !== item.version)
-        issues.push("The package does not match the activated version pin.");
+        diagnostics.push("The package does not match the activated version pin.");
       return {
         ...item,
         issues,
+        diagnostics,
         active:
           selected.has(item.path) &&
           rule?.enabled === true &&
           (!rule.version || rule.version === item.version),
-        canActivate: selected.has(item.path) && !issues.length,
+        canActivate: selected.has(item.path) && !issues.length &&
+          !diagnostics.length && !pkg.files.some(restrictedResource),
       };
     }),
-    invalid: errors,
+    invalid: errors.filter(({ manifest }) => manifest),
+    unavailable: errors.filter(({ manifest }) => !manifest),
   };
 }
 
@@ -815,16 +931,10 @@ export async function readManagedSkill(
     manifestText === undefined
       ? "SKILL.md is missing, exceeds 512 KiB, or has an unsupported encoding."
       : manifestIssue(path, item.name, manifestText);
-  const issues = resourceIssues(item.files);
-  if (issue) issues.unshift(issue);
+  const issues = issue ? [issue] : [];
+  const diagnostics: string[] = [];
   const absolutePath = join(item.folder, filePath);
-  const text =
-    filePath === "SKILL.md" ||
-    /\.(?:md|markdown|txt|json|ya?ml|toml|js|ts|py|sh|ps1|bat|css|html|xml|ini|csv|rs|go|rb)$/i.test(
-      filePath,
-    )
-      ? textResource(file)
-      : undefined;
+  const text = editableSkillFile.test(filePath) ? textResource(file) : undefined;
   const revision = file && digest(file.bytes);
   const writable =
     editableSkillFile.test(filePath) &&
@@ -837,6 +947,8 @@ export async function readManagedSkill(
       () => true,
       () => false,
     ));
+  const canManageFolders = writableSource(item.source, item.state) &&
+    await access(item.folder, constants.W_OK).then(() => true, () => false);
   const selected = (await selectedPackages(project)).some(
     (pkg) => pkg.path === path,
   );
@@ -848,7 +960,7 @@ export async function readManagedSkill(
       ? parseSkill(manifestText, filePath, "project").metadata.version
       : undefined;
   if (rule?.enabled && rule.version && rule.version !== version)
-    issues.push("The package does not match the activated version pin.");
+    diagnostics.push("The package does not match the activated version pin.");
   const modified = file
     ? (await lstat(await safePath(project, absolutePath))).mtime.toISOString()
     : undefined;
@@ -863,20 +975,26 @@ export async function readManagedSkill(
     revision,
     modified,
     writable,
+    canManageFolders,
     issues,
+    diagnostics,
     active:
       selected &&
       rule?.enabled === true &&
       (!rule.version || rule.version === version),
-    canActivate: selected && !issues.length,
+    canActivate: selected && !issues.length && !diagnostics.length &&
+      !item.files.some(restrictedResource),
     files: item.files.map((file) => file.path),
+    openableFiles: item.files.filter((file) =>
+      editableSkillFile.test(file.path) && textResource(file) !== undefined,
+    ).map((file) => file.path),
     directories: item.directories,
     provenance: knownOrigins(item.state.provenance?.[path]),
   };
 }
 
 async function withManagerLock<T>(project: string, run: () => Promise<T>) {
-  const lock = await safePath(project, join(project, policyPath + ".lock"));
+  const lock = await safePath(project, policyPath(project) + ".lock");
   await writeFile(lock, "", { flag: "wx" }).catch((error) => {
     if (error.code === "EEXIST") throw stale();
     throw error;
@@ -914,10 +1032,8 @@ export async function updateSkillDocument(
     const issue =
       filePath === "SKILL.md" && manifestIssue(path, item.name, text);
     if (issue) throw invalid(issue);
-    const issues = resourceIssues(
-      item.files.map((entry) => (entry === file ? { ...entry, bytes } : entry)),
-    );
-    if (issues.length) throw invalid(issues.join("\n"));
+    if (restrictedResource({ ...file, bytes }))
+      throw invalid(`Possible secret or excluded resource: ${filePath}`);
     const rule = parseConfiguration(await configSource(project)).skills[
       item.name
     ];
@@ -1476,11 +1592,7 @@ export function skillResourceHasSecret(bytes: Uint8Array) {
 
 function checkResources(item: Package) {
   if (
-    item.files.some(
-      (file) =>
-        file.path.split("/").some(isExcludedArchiveSegment) ||
-        skillResourceHasSecret(file.bytes),
-    )
+    item.files.some(restrictedResource)
   )
     throw invalid(
       `Possible secret or excluded resource in skill: ${item.path}`,
@@ -1811,7 +1923,7 @@ export async function applyProjectSkills(
   token: string,
   legacy = false,
 ) {
-  const lock = await safePath(project, join(project, policyPath + ".lock"));
+  const lock = await safePath(project, policyPath(project) + ".lock");
   await writeFile(lock, "", { flag: "wx" }).catch((error) => {
     if (error.code === "EEXIST") throw stale();
     throw error;

@@ -15,7 +15,7 @@ import {
   resolveAiSettings,
   scanSecrets,
   serializeYaml,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   decodeMarkdown,

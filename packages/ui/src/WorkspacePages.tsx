@@ -44,29 +44,14 @@ interface OverviewData {
   projects: (ProjectRecord & { summary: Summary | null })[];
 }
 
-interface Entry {
-  scope: string;
-  source: string;
-  document: {
-    body: string;
-    frontmatter: { id: string; visibility: string; profiles?: string[] };
-  };
-}
-
 export interface WorkspaceData {
   profile: string;
   blocks: { source: string; path: string; pin: string; latest: string }[];
   layers: {
     scope: string;
     config: { inherit_global: boolean };
-    entries: Entry[];
+    entries: unknown[];
   }[];
-  resolution: {
-    entries: Entry[];
-    overridden: Entry[];
-    diagnostics: { kind: string; message: string; sources: string[] }[];
-  };
-  markdown: string;
   skills: {
     name: string;
     description: string;
@@ -201,10 +186,11 @@ export function WorkspaceOverview(
                   project.id === record.id && project.path === record.path,
               )?.summary;
               return (
-                <article
-                  key={record.id}
-                  className="grid min-w-0 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                >
+                <ProjectMenu key={record.id} {...props} record={record}>
+                  {(row, trigger) => <article
+                    {...row}
+                    className="grid min-w-0 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                  >
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="project-icon">
                       <Folder aria-hidden="true" />
@@ -247,9 +233,10 @@ export function WorkspaceOverview(
                       Open Project
                       <ArrowUpRight data-icon="inline-end" />
                     </Link>
-                    <ProjectMenu {...props} record={record} />
+                    {trigger}
                   </div>
-                </article>
+                </article>}
+                </ProjectMenu>
               );
             })}
           </div>
@@ -263,7 +250,7 @@ export function WorkspaceOverview(
               </Button>
             }
           >
-            A Contextant project connects a local directory to its context
+            An Anything2Context project connects a local directory to its context
             documents, profiles, and skills.
           </EmptyPanel>
         )}
@@ -297,12 +284,14 @@ export function ProjectOverview({
   navigate,
   action,
   addDocument,
+  refresh,
 }: {
   record: ProjectRecord;
   data?: WorkspaceData;
   navigate: (where: Location) => void;
   action: ProjectControls["action"];
   addDocument: () => void;
+  refresh: () => void;
 }) {
   const open = (page: Location["page"]) => navigate({ id: record.id, page });
   const local = data?.layers.find((layer) => layer.scope === "project");
@@ -316,9 +305,19 @@ export function ProjectOverview({
           </div>
           <p className="break-all font-mono text-sm">{record.path}</p>
         </div>
-        <Badge variant={record.available ? "secondary" : "outline"}>
-          {record.available ? "Initialized" : "Unavailable"}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={record.available ? "secondary" : "outline"}>
+            {record.available ? "Initialized" : "Unavailable"}
+          </Badge>
+          {record.available && (
+            <Button size="sm" variant="outline" onClick={() => action(record, "relocate")}>
+              Relocate Project
+            </Button>
+          )}
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Refresh Project" onClick={refresh}>
+            <RefreshCw aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       {!record.available ? (
         <InlineError>
@@ -372,13 +371,6 @@ export function ProjectOverview({
                 <FilePlus data-icon="inline-start" />
                 Create Context Document
               </Button>
-              <Button
-                variant="outline"
-                className="h-auto whitespace-normal"
-                onClick={() => open("resolved")}
-              >
-                Inspect Resolved Context
-              </Button>
             </ButtonGroup>
             <ButtonGroup aria-label="Manage project">
               <Button variant="outline" onClick={() => open("skills")}>
@@ -396,132 +388,6 @@ export function ProjectOverview({
     </div>
   );
 }
-
-function SourceList({ entries }: { entries: Entry[] }) {
-  if (!entries.length)
-    return <p className="text-sm text-muted-foreground">None</p>;
-  return (
-    <ul className="flex flex-col gap-2">
-      {entries.map((entry) => (
-        <li
-          key={entry.source}
-          className="flex min-w-0 flex-wrap items-start gap-2 text-sm"
-        >
-          <Badge variant="outline">{entry.scope}</Badge>
-          <span className="font-medium">{entry.document.frontmatter.id}</span>
-          <code className="min-w-0 break-all text-xs text-muted-foreground">
-            {entry.source}
-          </code>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function ResolvedContextView({ data }: { data: WorkspaceData }) {
-  const included = new Set(
-    data.resolution.entries.map((entry) => entry.source),
-  );
-  const excluded = data.layers
-    .flatMap((layer) => layer.entries)
-    .filter((entry) => !included.has(entry.source));
-  const groups = [
-    { label: "Included sources", entries: data.resolution.entries },
-    { label: "Excluded sources", entries: excluded },
-    { label: "Overridden sources", entries: data.resolution.overridden },
-  ];
-  return (
-    <section
-      className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]"
-      aria-label="Resolved context"
-    >
-      <div className="min-w-0 rounded-lg border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-          <h2 className="text-sm font-semibold">Resolved Markdown</h2>
-          <Badge variant="outline">Read only</Badge>
-        </div>
-        <pre
-          aria-label="Resolved Markdown"
-          tabIndex={0}
-          className="min-h-40 whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed"
-        >
-          {data.markdown || "No matching documents."}
-        </pre>
-      </div>
-      <aside
-        className="flex min-w-0 flex-col gap-3"
-        aria-label="Source provenance"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">Active profile</span>
-          <Badge variant="secondary">{data.profile}</Badge>
-        </div>
-        <div className="divide-y rounded-lg border bg-card">
-          {groups.map(({ label, entries }) => (
-            <details
-              className="p-3"
-              key={label}
-              open={label === "Included sources"}
-            >
-              <summary className="cursor-pointer text-sm font-medium">
-                {label} ({entries.length})
-              </summary>
-              <div className="mt-3">
-                <SourceList entries={entries} />
-              </div>
-            </details>
-          ))}
-          <details
-            className="p-3"
-            open={Boolean(data.resolution.diagnostics.length)}
-          >
-            <summary className="cursor-pointer text-sm font-medium">
-              Diagnostics ({data.resolution.diagnostics.length})
-            </summary>
-            <ul className="mt-3 flex flex-col gap-2">
-              {data.resolution.diagnostics.map((item, index) => (
-                <li key={item.kind + index} className="text-sm">
-                  <Badge
-                    variant={
-                      item.kind === "conflict" ? "destructive" : "outline"
-                    }
-                  >
-                    {item.kind}
-                  </Badge>{" "}
-                  {item.message}
-                  <ul className="break-all text-xs text-muted-foreground">
-                    {item.sources.map((source) => (
-                      <li key={source}>{source}</li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          </details>
-          <details className="p-3" open={Boolean(data.blocks.length)}>
-            <summary className="cursor-pointer text-sm font-medium">
-              Reusable blocks ({data.blocks.length})
-            </summary>
-            <ul className="mt-3 flex flex-col gap-2">
-              {data.blocks.map((block) => (
-                <li key={block.source + block.pin}>
-                  <code className="break-all text-xs">{block.pin}</code>
-                  <p className="break-all text-xs text-muted-foreground">
-                    {block.path}
-                  </p>
-                  {!block.pin.endsWith("@" + block.latest) && (
-                    <Badge variant="secondary">{block.latest} available</Badge>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-      </aside>
-    </section>
-  );
-}
-
 
 export function TemplateLibrary({ refresh }: { refresh: number }) {
   const catalog = useResource<{ templates: string[]; blocks: string[] }>(

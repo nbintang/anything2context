@@ -40,6 +40,7 @@ import type {
 } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Suspense } from "react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -51,12 +52,14 @@ import "@/components/extensions/code-block/style.css";
 import "@/components/extensions/image-placeholder/style.css";
 import "@/components/extensions/mention/style.css";
 import "@/components/extensions/table/style.css";
+import "./toolbar.css";
 
 export interface FullEditorProps {
   className?: string;
   content?: Content;
   contentType?: EditorOptions["contentType"];
   editorProps?: EditorOptions["editorProps"];
+  footerContent?: ReactNode;
   markdownFilename?: string;
   onEnhanceSelection?: (text: string) => void;
   onChange?: (content: JSONContent, editor: Editor) => void;
@@ -73,6 +76,7 @@ const FullEditorInner = ({
   content,
   contentType,
   editorProps = {},
+  footerContent,
   onEnhanceSelection,
   markdownFilename = "document.md",
   onChange,
@@ -137,24 +141,23 @@ const FullEditorInner = ({
   });
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("full-editor relative min-w-0", className)}>
       <RichTextEditor editor={editor} variant={variant} editable={!readOnly}>
-        {!readOnly && (
+        {!readOnly && editor && (
           <FullEditorToolbar
             editor={editor}
             markdownFilename={markdownFilename}
             markdownSource={markdownSource}
             localDocument={localDocument}
-          />
-        )}
-        {!readOnly && (
-          <RichTextEditor.BubbleMenu
-            editor={editor}
             onEnhanceSelection={onEnhanceSelection}
           />
         )}
         <RichTextEditor.Content className="px-2 [&_.ProseMirror]:min-h-[27rem]" />
-        {!readOnly && <RichTextEditor.Footer showWordCount />}
+        {!readOnly && (
+          <RichTextEditor.Footer showWordCount>
+            {footerContent}
+          </RichTextEditor.Footer>
+        )}
       </RichTextEditor>
       {!readOnly && <TableHoverOverlay editor={editor} />}
     </div>

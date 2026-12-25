@@ -1,10 +1,12 @@
-import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   ArrowLeft,
-  Ellipsis,
+  Check,
+  RefreshCw,
   File,
   FileText,
   Folder,
+  PanelLeft,
   Save,
 } from "lucide-react";
 import {
@@ -12,11 +14,20 @@ import {
   parseSkillFrontmatter,
   setSkillProperty,
   splitSkillMarkdown,
-} from "@contextant/core/skills";
-import { renderDiff } from "@contextant/core/diff";
+} from "@anything2context/core/skills";
+import { renderDiff } from "@anything2context/core/diff";
+import type { PanelImperativeHandle } from "react-resizable-panels";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
@@ -26,16 +37,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   ResizableHandle,
@@ -51,8 +56,12 @@ import {
   type DraftContinuation,
   type DraftHandle,
 } from "./workspace";
-import { ManagedActionDialog, type ManagedOperation } from "./ManagedSkillDialogs";
+import { ManagedActionDialog } from "./ManagedSkillDialogs";
+import { SkillCopyDialog } from "./SkillCopyDialog";
+import { downloadResourceZip } from "./resource-download";
 import { SkillPackageDialog } from "./SkillPackageDialog";
+import { SkillExplorer, type SkillResourceAction } from "./SkillExplorer";
+import { resourceParent } from "./skill-resource-path";
 
 interface SkillFile {
   name: string;
@@ -63,11 +72,14 @@ interface SkillFile {
   source: string;
   absolutePath: string;
   writable: boolean;
+  canManageFolders?: boolean;
   active: boolean;
   canActivate: boolean;
   issues: string[];
+  diagnostics?: string[];
   directories: string[];
   files: string[];
+  openableFiles: string[];
   provenance?: { source: string }[];
   metadata?: { origin?: { type: string; source?: string; path?: string; commit?: string; ref?: string } };
 }
@@ -83,13 +95,11 @@ export function SkillFiles({
   current: string;
   open: (path: string) => void;
 }) {
-  const parent = (path: string) =>
-    path.slice(0, Math.max(0, path.lastIndexOf("/")));
   function tree(folder: string) {
     return (
       <ul className="flex min-w-0 flex-col gap-0.5">
         {directories
-          .filter((path) => parent(path) === folder)
+          .filter((path) => resourceParent(path) === folder)
           .map((path) => (
             <li key={path}>
               <Collapsible defaultOpen={current.startsWith(path + "/")}>
@@ -102,7 +112,7 @@ export function SkillFiles({
             </li>
           ))}
         {files
-          .filter((path) => parent(path) === folder)
+          .filter((path) => resourceParent(path) === folder)
           .map((path) => {
             const Icon = /\.md$/i.test(path) ? FileText : File;
             return (
@@ -130,18 +140,7 @@ type Mode = "visual" | "raw" | "preview";
 const leadingBlankLines = /^(?:[ \t]*\r?\n)+/;
 const trailingNewlines = /(?:\r?\n)+$/;
 
-export function SkillEditor({
-  id,
-  managed = false,
-  initialPreview = false,
-  path,
-  file = "SKILL.md",
-  onDirtyChange,
-  draftHandle,
-  back,
-  openFile,
-  openSkill,
-}: {
+interface SkillEditorProps {
   id: string;
   managed?: boolean;
   initialPreview?: boolean;
@@ -152,8 +151,85 @@ export function SkillEditor({
   back: () => void;
   openFile: (file: string) => void;
   openSkill: (path: string) => void;
+}
+
+function revealFile(expanded: ReadonlySet<string>, file: string) {
+  const paths = new Set(expanded);
+  for (let parent = resourceParent(file); parent; parent = resourceParent(parent))
+    paths.add(parent);
+  paths.add("");
+  return paths;
+}
+
+export function SkillEditor({ file = "SKILL.md", ...props }: SkillEditorProps) {
+  const [expanded, setExpanded] = useState(() => revealFile(new Set(), file));
+  const [explorerHidden, setExplorerHidden] = useState(false);
+  const [previousFile, setPreviousFile] = useState(file);
+  const [explorerWidth, setExplorerWidth] = useState(240);
+  const [descending, setDescending] = useState(false);
+  const [foldersFirst, setFoldersFirst] = useState(true);
+  if (file !== previousFile) {
+    setPreviousFile(file);
+    setExpanded(revealFile(expanded, file));
+  }
+  return (
+    <SkillDocument
+      key={file}
+      {...props}
+      file={file}
+      expanded={expanded}
+      setExpanded={setExpanded}
+      explorerHidden={explorerHidden}
+      toggleExplorer={() => setExplorerHidden((hidden) => !hidden)}
+      explorerWidth={explorerWidth}
+      setExplorerWidth={setExplorerWidth}
+      descending={descending}
+      sort={setDescending}
+      foldersFirst={foldersFirst}
+      setFoldersFirst={setFoldersFirst}
+    />
+  );
+}
+
+function SkillDocument({
+  id,
+  managed = false,
+  initialPreview = false,
+  path,
+  file = "SKILL.md",
+  onDirtyChange,
+  draftHandle,
+  back,
+  openFile,
+  openSkill,
+  expanded,
+  setExpanded,
+  explorerHidden,
+  toggleExplorer,
+  explorerWidth,
+  setExplorerWidth,
+  descending,
+  sort,
+  foldersFirst,
+  setFoldersFirst,
+}: SkillEditorProps & {
+  expanded: ReadonlySet<string>;
+  setExpanded: (paths: Set<string>) => void;
+  explorerHidden: boolean;
+  toggleExplorer: () => void;
+  explorerWidth: number;
+  setExplorerWidth: (width: number) => void;
+  descending: boolean;
+  sort: (descending: boolean) => void;
+  foldersFirst: boolean;
+  setFoldersFirst: (first: boolean) => void;
 }) {
-  const detailUrl = managed ? managedApi("/package", { name: path, file }) : api("projects/skill", id, { path, file });
+  const explorerPanel = useRef<PanelImperativeHandle>(null);
+  const fileUrl = (entry: string) => managed
+    ? managedApi("/package", { name: path, file: entry })
+    : api("projects/skill", id, { path, file: entry });
+  const detailUrl = fileUrl(file);
+  const manifestUrl = fileUrl("SKILL.md");
   const [source, setSource] = useState<SkillFile>();
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>(
@@ -165,9 +241,9 @@ export function SkillEditor({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [external, setExternal] = useState<SkillFile>();
-  const [packageAction, setPackageAction] = useState<"rename" | "trash">();
-  const [resourceAction, setResourceAction] = useState<{ operation: ManagedOperation; from?: string }>();
-  const [resourcePath, setResourcePath] = useState("");
+  const [packageAction, setPackageAction] = useState<"rename" | "trash" | "duplicate">();
+  const [resourceAction, setResourceAction] = useState<SkillResourceAction>();
+  const [missing, setMissing] = useState(false);
   const [review, setReview] = useState<{
     token: string;
     revision: string;
@@ -176,7 +252,7 @@ export function SkillEditor({
     continuation?: DraftContinuation;
   }>();
   const dirty = source?.text !== undefined && draft !== source.text;
-  const writable = !initialPreview && source?.writable === true;
+  const writable = !initialPreview && !missing && source?.writable === true;
   const { prefix, body, header } = splitSkillMarkdown(draft);
   let metadata: Record<string, unknown> = {};
   let draftIssue: string | undefined;
@@ -199,32 +275,99 @@ export function SkillEditor({
         setSource(document);
         setDraft(document.text ?? "");
       })
-      .catch((failure: Error) => {
-        if (!controller.signal.aborted) setError(failure.message);
+      .catch(async (failure: Error) => {
+        if (controller.signal.aborted) return;
+        setError(failure.message);
+        if (file === "SKILL.md" || !(failure instanceof ContextRequestError) || failure.status !== 404) return;
+        try {
+          const manifest = await contextRequest<SkillFile>(manifestUrl, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          setSource({ ...manifest, text: undefined, revision: undefined, writable: false });
+          setMissing(true);
+        } catch (error) {
+          if (!controller.signal.aborted) setError((error as Error).message);
+        }
       });
     return () => controller.abort();
-  }, [detailUrl]);
+  }, [detailUrl, file, manifestUrl]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
-  function loadDiskCopy(document: SkillFile) {
+  const loadDiskCopy = useCallback((document: SkillFile) => {
     setSource(document);
     setDraft(document.text ?? "");
     setExternal(undefined);
+    setMissing(false);
     setError("");
     setNotice("");
     setVisualUnsafe(false);
     setGeneration((current) => current + 1);
-  }
+  }, []);
 
-  async function inspectDisk() {
+  const revision = source?.revision;
+  const inspectDisk = useCallback(async () => {
     try {
       const latest = await contextRequest<SkillFile>(detailUrl);
-      if (dirty && latest.revision !== source?.revision) setExternal(latest);
-      else if (dirty)
-        setNotice("The disk copy still matches your starting revision.");
-      else loadDiskCopy(latest);
+      if (!dirty) {
+        if (latest.revision === revision && !missing) {
+          setSource(latest);
+          setError("");
+        } else loadDiskCopy(latest);
+        return;
+      }
+      setMissing(false);
+      setExternal(latest.revision !== revision ? latest : undefined);
+      setSource((current) => current && ({
+        ...current, files: latest.files, directories: latest.directories, openableFiles: latest.openableFiles,
+        canManageFolders: latest.canManageFolders, writable: latest.writable,
+      }));
+      setError("");
     } catch (failure) {
       setError((failure as Error).message);
+      if (file !== "SKILL.md" && failure instanceof ContextRequestError && failure.status === 404) {
+        setMissing(true);
+        setExternal(undefined);
+        try {
+          const manifest = await contextRequest<SkillFile>(manifestUrl);
+          setSource((current) => current && ({
+            ...current, files: manifest.files, directories: manifest.directories, openableFiles: manifest.openableFiles,
+            canManageFolders: manifest.canManageFolders,
+          }));
+        } catch (error) {
+          setError((error as Error).message);
+        }
+      }
+    }
+  }, [detailUrl, dirty, file, loadDiskCopy, manifestUrl, missing, revision]);
+
+  const refreshExplorer = useCallback(async () => {
+    setBusy(true);
+    await inspectDisk();
+    setBusy(false);
+  }, [inspectDisk]);
+
+  const reportExplorer = useCallback((message: string, error?: boolean) => {
+    if (error) setError(message);
+    else setNotice(message);
+  }, []);
+
+  async function exportPackage() {
+    setBusy(true);
+    try {
+      const headers = await (managed ? downloadResourceZip(
+        managedApi("/export"),
+        json("POST", { names: [path], includeProvenance: false }),
+        "anything2context-skills.zip",
+      ) : downloadResourceZip(
+        api("projects/archive", id),
+        json("POST", { mode: "skills", includePrivate: false, skillPaths: [path] }),
+        "project-skills.zip",
+      ));
+      const skipped = Number(headers.get(managed ? "X-Contextant-Omitted" : "X-Contextant-Skipped-Skills"));
+      reportExplorer(skipped ? "The package was omitted by the ZIP export checks." : "Skill ZIP downloaded.", !!skipped);
+    } catch (error) {
+      reportExplorer((error as Error).message, true);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -318,7 +461,37 @@ export function SkillEditor({
   }
 
   const canSave = dirty && writable && !busy && !draftIssue;
+  const canManageResources = !initialPreview && source?.canManageFolders === true;
   const bodyForView = file === "SKILL.md" ? body : draft;
+  const modeControls = source?.text !== undefined &&
+      (managed ? /\.md$/i : /\.(?:md|markdown)$/i).test(file) && (
+        <ToggleGroup
+          aria-label="Skill editor mode"
+          value={[mode]}
+          onValueChange={([next]) => {
+            if (
+              next === "raw" ||
+              next === "preview" ||
+              next === "visual"
+            ) {
+              setVisualUnsafe(false);
+              setMode(next);
+            }
+          }}
+          size="sm"
+          spacing={managed ? 1 : 0}
+          variant={managed ? undefined : "outline"}
+          className={managed ? "self-start border bg-muted p-1" : "self-start"}
+        >
+          {file === "SKILL.md" && (
+            <ToggleGroupItem value="visual">Visual</ToggleGroupItem>
+          )}
+          <ToggleGroupItem value="raw">
+            {managed ? "Raw Markdown" : "Markdown"}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+        </ToggleGroup>
+      );
   return (
     <section
       aria-label="Skill editor"
@@ -333,7 +506,9 @@ export function SkillEditor({
         if (canSave) void preview();
       }}
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+      <header data-project-skill-header={!managed ? "" : undefined} className={managed
+        ? "flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+        : "sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3"}>
         <div className="min-w-0">
           <Button variant="ghost" size="sm" onClick={back}>
             <ArrowLeft data-icon="inline-start" /> Back to Skills
@@ -341,62 +516,42 @@ export function SkillEditor({
           <h2 className="mt-1 break-all text-xl font-semibold">
             {source?.name ?? path.split("/").at(-1)}
           </h2>
-          <p className="break-all font-mono text-xs text-muted-foreground">
-            {path}/{file}
-          </p>
+          {managed && (
+            <p className="break-all font-mono text-xs text-muted-foreground">
+              {path}/{file}
+            </p>
+          )}
         </div>
         {source && (
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={explorerHidden ? "Show Explorer" : "Hide Explorer"}
+              title={explorerHidden ? "Show Explorer" : "Hide Explorer"}
+              aria-expanded={!explorerHidden}
+              aria-controls={explorerHidden ? undefined : "skill-explorer"}
+              onClick={toggleExplorer}
+            >
+              <PanelLeft aria-hidden="true" />
+            </Button>
             {dirty && <Badge variant="outline">Unsaved changes</Badge>}
             <Button disabled={!canSave} onClick={() => void preview()}>
               <Save data-icon="inline-start" /> Save Changes
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label="More skill actions"
-                render={<Button variant="outline" size="icon" />}
-              >
-                <Ellipsis />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => void inspectDisk()}>
-                    {dirty ? "Compare with disk" : "Reload from disk"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      void navigator.clipboard
-                        .writeText(source.absolutePath)
-                        .then(
-                          () => setNotice("Absolute path copied."),
-                          () => setError("Could not copy the path."),
-                        )
-                    }
-                  >
-                    Copy absolute path
-                  </DropdownMenuItem>
-                  {writable && file === "SKILL.md" && (
-                    <>
-                      <DropdownMenuItem
-                        disabled={dirty}
-                        onClick={() => setPackageAction("rename")}
-                      >
-                        Rename Skill
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={dirty}
-                        variant="destructive"
-                        onClick={() => setPackageAction("trash")}
-                      >
-                        Move Package to Trash
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={dirty ? "Compare with disk" : "Inspect disk copy"}
+              title={dirty ? "Compare with disk" : "Inspect disk copy"}
+              disabled={busy}
+              onClick={() => void refreshExplorer()}
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
           </div>
         )}
+        {!managed && modeControls && <div className="w-full">{modeControls}</div>}
       </header>
       {error && (
         <Alert variant="destructive">
@@ -451,86 +606,70 @@ export function SkillEditor({
       )}
       {source && (
         <>
-          <ResizablePanelGroup className="block! min-w-0 xl:flex!">
+          <ResizablePanelGroup
+            className={managed ? "block! min-w-0 xl:flex!" : "isolate block! min-w-0 xl:flex! [&_.full-editor-toolbar-slot]:static"}
+            onLayoutChanged={(_, { isUserInteraction }) => {
+              if (isUserInteraction && explorerPanel.current)
+                setExplorerWidth(explorerPanel.current.getSize().inPixels);
+            }}
+          >
+            {!explorerHidden && (
+              <ResizablePanel
+                id="skill-explorer-panel"
+                panelRef={explorerPanel}
+                defaultSize={explorerWidth + "px"}
+                minSize="200px"
+                maxSize="400px"
+                groupResizeBehavior="preserve-pixel-size"
+                className="mb-3 h-[min(40dvh,20rem)] min-w-0 xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))]"
+              >
+                <SkillExplorer
+                  name={source.name}
+                  files={source.files}
+                  openableFiles={source.openableFiles ?? []}
+                  directories={source.directories}
+                  current={file}
+                  expanded={expanded}
+                  setExpanded={setExpanded}
+                  packagePath={path}
+                  packageHandlers={{
+                    ...(canManageResources ? {
+                      rename: { run: () => setPackageAction("rename"), disabled: busy || dirty || !!source.issues.length },
+                      trash: { run: () => setPackageAction("trash"), disabled: busy || dirty || (!managed && source.active) },
+                    } : {}),
+                    ...(!source.issues.length ? {
+                      duplicate: { run: () => setPackageAction("duplicate"), disabled: busy || dirty },
+                      exportZip: { run: () => void exportPackage(), disabled: busy },
+                    } : {}),
+                  }}
+                  descending={descending}
+                  sort={sort}
+                  foldersFirst={foldersFirst}
+                  setFoldersFirst={setFoldersFirst}
+                  canManage={canManageResources}
+                  busy={busy || !!review}
+                  dirty={dirty}
+                  open={openFile}
+                  refresh={refreshExplorer}
+                  act={setResourceAction}
+                  report={reportExplorer}
+                />
+              </ResizablePanel>
+            )}
+            {!explorerHidden && (
+              <ResizableHandle className="hidden xl:flex" aria-label="Resize skill explorer" />
+            )}
             <ResizablePanel
-              defaultSize="18%"
-              minSize="12%"
-              className="mb-3 min-w-0 xl:mb-0 xl:pr-3"
-            >
-              <details open className="min-w-0 rounded-lg border bg-card">
-                <summary className="cursor-pointer border-b px-3 py-2 text-sm font-medium">
-                  Explorer
-                </summary>
-                <div className="flex flex-col gap-2 p-2">
-                  {managed && !initialPreview && <div className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="outline" disabled={dirty} onClick={() => setResourceAction({ operation: "file" })}>New File</Button>
-                    <Button size="sm" variant="outline" disabled={dirty} onClick={() => setResourceAction({ operation: "folder" })}>New Folder</Button>
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => void inspectDisk()}>Refresh</Button>
-                  </div>}
-                  <SkillFiles
-                    files={source.files}
-                    directories={source.directories}
-                    current={file}
-                    open={openFile}
-                  />
-                  {managed && !initialPreview && <div className="flex flex-col gap-2">
-                    <label className="flex flex-col gap-1 text-xs">Manage resource
-                      <select className="rounded-md border bg-background p-1" value={resourcePath} onChange={(event) => setResourcePath(event.target.value)}>
-                        <option value="">Select a file or folder</option>
-                        {[...source.directories, ...source.files.filter((path) => path !== "SKILL.md")].map((path) =>
-                          <option key={path} value={path}>{path}</option>)}
-                      </select>
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      <Button size="sm" variant="outline" disabled={dirty || !resourcePath} onClick={() => setResourceAction({ operation: "move", from: resourcePath })}>Rename</Button>
-                      <Button size="sm" variant="outline" disabled={dirty || !resourcePath} onClick={() => setResourceAction({ operation: "remove", from: resourcePath })}>Remove</Button>
-                    </div>
-                  </div>}
-                </div>
-              </details>
-            </ResizablePanel>
-            <ResizableHandle
-              className="hidden xl:flex"
-              aria-label="Resize skill explorer"
-            />
-            <ResizablePanel
-              defaultSize="58%"
+              id="skill-document-panel"
               minSize="38%"
               className="mb-3 min-w-0 xl:mb-0 xl:px-3"
             >
               <div className="flex min-w-0 flex-col gap-3">
-                {source.text !== undefined &&
-                  (file === "SKILL.md" || /\.md$/i.test(file)) && (
-                    <ToggleGroup
-                      aria-label="Skill editor mode"
-                      value={[mode]}
-                      onValueChange={([next]) => {
-                        if (
-                          next === "raw" ||
-                          next === "preview" ||
-                          next === "visual"
-                        ) {
-                          setVisualUnsafe(false);
-                          setMode(next);
-                        }
-                      }}
-                      size="sm"
-                      spacing={1}
-                      className="self-start border bg-muted p-1"
-                    >
-                      {file === "SKILL.md" && (
-                        <ToggleGroupItem value="visual">Visual</ToggleGroupItem>
-                      )}
-                      <ToggleGroupItem value="raw">
-                        Raw Markdown
-                      </ToggleGroupItem>
-                      <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
-                    </ToggleGroup>
-                  )}
-                {source.text === undefined ? (
+                {managed && modeControls}
+                {(missing && !dirty) || source.text === undefined ? (
                   <Alert>
                     <AlertDescription>
-                      {file === "SKILL.md"
+                      {missing ? "This file is missing from the package." : file === "SKILL.md"
                         ? "The manifest is missing or cannot be read as text."
                         : "This file cannot be previewed as text."}
                     </AlertDescription>
@@ -630,6 +769,7 @@ export function SkillEditor({
               aria-label="Resize skill properties"
             />
             <ResizablePanel
+              id="skill-properties-panel"
               defaultSize="24%"
               minSize="16%"
               className="min-w-0 xl:pl-3"
@@ -638,13 +778,51 @@ export function SkillEditor({
                 <summary className="cursor-pointer border-b px-3 py-2 text-sm font-medium">
                   Properties
                 </summary>
-                <div className="flex min-w-0 flex-col gap-3 p-3 text-xs">
+                <div
+                  role="group"
+                  aria-label="Properties"
+                  className="flex min-w-0 flex-col gap-4 p-3 text-xs"
+                >
+                  {!managed && (
+                    <Card size="sm" className="gap-2 bg-muted/40">
+                      <CardHeader className="items-center">
+                        <CardTitle>Anything2Context</CardTitle>
+                        <CardAction className="row-span-1">
+                          <Badge
+                            variant={source.active ? "default" : "secondary"}
+                          >
+                            {source.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </CardAction>
+                        <CardDescription className="col-span-full text-xs">
+                          Agents can discover this package independently.
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full"
+                          disabled={
+                            dirty || (!source.canActivate && !source.active)
+                          }
+                          onClick={() => void changeActivation()}
+                        >
+                          {source.active ? "Deactivate" : "Activate"}
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  )}
                   {file === "SKILL.md" && (
-                    <FieldGroup>
+                    <FieldGroup className={managed ? undefined : "gap-4"}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <strong>Name</strong>
-                          <p className="break-all">
+                        <div className="min-w-0">
+                          {managed ? (
+                            <strong>Name</strong>
+                          ) : (
+                            <p className="text-muted-foreground">Name</p>
+                          )}
+                          <p className="wrap-anywhere font-medium">
                             {String(metadata.name ?? source.name)}
                           </p>
                         </div>
@@ -659,12 +837,20 @@ export function SkillEditor({
                           </Button>
                         )}
                       </div>
-                      <Field>
-                        <FieldLabel htmlFor="skill-description">
+                      <Field className={managed ? undefined : "gap-1"}>
+                        <FieldLabel
+                          htmlFor="skill-description"
+                          className={
+                            managed ? undefined : "text-xs text-muted-foreground"
+                          }
+                        >
                           Description
                         </FieldLabel>
                         <Textarea
                           id="skill-description"
+                          className={
+                            managed ? undefined : "min-h-28 resize-y bg-muted/40"
+                          }
                           value={
                             typeof metadata.description === "string"
                               ? metadata.description
@@ -700,23 +886,30 @@ export function SkillEditor({
                           />
                         </Field>
                       ))}
-                      {Object.entries(metadata)
-                        .filter(
-                          ([name]) => name !== "name" && name !== "description",
-                        )
-                        .map(([name, value]) => (
-                          <div className="min-w-0 break-all" key={name}>
-                            <strong>{name}</strong>
-                            <p>
-                              {typeof value === "string"
-                                ? value
-                                : JSON.stringify(value)}
-                            </p>
-                          </div>
-                        ))}
+                      {managed &&
+                        Object.entries(metadata)
+                          .filter(
+                            ([name]) => name !== "name" && name !== "description",
+                          )
+                          .map(([name, value]) => (
+                            <div className="min-w-0 break-all" key={name}>
+                              <strong>{name}</strong>
+                              <p>
+                                {typeof value === "string"
+                                  ? value
+                                  : JSON.stringify(value)}
+                              </p>
+                            </div>
+                          ))}
                     </FieldGroup>
                   )}
-                  <dl className="flex flex-col gap-2 break-all">
+                  <dl
+                    className={
+                      managed
+                        ? "flex flex-col gap-2 break-all"
+                        : "grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 wrap-anywhere [&>div]:contents [&_dt]:text-muted-foreground"
+                    }
+                  >
                     <div>
                       <dt className="font-medium">Scope</dt>
                       <dd>{managed ? "My Skills" : "Project"}</dd>
@@ -746,33 +939,24 @@ export function SkillEditor({
                       </div>
                     )}
                   </dl>
-                  {!managed && <div className="flex flex-col gap-1">
-                    <Badge variant={source.active ? "secondary" : "outline"}>
-                      {source.active
-                        ? "Active in Contextant"
-                        : "Inactive in Contextant"}
-                    </Badge>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={
-                        dirty || (!source.canActivate && !source.active)
-                      }
-                      onClick={() => void changeActivation()}
-                    >
-                      {source.active ? "Deactivate" : "Activate"}
-                    </Button>
-                    <p className="text-muted-foreground">
-                      Agents can discover this package independently.
-                    </p>
-                  </div>}
                   <div className="flex flex-col gap-1">
-                    <strong>Validation</strong>
-                    {!draftIssue && !source.issues.length && (
-                      <span>
-                        {dirty ? "Checks run before save." : "No issues found."}
-                      </span>
+                    {(managed || draftIssue || source.issues.length > 0) && (
+                      <strong>Validation</strong>
                     )}
+                    {!draftIssue &&
+                      !source.issues.length &&
+                      (dirty && (managed || file === "SKILL.md") ? (
+                        <p className="text-muted-foreground">
+                          Checks run before save.
+                        </p>
+                      ) : managed ? (
+                        <p>No issues found.</p>
+                      ) : (
+                        <p className="flex items-center gap-1 text-success">
+                          <Check className="size-3 shrink-0" aria-hidden="true" />
+                          Validation: no issues found
+                        </p>
+                      ))}
                     {draftIssue && (
                       <p className="text-destructive">{draftIssue}</p>
                     )}
@@ -782,6 +966,12 @@ export function SkillEditor({
                       </p>
                     ))}
                   </div>
+                  {!!source.diagnostics?.length && (
+                    <div className="flex flex-col gap-1">
+                      <strong>Source and activation</strong>
+                      {source.diagnostics.map((message) => <p key={message}>{message}</p>)}
+                    </div>
+                  )}
                 </div>
               </details>
             </ResizablePanel>
@@ -826,22 +1016,52 @@ export function SkillEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {managed && (resourceAction || packageAction) && <ManagedActionDialog
+      {(resourceAction || (managed && packageAction)) && <ManagedActionDialog
         operation={resourceAction?.operation ?? packageAction!}
-        from={resourceAction?.from}
+        resource={resourceAction}
+        packageFiles={source?.files}
+        packageFolders={source?.directories}
+        projectResourceUrl={!managed ? api("projects/skill/resource", id, { path }) : undefined}
         packages={[{ name: path }]}
         close={() => { setResourceAction(undefined); setPackageAction(undefined); }}
-        done={(destination) => {
-          if (packageAction === "rename" && destination) openSkill(destination);
+        done={(destination, backup) => {
+          if (backup) toast.add({ title: "Resource moved to private trash", description: backup, type: "success" });
+          if ((packageAction === "rename" || packageAction === "duplicate") && destination) openSkill(destination);
           else if (packageAction === "trash" && destination) back();
-          else if (resourceAction?.from && (file === resourceAction.from || file.startsWith(resourceAction.from + "/"))) openFile("SKILL.md");
-          else void inspectDisk();
-          setResourcePath("");
+          else if (resourceAction?.operation === "copy" && destination) {
+            setExpanded(revealFile(expanded, destination));
+            if (!dirty && source?.openableFiles.includes(resourceAction.from)) openFile(destination);
+            else void refreshExplorer();
+          } else if (resourceAction && "from" in resourceAction) {
+            const { from, operation } = resourceAction;
+            const inside = (entry: string) => entry === from || entry.startsWith(from + "/");
+            const next = new Set([...expanded].flatMap((entry) =>
+              !inside(entry) ? [entry] : operation === "move" && destination
+                ? [destination + entry.slice(from.length)] : [],
+            ));
+            setExpanded(destination && operation === "move" ? revealFile(next, destination) : next);
+            if (inside(file)) openFile(operation === "move" && destination
+              ? destination + file.slice(from.length) : "SKILL.md");
+            else void refreshExplorer();
+          } else {
+            if (destination && resourceAction) setExpanded(revealFile(expanded, destination));
+            void refreshExplorer();
+          }
           setResourceAction(undefined);
           setPackageAction(undefined);
         }}
       />}
-      {!managed && packageAction && (
+      {!managed && packageAction === "duplicate" && source && (
+        <SkillCopyDialog
+          id={id}
+          path={path}
+          name={source.name}
+          duplicate
+          close={() => setPackageAction(undefined)}
+          saved={(destination) => { setPackageAction(undefined); openSkill(destination); }}
+        />
+      )}
+      {!managed && packageAction && packageAction !== "duplicate" && (
         <SkillPackageDialog
           id={id}
           path={path}

@@ -13,11 +13,11 @@
 
 Konteks AI coding adalah file milik pengguna, bisa dibawa ke model, tool, dan perangkat mana pun.
 
-Preferensi pribadi disimpan di `~/.contextant/`; tiap proyek boleh memiliki `.contextant/` yang terversi. Instal sekali, kelola secara global, lalu sesuaikan per proyek. Global dan Project digabung oleh resolver bersama dengan provenance, override eksplisit, dan perlindungan konteks privat. Ekspor portabel mengemas konteks dan paket skill sebagai resource terpisah dalam ZIP.
+Preferensi pribadi disimpan di `~/.a2c/`; tiap proyek boleh memiliki `.a2c/` yang terversi. Instal sekali, kelola secara global, lalu sesuaikan per proyek. Global dan Project digabung oleh resolver bersama dengan provenance, override eksplisit, dan perlindungan konteks privat. Ekspor portabel mengemas konteks dan paket skill sebagai resource terpisah dalam ZIP.
 
 ## Prinsip
 
-Backup ZIP dapat membawa satu proyek atau seluruh data portabel Contextant. Proses restore menampilkan perubahan dan memungkinkan pemetaan ulang lokasi proyek. Lihat [panduan backup dan migrasi](14-backup-restore.md).
+Backup ZIP dapat membawa satu proyek atau seluruh data portabel Anything2Context. Proses restore menampilkan perubahan dan memungkinkan pemetaan ulang lokasi proyek. Lihat [panduan backup dan migrasi](14-backup-restore.md).
 
 | Prinsip           | Artinya                                                |
 | ----------------- | ------------------------------------------------------ |

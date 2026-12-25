@@ -10,9 +10,9 @@ import { expect, test } from "@playwright/test";
 test("discovers, previews, and imports selected agent packages with a reviewed write", async ({
   page,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), "contextant-agent-sources-ui-"));
+  const root = await mkdtemp(join(tmpdir(), "anything2context-agent-sources-ui-"));
   const userHome = join(root, "user");
-  const home = join(root, "contextant");
+  const home = join(root, "anything2context");
   const source = join(userHome, ".codex", "skills");
   const review = join(source, "review");
   const custom = join(root, "custom");
@@ -26,7 +26,7 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
     "Review the complete diff.",
   );
   const cli = fileURLToPath(
-    new URL("../../contextant/dist/cli.js", import.meta.url),
+    new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
   const child = spawn(
     process.execPath,

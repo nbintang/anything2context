@@ -1,0 +1,54 @@
+{
+  "name": "anything2context",
+  "version": "0.4.0-alpha.2",
+  "os": [
+    "!darwin"
+  ],
+  "description": "An open-source, local-first context engineering platform for AI agents.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nbintang/anything2context.git",
+    "directory": "packages/anything2context"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^26.13.0"
+  },
+  "bin": {
+    "a2c": "dist/cli.js",
+    "anything2context": "dist/cli.js",
+    "contextant": "dist/legacy-cli.js",
+    "ctxt": "dist/legacy-cli.js"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsup",
+    "prepack": "pnpm --filter anything2context... run build && node copy-licenses.mjs"
+  },
+  "devDependencies": {
+    "@anything2context/core": "workspace:*",
+    "@anything2context/server": "workspace:*",
+    "@anything2context/storage": "workspace:*",
+    "@anything2context/ui": "workspace:*"
+  },
+  "homepage": "https://github.com/nbintang/anything2context#readme",
+  "bugs": {
+    "url": "https://github.com/nbintang/anything2context/issues"
+  },
+  "keywords": [
+    "context-engineering",
+    "ai-agents",
+    "local-first",
+    "markdown",
+    "skills"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

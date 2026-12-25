@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { DashboardAuthStatus } from "@contextant/core";
+import type { DashboardAuthStatus } from "@anything2context/core";
 import { contextRequest } from "./context-api";
 import { json } from "./workspace";
 

@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, sep, dirname } from "node:path";
-import { parseContext, parseSkill, scanSecrets } from "@contextant/core";
+import { parseContext, parseSkill, scanSecrets } from "@anything2context/core";
 import { safePath, exists, globalSkillDirectory } from "./workspace.js";
 import { ContextStoreError } from "./context-store.js";
 import { findMarkdownFiles, writeFileAtomic } from "./files.js";
@@ -80,7 +80,7 @@ export function createCollectionStore(
       )
         throw new ContextStoreError(
           422,
-          "Configure a global skill source outside the Contextant home.",
+          "Configure a global skill source outside the Anything2Context home.",
         );
       const path = await pathFor(name);
       if (Buffer.byteLength(source) > 512 * 1024)

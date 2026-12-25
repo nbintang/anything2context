@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, opendir, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, parse, relative, sep } from "node:path";
-import { parseYaml, serializeYaml } from "@contextant/core";
+import { parseYaml, serializeYaml } from "@anything2context/core";
 import {
   agentDefinitions,
   agentDirectories,
@@ -182,7 +182,7 @@ export function agentSourceLibrary(
         (custom || key(folder) !== key(join(home, "skills"))))
     )
       throw managedError(
-        "Choose a dedicated skills directory outside Contextant's storage.",
+        "Choose a dedicated skills directory outside Anything2Context's storage.",
       );
     const pieces = folder.slice(parse(folder).root.length).split(sep);
     const agentRoots = automatic

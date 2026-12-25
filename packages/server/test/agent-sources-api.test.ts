@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { createApp } from "../src/index.js";
 
 it("guards source requests and requires a fresh import review after external changes", async () => {
-  const root = await mkdtemp(join(tmpdir(), "contextant-agent-source-api-"));
+  const root = await mkdtemp(join(tmpdir(), "anything2context-agent-source-api-"));
   const home = join(root, "home");
   const source = join(root, "external");
   const file = join(source, "fixture-review", "SKILL.md");

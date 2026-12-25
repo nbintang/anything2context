@@ -9,7 +9,7 @@ import {
   rename,
   mkdtemp,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   contextFolder,
   parseConfiguration,
@@ -22,10 +22,10 @@ import {
   serializeYaml,
   scanSecrets,
   type ContextLayer,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { ContextStoreError } from "./files.js";
 import { expandBlocks } from "./blocks.js";
-import { resolveContextHome } from "./context-home.js";
+import { projectContextHome, resolveContextHome } from "./context-home.js";
 import {
   exists,
   findMarkdownFiles,
@@ -58,7 +58,7 @@ export async function discoverProject(
 ): Promise<string | undefined> {
   let current = resolve(start);
   while (true) {
-    const candidate = join(current, ".contextant");
+    const candidate = projectContextHome(current);
     const globalDirectory =
       (await exists(join(candidate, "projects.yaml"))) ||
       (await exists(join(candidate, "global"))) ||
@@ -70,7 +70,7 @@ export async function discoverProject(
     ) {
       await safePath(candidate);
       if (!(await lstat(candidate)).isDirectory())
-        throw new Error("Project .contextant must be a directory");
+        throw new Error("Project .a2c must be a directory");
       return current;
     }
     const parent = dirname(current);
@@ -168,7 +168,7 @@ export async function setProjectProfile(
   if (!root) throw new Error("No initialized project found");
   const path = await safePath(
     root,
-    join(root, ".contextant", "profile.local.yaml"),
+    join(projectContextHome(root), "profile.local.yaml"),
   );
   await writeFileAtomic(
     path,
@@ -197,7 +197,7 @@ export async function globalSkillDirectory(home: string) {
     )
       throw new ContextStoreError(
         422,
-        "Choose a global skill source outside the Contextant home.",
+        "Choose a global skill source outside the Anything2Context home.",
       );
     return folder;
   }
@@ -225,7 +225,7 @@ export async function loadWorkspace(
   if (options.projectOnly && !project)
     throw new Error("No initialized project found");
   const local = project
-    ? await loadLayer(join(project, ".contextant"), "project")
+    ? await loadLayer(projectContextHome(project), "project")
     : undefined;
   const inherit =
     !options.projectOnly && local?.config.inherit_global !== false;
@@ -243,7 +243,7 @@ export async function loadWorkspace(
       ? await optional(
           await safePath(
             project,
-            join(project, ".contextant", "profile.local.yaml"),
+            join(projectContextHome(project), "profile.local.yaml"),
           ),
         )
       : undefined;
@@ -381,7 +381,7 @@ export async function migrate(
   const project = dirname(home);
   const sources: string[] = [];
   if (scope === "project" && !(await exists(marker))) {
-    for (const path of legacySkillSources) {
+    for (const path of legacySkillSources.filter((path) => path.startsWith(basename(home) + "/"))) {
       const folder = await safePath(project, join(project, path));
       if (await exists(folder)) sources.push(path);
     }
@@ -475,9 +475,9 @@ export async function cleanLegacyLayout(
       ? [legacyContext]
       : [
           legacyContext,
-          ...legacySkillSources
-            .map((path) => path.slice(".contextant/".length))
-            .filter((path) => !path.startsWith("context/")),
+          ...new Set(legacySkillSources
+            .map((path) => path.slice(path.indexOf("/") + 1))
+            .filter((path) => !path.startsWith("context/"))),
         ];
   const sources = [];
   for (const name of candidates) {
@@ -541,5 +541,5 @@ export function validateWorkspace(
       (d) => d.kind === "conflict" || d.message === "Repeated instruction",
     )
   )
-    throw new Error("Context conflict: inspect ctxt resolve");
+    throw new Error("Context conflict: inspect a2c resolve");
 }

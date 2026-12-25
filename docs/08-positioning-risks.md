@@ -4,12 +4,12 @@
 
 Ruang ini sudah ramai. Detail dari pencarian awal, cek ulang sebelum dijadikan acuan.
 
-| Proyek                             | Sifat                                                                                | Bedanya dengan Contextant                                                        |
+| Proyek                             | Sifat                                                                                | Bedanya dengan Anything2Context                                                        |
 | ---------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Contexter                          | Server MCP hosted dan closed-source, konteks bersama lintas ChatGPT/Claude/Telegram  | Contextant open source, self-hosted, berbasis file milik pengguna                |
-| dreamcontext                       | Konteks lokal markdown/JSON dengan hooks dan web UI, mendukung Claude Code dan Codex | Contextant fokus pada ekspor lintas banyak agent, layering, skills manager, lint |
-| context.md, awesome-context-engine | Penyeragaman file konteks dan optimasi token                                         | Contextant menambah editor visual, skills, dan MCP                               |
-| Ruler / rulesync                   | Sinkronisasi aturan ke banyak agent (belum diverifikasi)                             | Contextant menambah UI, skills, dan lint                                         |
+| Contexter                          | Server MCP hosted dan closed-source, konteks bersama lintas ChatGPT/Claude/Telegram  | Anything2Context open source, self-hosted, berbasis file milik pengguna                |
+| dreamcontext                       | Konteks lokal markdown/JSON dengan hooks dan web UI, mendukung Claude Code dan Codex | Anything2Context fokus pada ekspor lintas banyak agent, layering, skills manager, lint |
+| context.md, awesome-context-engine | Penyeragaman file konteks dan optimasi token                                         | Anything2Context menambah editor visual, skills, dan MCP                               |
+| Ruler / rulesync                   | Sinkronisasi aturan ke banyak agent (belum diverifikasi)                             | Anything2Context menambah UI, skills, dan lint                                         |
 
 ## Pembeda utama
 
@@ -34,7 +34,7 @@ Ruang ini sudah ramai. Detail dari pencarian awal, cek ulang sebelum dijadikan a
 
 ## Pertanyaan terbuka
 
-1. Nama final: tetap Contextant atau ganti setelah cek ketersediaan?
+1. Nama final: tetap Anything2Context atau ganti setelah cek ketersediaan?
 2. Bentuk utama: web lokal dulu (disarankan), desktop menyusul?
 3. Lisensi: permisif atau AGPL?
 4. Apakah model routing masuk proyek ini atau jadi modul terpisah?

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { FolderOpen, Trash2, Upload } from "lucide-react";
-import { formatContextName } from "@contextant/core/context-name";
+import { formatContextName } from "@anything2context/core/context-name";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -30,8 +30,10 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { resourceDestinations } from "./resource-actions";
+import { DestinationFolderSelect } from "./DestinationFolderSelect";
 import { contextRequest } from "./context-api";
-import { api, json, type ProjectAction, type ProjectRecord } from "./workspace";
+import { api, json, type ContextFilesData, type ProjectAction, type ProjectRecord } from "./workspace";
 
 export function InlineError({ children }: { children: ReactNode }) {
   return (
@@ -120,7 +122,7 @@ export function ImportProjectDialog({
   return (
     <FormDialog
       title="Import Project"
-      description="Open a ZIP as a new local Contextant project."
+      description="Open a ZIP as a new local Anything2Context project."
       close={close}
       busy={busy}
     >
@@ -183,7 +185,7 @@ export function ImportProjectDialog({
           </Field>
           <Field orientation="horizontal">
             <Checkbox id="import-context" checked={context} disabled={busy} onCheckedChange={setContext} />
-            <FieldLabel htmlFor="import-context">Context · .contextant/</FieldLabel>
+            <FieldLabel htmlFor="import-context">Context · .a2c/</FieldLabel>
           </Field>
           <Field orientation="horizontal">
             <Checkbox id="import-skills" checked={skills} disabled={busy} onCheckedChange={setSkills} />
@@ -270,7 +272,7 @@ export function AddProjectDialog({
   return (
     <FormDialog
       title="Add Project"
-      description="Register a local directory or initialize Contextant in it."
+      description="Register a local directory or initialize Anything2Context in it."
       close={close}
       busy={busy}
     >
@@ -379,7 +381,7 @@ export function AddProjectDialog({
               <div role="status">
                 <Badge variant="secondary">
                   {candidate.initialized
-                    ? "Existing Contextant project"
+                    ? "Existing Anything2Context project"
                     : "Ready to initialize"}
                 </Badge>
               </div>
@@ -444,7 +446,7 @@ export function ProjectActionDialog({
   const title = {
     rename: "Rename Project",
     relocate: "Relocate Project",
-    remove: "Remove from Contextant",
+    remove: "Remove from Anything2Context",
   }[action];
   const description =
     action === "remove"
@@ -558,10 +560,10 @@ export function ContextItemNameDialog({
     <FormDialog
       title={`${path ? "Rename" : "New"} Context ${noun}`}
       description={path
-        ? `Rename .contextant/${path}.`
+        ? `Rename .a2c/${path}.`
         : document
-          ? `Create a private Markdown document in .contextant/${folder ? folder + "/" : ""}.`
-          : `Create a folder in .contextant/${folder ? folder + "/" : ""}.`}
+          ? `Create a private Markdown document in .a2c/${folder ? folder + "/" : ""}.`
+          : `Create a folder in .a2c/${folder ? folder + "/" : ""}.`}
       close={close}
       busy={busy}
     >
@@ -602,7 +604,7 @@ export function ContextItemNameDialog({
             )}
             {path && name && (
               <FieldDescription className="break-all">
-                New path <code>.contextant/{parent}{nextLeaf}</code>
+                New path <code>.a2c/{parent}{nextLeaf}</code>
               </FieldDescription>
             )}
           </Field>
@@ -627,6 +629,65 @@ export function ContextItemNameDialog({
   );
 }
 
+export function MoveContextItemDialog({
+  projectId, kind, path, inventory, close, saved,
+}: {
+  projectId: string;
+  kind: "document" | "folder";
+  path: string;
+  inventory: ContextFilesData;
+  close: () => void;
+  saved: (path: string) => void;
+}) {
+  const { busy, error, run } = useOperation();
+  const folders = resourceDestinations(path, inventory.folders, inventory.files);
+  const [folder, setFolder] = useState(folders[0] ?? "");
+  const [review, setReview] = useState<{ token: string; affected: string[]; path: string }>();
+  const url = api("context/move", projectId, { path });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Move {path.split("/").at(-1)} to...</DialogTitle>
+          <DialogDescription className="break-words">.a2c/{path}</DialogDescription>
+        </DialogHeader>
+        <form className="flex flex-col gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || !folders.length) return;
+          void run(async () => {
+            if (review) {
+              try {
+                const result = await contextRequest<{ path: string }>(url, json("PUT", { kind, folder, token: review.token }));
+                saved(result.path);
+              } catch (error) {
+                setReview(undefined);
+                throw error;
+              }
+            } else {
+              setReview(await contextRequest(url, json("POST", { kind, folder })));
+            }
+          });
+        }}>
+          <DestinationFolderSelect folders={folders} rootLabel="Context root" value={folder} disabled={busy || !!review} onChange={setFolder} />
+          {review && (
+            <div className="flex min-w-0 flex-col gap-2 text-sm">
+              <p className="break-all">Destination <code>.a2c/{review.path}</code></p>
+              <ul className="max-h-56 overflow-auto rounded-md border p-3 font-mono text-xs">
+                {review.affected.map((entry) => <li className="break-all" key={entry}>{entry}</li>)}
+              </ul>
+            </div>
+          )}
+          {error && <InlineError>{error}</InlineError>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close} disabled={busy}>Cancel</Button>
+            <Button type="submit" disabled={busy || !folders.length}>{review ? "Move" : "Review Changes"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function DeleteContextItemDialog({
   projectId,
   kind,
@@ -648,7 +709,7 @@ export function DeleteContextItemDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{folder ? "Delete Context folder?" : "Delete Context document?"}</AlertDialogTitle>
           <AlertDialogDescription className="break-words">
-            Move <code>.contextant/{path}</code>
+            Move <code>.a2c/{path}</code>
             {folder && " and all its contents"} to this project's local Trash.
           </AlertDialogDescription>
         </AlertDialogHeader>

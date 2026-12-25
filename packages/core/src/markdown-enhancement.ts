@@ -91,7 +91,7 @@ export function prepareMarkdownEnhancement(
       sections,
     };
 
-  let prefix = "[[CONTEXTANT_KEEP_";
+  let prefix = "[[A2C_KEEP_";
   while (body.includes(prefix)) prefix += "_";
   const editable: EditableSection[] = [];
   const fragments: string[] = [];

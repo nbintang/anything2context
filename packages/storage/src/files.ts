@@ -1,5 +1,5 @@
-import { boundedResponseBytes, DownloadError } from "@contextant/core/github-zip";
-import { rememberZipPath, ZipError } from "@contextant/core/skill-zip";
+import { boundedResponseBytes, DownloadError } from "@anything2context/core/github-zip";
+import { rememberZipPath, ZipError } from "@anything2context/core/skill-zip";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import {
@@ -12,13 +12,13 @@ import {
   sep,
 } from "node:path";
 
-export { isExcludedArchiveSegment, isUnsafeArchiveSegment } from "@contextant/core";
+export { isExcludedArchiveSegment, isUnsafeArchiveSegment } from "@anything2context/core";
 
 /** Direktori yang tidak pernah diperiksa saat mencari file konteks. */
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", ".git"]);
 
 export function isMarkdownDiscoveryDirectory(name: string) {
-  return (!name.startsWith(".") || name === ".contextant") &&
+  return (!name.startsWith(".") || name === ".a2c" || name === ".contextant") &&
     !SKIPPED_DIRS.has(name);
 }
 
@@ -124,7 +124,7 @@ export async function safePath(root: string, target = root): Promise<string> {
   return path;
 }
 
-export { decodeMarkdown, maxArchiveFiles, maxArchiveBytes } from "@contextant/core/skill-zip";
+export { decodeMarkdown, maxArchiveFiles, maxArchiveBytes } from "@anything2context/core/skill-zip";
 
 export function rememberArchivePath(paths: Map<string, string>, segments: string[], directory = false) {
   try {

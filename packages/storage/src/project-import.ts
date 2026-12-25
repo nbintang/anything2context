@@ -1,11 +1,12 @@
+import { contextDirectory, legacyContextDirectory, projectContextHome } from "./context-home.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { maxArchiveDownloadBytes, readSkillZip, ZipError } from "@contextant/core/skill-zip";
+import { maxArchiveDownloadBytes, readSkillZip, ZipError } from "@anything2context/core/skill-zip";
 import {
   isPrivateMarkdown,
   parseSkill,
   type SkillImportResolution,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { ContextStoreError } from "./context-store.js";
 import { projectContextSources } from "./project-context-source.js";
 import {
@@ -16,7 +17,7 @@ import {
   skillResourceHasSecret,
 } from "./project-skills.js";
 import type { ResourceMode } from "./project-archive.js";
-import { parseConfiguration } from "@contextant/core";
+import { parseConfiguration } from "@anything2context/core";
 import {
   decodeMarkdown,
   rememberArchivePath,
@@ -45,6 +46,7 @@ export function importSkillArchive(
 }
 
 export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode | "managed") {
+  const contextConfig = (name: string) => [contextDirectory, legacyContextDirectory].some((folder) => name === folder + "/config.yaml");
   const skillFolders = [...builtinSkillSources, ...legacySkillSources];
   function skillPrefix(path: string) {
     return skillFolders.find((source) =>
@@ -59,9 +61,9 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
         const skill = skillPrefix(name);
         if (skill ? mode === "context" : mode === "skills") return false;
         if (directory) return mode === "managed" || (!!skill && name.split("/").length > 3);
-        if (mode !== "managed" && !skill && name !== ".contextant/config.yaml" &&
+        if (mode !== "managed" && !skill && !contextConfig(name) &&
             !/\.(?:md|markdown)$/i.test(name))
-          throw new ZipError(422, "Context ZIP entries must be Markdown or .contextant/config.yaml.");
+          throw new ZipError(422, "Context ZIP entries must be Markdown or .a2c/config.yaml.");
         return true;
       },
     });
@@ -77,7 +79,7 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
       if (!skillPrefix(name)) {
         try {
           const source = decodeMarkdown(bytes);
-          if (name === ".contextant/config.yaml") parseConfiguration(source);
+          if (contextConfig(name)) parseConfiguration(source);
           else isPrivateMarkdown(source);
         } catch {
           throw new ContextStoreError(
@@ -103,7 +105,9 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
       const prefix = skillPrefix(name);
       const path = prefix
         ? canonicalSkillSource + name.slice(prefix.length)
-        : name;
+        : name.startsWith(legacyContextDirectory + "/")
+          ? contextDirectory + name.slice(legacyContextDirectory.length)
+          : name;
       rememberArchivePath(destinationPaths, path.split("/"));
       if (prefix) {
         const parts = path.split("/");
@@ -183,7 +187,7 @@ export async function importProjectArchive(
         mode: 0o600 | (modes.get(name) ?? 0),
       });
     }
-    const contextRoot = join(project, ".contextant");
+    const contextRoot = projectContextHome(project);
     const { canonical, legacy } = await projectContextSources(contextRoot);
     await initialize(contextRoot, "project", {
       inheritGlobal: false,

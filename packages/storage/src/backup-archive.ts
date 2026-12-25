@@ -1,3 +1,4 @@
+import { projectContextHome } from "./context-home.js";
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { unzipSync, zipSync, type Zippable } from "fflate";
@@ -9,7 +10,7 @@ import {
   serializeYaml,
   type BackupManifest,
   type BackupOptions,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   backupPath,
   blockPath,
@@ -50,7 +51,7 @@ import { managedRoot } from "./managed-skills.js";
 import { globalSkillDirectory } from "./workspace.js";
 
 export { maxProjectImportBytes as maxBackupUploadBytes };
-export const backupName = "contextant-backup.zip";
+export const backupName = "anything2context-backup.zip";
 type Entry = BackupManifest["files"][number];
 type Project = BackupManifest["projects"][number];
 const manifestName = "manifest.json";
@@ -88,7 +89,7 @@ export function archiveFile(
   )
     return {
       scope: "global" as const,
-      name: path.slice(13),
+      name: path.slice("dependencies/".length),
       project: undefined,
       dependency: true,
     };
@@ -136,7 +137,7 @@ export async function collectBackup(
   if (input.project && !rows.length)
     throw new ContextStoreError(404, "Unknown project.");
   const manifest: BackupManifest = {
-    format: "contextant-backup",
+    format: "anything2context-backup",
     schema_version: 1,
     app_version: version,
     backup_type: input.type,
@@ -144,7 +145,7 @@ export async function collectBackup(
     complete: true,
     includes_credentials: false,
     includes_private: false,
-    compatibility: "contextant-backup/1",
+    compatibility: "anything2context-backup/1",
     projects: [],
     unavailable: [],
     categories: [],
@@ -433,7 +434,7 @@ export async function collectBackup(
     try {
       await collectScope(
         "project",
-        join(row.path, ".contextant"),
+        projectContextHome(row.path),
         prefix,
         row.id,
       );
@@ -667,7 +668,7 @@ export function inspectBackup(archive: Uint8Array) {
       throw invalidBackup("Unsupported backup schema version.");
     const parsed = backupManifestSchema.safeParse(raw);
     if (!parsed.success)
-      throw invalidBackup("Invalid Contextant backup manifest.");
+      throw invalidBackup("Invalid Anything2Context backup manifest.");
     const manifest = parsed.data;
     const ids = new Set(manifest.projects.map((project) => project.id));
     const allIds = [...manifest.projects, ...manifest.unavailable].map(
@@ -837,7 +838,7 @@ function adaptLegacy(archive: Uint8Array) {
   const legacy = readLegacyProjectArchive(archive, "both");
   const files = new Map<string, Uint8Array>();
   const manifest: BackupManifest = {
-    format: "contextant-backup",
+    format: "anything2context-backup",
     schema_version: 1,
     app_version: "legacy",
     backup_type: "project",
@@ -845,7 +846,7 @@ function adaptLegacy(archive: Uint8Array) {
     complete: true,
     includes_credentials: false,
     includes_private: true,
-    compatibility: "contextant-backup/1",
+    compatibility: "anything2context-backup/1",
     projects: [legacyProject],
     unavailable: [],
     categories: [],
@@ -863,8 +864,8 @@ function adaptLegacy(archive: Uint8Array) {
   for (const [path, source] of legacy.files) {
     const name = path.startsWith(canonicalSkillSource + "/")
       ? "skills/" + path.slice(canonicalSkillSource.length + 1)
-      : path.startsWith(".contextant/")
-        ? path.slice(12)
+      : path.startsWith(".a2c/")
+        ? path.slice(".a2c/".length)
         : path;
     const category = portableCategory("project", name);
     if (!category) throw invalidBackup("Unsupported legacy file: " + name);

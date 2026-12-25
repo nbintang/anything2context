@@ -1,6 +1,6 @@
 {
-  "name": "@contextant/storage",
-  "version": "0.0.0",
+  "name": "@anything2context/storage",
+  "version": "0.1.0-alpha.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.109",
-    "@contextant/core": "workspace:*",
+    "@anything2context/core": "workspace:*",
     "ai": "7.1.15",
     "fflate": "^0.8.4",
     "minisearch": "^7.2.0"

@@ -1,3 +1,4 @@
+import { projectContextHome } from "./context-home.js";
 import { createHash } from "node:crypto";
 import { constants, copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import {
   scanSecrets,
   updateSettingsForm,
   type SettingsForm,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { ContextStoreError } from "./context-store.js";
 import { writeFileAtomic } from "./files.js";
 import { exists, safePath } from "./workspace.js";
@@ -85,7 +86,7 @@ export function createSettingsStore(home: string) {
   }
 
   function rootFor(project?: string) {
-    return project ? join(project, ".contextant") : home;
+    return project ? projectContextHome(project) : home;
   }
 
   async function readAi(root: string) {

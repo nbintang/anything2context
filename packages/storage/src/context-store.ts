@@ -16,7 +16,7 @@ import {
   formatContextName,
   readContextSource,
   serializeYaml,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   exists,
@@ -79,7 +79,7 @@ export function createContextStore(home?: string) {
     if (!(await inspect(root)).isDirectory()) {
       throw new ContextStoreError(
         404,
-        "Direktori .contextant harus berupa folder lokal.",
+        "Direktori .a2c harus berupa folder lokal.",
       );
     }
   }
@@ -150,6 +150,44 @@ export function createContextStore(home?: string) {
         412,
         "A Context document already uses this ID.",
       );
+  }
+
+  async function moveInventory(source: string) {
+    const affected: string[] = [];
+    const revisions: [string, number, number, number][] = [];
+    async function visit(path: string) {
+      const info = await lstat(path);
+      if (!info.isFile() && !info.isDirectory())
+        throw new ContextStoreError(400, "Context moves require regular files and folders.");
+      const relativePath = relative(root, path).split(sep).join("/");
+      affected.push(relativePath);
+      revisions.push([relativePath, info.size, info.mtimeMs, info.ctimeMs]);
+      if (info.isDirectory()) {
+        for (const entry of (await readdir(path)).sort())
+          await visit(await safePath(root, join(path, entry)));
+      }
+    }
+    await visit(source);
+    return { affected, revisions };
+  }
+
+  async function documentIds() {
+    const { canonical, legacy } = await projectContextSources(root);
+    const ids = new Set<string>();
+    for (const file of [...canonical, ...legacy]) {
+      const path = await safePath(root, file);
+      try {
+        const { document } = readProjectContextSource(
+          await readFile(path),
+          relative(root, path).split(sep).join("/"),
+          (await lstat(path)).mtime,
+        );
+        ids.add(document.frontmatter.id);
+      } catch {
+        // Unreadable or invalid documents have no resolvable ID.
+      }
+    }
+    return ids;
   }
 
   async function read(name: string) {
@@ -229,34 +267,41 @@ export function createContextStore(home?: string) {
         const documentId = projectContextId(
           relative(root, path).split(sep).join("/"),
         );
-        const { canonical, legacy } = await projectContextSources(root);
-        const hasId = (metadata: { scope: string; id: string }) =>
-          metadata.scope === "project" && metadata.id === documentId;
-        const idConflict = () =>
-          new ContextStoreError(
-            412,
-            "A Context document already uses this ID.",
-          );
-        for (const source of [...canonical, ...legacy]) {
-          const path = await safePath(root, source);
-          let metadata;
-          try {
-            metadata = readProjectContextSource(
-              await readFile(path),
-              relative(root, path).split(sep).join("/"),
-              (await lstat(path)).mtime,
-            ).document.frontmatter;
-          } catch {
-            continue;
-          }
-          if (hasId(metadata)) throw idConflict();
-        }
+        if ((await documentIds()).has(documentId))
+          throw new ContextStoreError(412, "A Context document already uses this ID.");
         const source = `---\n${serializeYaml({ id: documentId, type: "context", scope: "project", visibility: "private", schema_version: 1, updated_at: new Date().toISOString().slice(0, 10) })}---\n\n# ${id.replaceAll("-", " ")}\n`;
         await createExclusive(
           () => writeFile(path, source, { flag: "wx", mode: 0o600 }),
           "A document with that name already exists.",
         );
         return relative(root, path).split(sep).join("/");
+      });
+    },
+    duplicate(name: string) {
+      return mutate(async () => {
+        const current = await read(name);
+        const parent = dirname(current.path);
+        const entries = new Set((await readdir(parent)).map((entry) => entry.normalize("NFC").toLowerCase()));
+        const ids = await documentIds();
+        const stem = formatContextName(name.split("/").at(-1)!, "document");
+        for (let index = 1; ; index++) {
+          const suffix = index === 1 ? "-copy" : "-copy-" + index;
+          const leaf = stem.slice(0, 80 - suffix.length).replace(/-$/, "") + suffix + ".md";
+          const path = join(parent, leaf);
+          const relativePath = relative(root, path).split(sep).join("/");
+          const id = projectContextId(relativePath);
+          if (entries.has(leaf) || ids.has(id)) continue;
+          const source = current.prefix === "" || current.prefix === "\uFEFF"
+            ? current.prefix + current.body
+            : "---\n" + serializeYaml({ ...current.metadata, id }) + "---\n" + current.body;
+          if (Buffer.byteLength(source) > maxFileBytes)
+            throw new ContextStoreError(413, "Ukuran file konteks melebihi 512 KiB.");
+          await createExclusive(
+            () => writeFile(path, source, { flag: "wx", mode: current.mode }),
+            "A document with that name already exists.",
+          );
+          return relativePath;
+        }
       });
     },
     async list() {
@@ -298,6 +343,38 @@ export function createContextStore(home?: string) {
         const target = await newPath(dirname(source), leaf);
         await rename(source, target);
         return nextPath;
+      });
+    },
+    moveItem(name: string, folder: string, kind: "document" | "folder", approval?: string) {
+      async function prepare() {
+        const source = await contextItem(name, kind);
+        const parent = folder ? await contextItem(folder, "folder") : root;
+        if (parent === dirname(source) ||
+            (kind === "folder" && (parent === source || parent.startsWith(source + sep))))
+          throw new ContextStoreError(400, "Choose a different Context folder outside the source.");
+        // Match on-disk spelling before deriving IDs and validating the target.
+        let current = root;
+        for (const part of name.split("/")) {
+          if (!(await readdir(current)).includes(part))
+            throw new ContextStoreError(404, "Context item not found.");
+          current = join(current, part);
+        }
+        const leaf = name.split("/").at(-1)!;
+        const path = folder ? folder + "/" + leaf : leaf;
+        const target = await newPath(parent, leaf);
+        await checkRenamedIds(name, path);
+        const { affected, revisions } = await moveInventory(source);
+        return { source, target, path, affected, token: makeRevision(JSON.stringify([name, path, revisions])) };
+      }
+      return mutate(async () => {
+        const plan = await prepare();
+        if (approval === undefined)
+          return { path: plan.path, affected: plan.affected, token: plan.token };
+        if (approval !== plan.token)
+          throw new ContextStoreError(412, "Context contents changed. Review the move again.");
+        await newPath(dirname(plan.target), plan.path.split("/").at(-1)!);
+        await rename(plan.source, plan.target);
+        return { path: plan.path };
       });
     },
     moveToTrash(name: string, kind: "document" | "folder") {
@@ -354,7 +431,7 @@ export function createContextStore(home?: string) {
 async function newPath(parent: string, name: string) {
   if (
     (await readdir(parent)).some(
-      (entry) => entry.normalize("NFC").toLowerCase() === name,
+      (entry) => entry.normalize("NFC").toLowerCase() === name.normalize("NFC").toLowerCase(),
     )
   )
     throw new ContextStoreError(

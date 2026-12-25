@@ -1,4 +1,4 @@
-import type { RegistrySelection } from "@contextant/core";
+import type { RegistrySelection } from "@anything2context/core";
 import type { discoverRegistry } from "./discover-registry.js";
 import { ContextStoreError } from "./files.js";
 import {

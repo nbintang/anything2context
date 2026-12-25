@@ -7,7 +7,7 @@ Aturan kerja harian untuk manusia dan agent.
 - TypeScript `strict`. Hindari `any`; gunakan `unknown` lalu persempit dengan `zod`.
 - Fungsi murni di `core`. I/O (disk, jaringan) hanya lewat antarmuka storage.
 - Ekspor lewat `index.ts` tiap package. Jangan mengimpor file internal package lain.
-- Impor antar package memakai nama workspace (`@contextant/core`), bukan path relatif.
+- Impor antar package memakai nama workspace (`@anything2context/core`), bukan path relatif.
 - Satu file satu tanggung jawab. Pecah file yang terlalu panjang.
 - Komentar menjelaskan _kenapa_, bukan _apa_.
 

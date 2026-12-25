@@ -182,9 +182,9 @@ export function DashboardSecurity() {
       </SettingsPanel>
       <SettingsPanel
         title="Password recovery"
-        description="On the computer running Contextant, use the same Contextant home and set a new password in the terminal."
+        description="On the computer running Anything2Context, use the same Anything2Context home and set a new password in the terminal."
       >
-        <code className="text-sm">ctxt auth reset-password</code>
+        <code className="text-sm">a2c auth reset-password</code>
       </SettingsPanel>
     </>
   );

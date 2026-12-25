@@ -22,14 +22,14 @@ import {
 let root: string;
 let home: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-import-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-import-"));
   home = join(root, "home");
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
 it("restores an exported project and registers separately owned copies", async () => {
   const source = join(root, "original");
-  const context = join(source, ".contextant");
+  const context = join(source, ".a2c");
   await initialize(context, "project", { body: "# Archived project\n" });
   await writeFile(join(source, "README.md"), "# Original readme");
   await mkdir(join(context, "rules"));
@@ -56,12 +56,12 @@ it("restores an exported project and registers separately owned copies", async (
   );
   expect(
     await readFile(
-      join(second.path, ".contextant", "backend", "api.md"),
+      join(second.path, ".a2c", "backend", "api.md"),
       "utf8",
     ),
   ).toBe(nested);
   await expect(
-    readFile(join(second.path, ".contextant", "rules", "note.markdown")),
+    readFile(join(second.path, ".a2c", "rules", "note.markdown")),
   ).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFile(join(context, "rules", "note.markdown"), "utf8")).toBe(
     "# Old Rule",
@@ -113,9 +113,9 @@ it("rejects unsupported, unsafe, and ambiguous archive entries before writing", 
   });
 });
 
-it("cleans an unregistered copy if imported Contextant metadata fails validation", async () => {
+it("cleans an unregistered copy if imported Anything2Context metadata fails validation", async () => {
   const archive = zipSync({
-    ".contextant/context/invalid.md": strToU8(
+    ".a2c/context/invalid.md": strToU8(
       "---\nschema_version: 99\nvisibility: private\n---\n# Invalid metadata",
     ),
   });

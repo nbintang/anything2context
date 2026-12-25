@@ -357,7 +357,7 @@ export const TwitterEmbed = Node.create({
   },
 });
 
-const extractTweetId = (input: string): string | null => {
+export const extractTweetId = (input: string): string | null => {
   const clean = input.trim();
   const match = clean.match(
     /(?:twitter\.com|x\.com)\/(?:\w+\/status\/|i\/web\/status\/)(\d+)/

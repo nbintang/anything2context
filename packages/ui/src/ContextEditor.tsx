@@ -11,7 +11,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { api, type DraftContinuation, type DraftHandle } from "./workspace";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FullEditor } from "@/components/templates/full-editor";
 import { contextRequest, type ContextSource } from "./context-api";
 
-import { BuilderWizard } from "./BuilderWizard";
 import { EnhanceDocument } from "./EnhanceDocument";
 
 export function ContextEditor({
@@ -51,6 +49,12 @@ export function ContextEditor({
     continuation?: DraftContinuation;
   }>();
   const dirty = source !== undefined && draft !== source.body;
+  const updatedDate = source?.metadata?.updated_at.slice(0, 10);
+  const updated = updatedDate && (
+    <time className="ml-auto whitespace-nowrap" dateTime={updatedDate}>
+      Updated {updatedDate}
+    </time>
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,23 +132,9 @@ export function ContextEditor({
   return (
     <section className="min-w-0" aria-label="Editor konteks">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <div className="min-w-0">
-          <p className="mb-1 break-all font-mono text-xs text-muted-foreground">
-            .contextant/{path}
-          </p>
-          <h1 className="break-all text-xl font-semibold tracking-tight">
-            {path.split("/").at(-1)}
-          </h1>
-          {source?.metadata && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline">{source.metadata.scope}</Badge>
-              <Badge variant="outline">{source.metadata.visibility}</Badge>
-              <span className="text-xs text-muted-foreground">
-                Updated {source.metadata.updated_at.slice(0, 10)}
-              </span>
-            </div>
-          )}
-        </div>
+        <h1 className="min-w-0 break-all text-xl font-semibold tracking-tight">
+          {path.split("/").at(-1)}
+        </h1>
         {source && (
           <ButtonGroup aria-label="Aksi draf">
             {dirty && (
@@ -176,7 +166,7 @@ export function ContextEditor({
       {!source && !error && <p role="status">Memuat dokumen…</p>}
       {source && (
         <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <ToggleGroup
               aria-label="Mode editor"
               size="sm"
@@ -188,13 +178,26 @@ export function ContextEditor({
               }}
             >
               <ToggleGroupItem value="visual">
-                <Eye data-icon="inline-start" /> Visual
+                <Eye data-icon="inline-start" /> Preview
               </ToggleGroupItem>
               <ToggleGroupItem value="markdown">
                 <Braces data-icon="inline-start" /> Markdown
               </ToggleGroupItem>
             </ToggleGroup>
-            <p className="text-sm text-muted-foreground" role="status">
+            {projectId && !dirty && (
+              <EnhanceDocument
+                key={url + source.revision}
+                projectId={projectId}
+                path={path}
+                revision={source.revision}
+                selection={mode === "markdown" ? selection : undefined}
+                onSaved={reload}
+              />
+            )}
+            <p
+              className="basis-full text-sm text-muted-foreground empty:hidden"
+              role="status"
+            >
               {dirty ? "Draf belum disimpan" : notice}
             </p>
           </div>
@@ -225,6 +228,11 @@ export function ContextEditor({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
               />
+              {updated && (
+                <footer className="flex px-3 text-xs text-muted-foreground">
+                  {updated}
+                </footer>
+              )}
             </Field>
           ) : (
             <FullEditor
@@ -262,46 +270,21 @@ export function ContextEditor({
               }
               content={draft}
               contentType="markdown"
+              footerContent={updated}
               editorProps={{
                 attributes: {
-                  "aria-label": "Editor visual",
+                  "aria-label": "Visual editor",
                   "aria-multiline": "true",
                   role: "textbox",
                 },
               }}
               markdownFilename={path.split("/").at(-1)}
               onChange={(_, editor) => setDraft(editor.getMarkdown())}
-              placeholder="Tulis konteks proyek…"
+              placeholder="Write project context…"
               variant="subtle"
             />
           )}
         </>
-      )}
-
-      {projectId && source && !dirty && (
-        <div
-          role="group"
-          aria-label="Document tools"
-          className="mt-4 flex flex-wrap items-start gap-2 border-t pt-3"
-        >
-          <BuilderWizard
-            key={"builder" + url + source.revision}
-            url={api("builder", projectId, { path })}
-            revision={source.revision}
-            onDraft={(body) => {
-              setDraft(body);
-              setMode("markdown");
-            }}
-          />
-          <EnhanceDocument
-            key={url + source.revision}
-            projectId={projectId}
-            path={path}
-            revision={source.revision}
-            selection={mode === "markdown" ? selection : undefined}
-            onSaved={reload}
-          />
-        </div>
       )}
 
       <AlertDialog
@@ -317,7 +300,7 @@ export function ContextEditor({
           <AlertDialogHeader>
             <AlertDialogTitle>Tinjau perubahan</AlertDialogTitle>
             <AlertDialogDescription>
-              Perubahan ini akan disimpan ke .contextant/{path}.
+              Perubahan ini akan disimpan ke .a2c/{path}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <pre

@@ -17,8 +17,6 @@ const paths = {
   backup: "/settings/backup",
   project: "/projects/$projectId",
   context: "/projects/$projectId/context",
-  resolved: "/projects/$projectId/context/resolved",
-  enhance: "/projects/$projectId/context/enhance",
   projectSkills: "/projects/$projectId/skills",
   projectSettings: "/projects/$projectId/settings",
   projectAi: "/projects/$projectId/settings/ai",
@@ -69,8 +67,6 @@ export const router = createRouter({
     route(paths.backup, "settings", "backup"),
     route(paths.project, "overview"),
     route(paths.context, "context"),
-    route(paths.resolved, "resolved"),
-    route(paths.enhance, "enhance"),
     route(paths.projectSkills, "skills"),
     route(paths.projectSettings, "settings"),
     route(paths.projectAi, "settings", "ai"),
@@ -81,8 +77,8 @@ export const router = createRouter({
   ]),
 });
 
-export function isContextPage(page?: Page): page is "context" | "resolved" | "enhance" {
-  return page === "context" || page === "resolved" || page === "enhance";
+export function isContextPage(page?: Page): page is "context" {
+  return page === "context";
 }
 
 export function useWorkspaceLocation(): Location | undefined {

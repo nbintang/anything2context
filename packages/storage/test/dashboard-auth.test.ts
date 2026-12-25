@@ -14,7 +14,7 @@ let root: string;
 const password = "test only long password";
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-auth-store-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-auth-store-"));
 });
 
 afterEach(async () => {
@@ -55,7 +55,7 @@ it("fails closed for unreadable or invalid state instead of silently disabling a
 
 it("does not create dashboard auth state within a Git worktree", async () => {
   await mkdir(join(root, ".git"));
-  const store = createDashboardAuthStore(join(root, ".contextant"));
+  const store = createDashboardAuthStore(join(root, ".a2c"));
   await expect(store.setPassword(await store.read(), password)).rejects.toThrow(
     "outside the Git worktree",
   );
@@ -63,7 +63,7 @@ it("does not create dashboard auth state within a Git worktree", async () => {
 }, 20_000);
 
 it("keeps authentication state outside portable backups and project exports", async () => {
-  const home = join(root, ".contextant");
+  const home = join(root, ".a2c");
   const store = createDashboardAuthStore(home);
   await store.setPassword(await store.read(), password);
   const { password: record } = await store.read();

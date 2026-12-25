@@ -7,7 +7,7 @@ import {
   type ContextProfile,
   type ContextLayer,
   type ContextDocument,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { exists, safePath } from "./files.js";
 
 const reference =

@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type { AiSettingsForm, GeneralSettingsForm } from "@contextant/core";
+import type { AiSettingsForm, GeneralSettingsForm } from "@anything2context/core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

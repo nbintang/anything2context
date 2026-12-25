@@ -25,7 +25,7 @@ export function NavProjects({
 
   return (
     <SidebarGroup role="navigation" aria-label="File konteks">
-      <SidebarGroupLabel>.contextant</SidebarGroupLabel>
+      <SidebarGroupLabel>.a2c</SidebarGroupLabel>
       {files?.length ? (
         <SidebarMenu>
           {files.map((file) => (

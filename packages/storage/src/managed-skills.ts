@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import {
+  access,
   lstat,
   mkdir,
   readFile,
@@ -19,7 +21,7 @@ import {
   serializeYaml,
   setSkillProperty,
   skillNamePattern,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   decodeMarkdown,
@@ -436,6 +438,9 @@ export async function readMySkill(
     throw new ContextStoreError(404, "Package file not found.");
   const text = skillText(file);
   const validation = validateManagedPackage(name, resources);
+  const canManageFolders = await access(folder, constants.W_OK).then(() => true, () => false);
+  const writable = text !== undefined && canManageFolders &&
+    await access(join(folder, path), constants.W_OK).then(() => true, () => false);
   return {
     name,
     path: name,
@@ -445,12 +450,14 @@ export async function readMySkill(
     text,
     revision: file && managedDigest(file.bytes),
     packageRevision: resourceRevision(resources),
-    writable: text !== undefined,
+    writable,
+    canManageFolders,
     active: false,
     canActivate: false,
     issues: validation.issues.map((entry) => entry.message),
     validation,
     files: resources.files.map((item) => item.path),
+    openableFiles: resources.files.filter((item) => skillText(item) !== undefined).map((item) => item.path),
     directories: resources.directories,
     metadata: await managedOrganization(home, name),
   };

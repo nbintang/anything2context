@@ -5,12 +5,12 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, LockKeyhole, LogOut } from "lucide-react";
+import { Eye, EyeOff, LogOut } from "lucide-react";
 import {
   dashboardPasswordError,
   validDashboardSecret,
   type DashboardAuthStatus,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,9 +69,9 @@ function AuthFrame({
       <div className="mx-auto flex w-full max-w-sm flex-col gap-5">
         <div className="flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <LockKeyhole className="size-4" aria-hidden="true" />
+            <span aria-hidden="true" className="text-xs font-bold">a2c</span>
           </span>
-          <span className="font-semibold tracking-tight">Contextant</span>
+          <span className="font-semibold tracking-tight">Anything2Context</span>
         </div>
         <Card>
           <CardHeader>
@@ -121,13 +121,13 @@ export function DashboardAuthGate({ children }: { children: ReactNode }) {
       ? window.setTimeout(refresh, Math.max(0, expiry - Date.now() + 100))
       : undefined;
     window.addEventListener("focus", refresh);
-    window.addEventListener("contextant:auth-required", refresh);
+    window.addEventListener("anything2context:auth-required", refresh);
     return () => {
       abort.abort();
       window.clearInterval(interval);
       window.clearTimeout(timeout);
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("contextant:auth-required", refresh);
+      window.removeEventListener("anything2context:auth-required", refresh);
     };
   }, [retry, current?.expiresAt]);
 
@@ -340,12 +340,12 @@ export function DashboardPasswordForm({
                   : `Locked. Retry in ${retrySeconds}s.`}
               </p>
               <p>
-                Forgot password? Run <code>ctxt auth reset-password</code> on the
-                Contextant host or container.
+                Forgot password? Run <code>a2c auth reset-password</code> on the
+                Anything2Context host or container.
               </p>
               <p>
-                Use the same Contextant home as the server with{" "}
-                <code>--home &lt;path&gt;</code> or <code>CONTEXTANT_HOME</code>.
+                Use the same Anything2Context home as the server with{" "}
+                <code>--home &lt;path&gt;</code> or <code>A2C_HOME</code>.
                 If you lack terminal access, ask the server operator.
               </p>
             </AlertDescription>

@@ -1,6 +1,6 @@
 {
-  "name": "@contextant/server",
-  "version": "0.0.0",
+  "name": "@anything2context/server",
+  "version": "0.1.0-alpha.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
@@ -8,8 +8,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@contextant/core": "workspace:*",
-    "@contextant/storage": "workspace:*",
+    "@anything2context/core": "workspace:*",
+    "@anything2context/storage": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23"
   }

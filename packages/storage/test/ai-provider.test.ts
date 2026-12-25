@@ -9,7 +9,7 @@ const config = {
   endpoint: "https://fixture.invalid/custom/v1",
   local: false,
   streaming: false,
-  credentialEnv: "CONTEXTANT_FIXTURE_KEY",
+  credentialEnv: "A2C_FIXTURE_KEY",
 };
 const payload = {
   model: "vendor/fixture",
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 it("uses only the configured destination and preserves environment credentials and call settings", async () => {
-  vi.stubEnv("CONTEXTANT_FIXTURE_KEY", "fixture-value");
+  vi.stubEnv("A2C_FIXTURE_KEY", "fixture-value");
   const fetcher = vi
     .fn()
     .mockImplementationOnce(() =>
@@ -204,11 +204,11 @@ it("reports a context-window error without exposing the provider diagnostic", as
 });
 
 it("does not send without required credentials", async () => {
-  vi.stubEnv("CONTEXTANT_FIXTURE_KEY", "");
+  vi.stubEnv("A2C_FIXTURE_KEY", "");
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   await expect(generateProposal(config, payload, signal())).rejects.toThrow(
-    "Set CONTEXTANT_FIXTURE_KEY",
+    "Set A2C_FIXTURE_KEY",
   );
   expect(fetcher).not.toHaveBeenCalled();
 });

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initialize, createDashboardAuthStore } from "@contextant/storage";
+import { initialize, createDashboardAuthStore } from "@anything2context/storage";
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
 
@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 it("protects backup and restore APIs with dashboard auth and keeps the destination session", async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-backup-api-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-backup-api-"));
   const home = join(root, "home");
   await mkdir(root, { recursive: true });
   await initialize(home, "global");
@@ -62,7 +62,7 @@ it("protects backup and restore APIs with dashboard auth and keeps the destinati
     ).status,
   ).toBe(200);
   const body = new FormData();
-  body.set("archive", zip, "contextant.zip");
+  body.set("archive", zip, "anything2context.zip");
   body.set("options", JSON.stringify({ mode: "replace", destinations: {} }));
   const restore = await ask("/api/restore", {
     method: "POST",

@@ -23,7 +23,7 @@ vi.mock(import("node:fs/promises"), async (importOriginal) => {
 let project: string;
 
 beforeEach(async () => {
-  project = await mkdtemp(join(tmpdir(), "contextant-zip-"));
+  project = await mkdtemp(join(tmpdir(), "anything2context-zip-"));
 });
 afterEach(() => rm(project, { recursive: true, force: true }));
 
@@ -35,18 +35,18 @@ async function put(path: string, source: string) {
 
 it("archives project Markdown byte for byte across scopes and skips excluded paths", async () => {
   const context = "\uFEFF---\r\nvisibility: shared\r\n---\r\n# Context\r\n";
-  await put(".contextant/context/project.md", context);
+  await put(".a2c/context/project.md", context);
   const plainContext = "\r\n# Build plan\r\n";
-  await put(".contextant/context/planning/09-build-plan.md", plainContext);
-  await put(".contextant/rules/project.md", "# Rule");
-  await put(".contextant/skills/inactive/SKILL.md", "# Skill");
-  await put(".contextant/skills/inactive/references/detail.md", "# Reference");
+  await put(".a2c/context/planning/09-build-plan.md", plainContext);
+  await put(".a2c/rules/project.md", "# Rule");
+  await put(".a2c/skills/inactive/SKILL.md", "# Skill");
+  await put(".a2c/skills/inactive/references/detail.md", "# Reference");
   await put(".agents/skills/example/SKILL.md", "# Other skill");
   await put(".agents/skills/example/README.md", "# Skill documentation");
   await put(".github/README.markdown", "# Workflow docs");
   await put("docs/private-note.md", "---\nvisibility: private\n---\nPrivate");
   await put("private/hidden.md", "never export");
-  await put(".contextant/ai.yaml", "not markdown");
+  await put(".a2c/ai.yaml", "not markdown");
   await put("global-home/context/preferences.md", "# Global defaults");
   await put("other-project/docs/notes.md", "different project");
   await put("node_modules/module/README.md", "dependency");
@@ -62,18 +62,18 @@ it("archives project Markdown byte for byte across scopes and skips excluded pat
   ];
   const { zip } = await createProjectArchive(project, { exclude });
   expect(Object.keys(unzipSync(zip)).sort()).toEqual([
-    ".contextant/context/project.md",
+    ".a2c/context/project.md",
     ".github/README.markdown",
   ]);
   expect(
-    Buffer.from(unzipSync(zip)[".contextant/context/project.md"]!),
+    Buffer.from(unzipSync(zip)[".a2c/context/project.md"]!),
   ).toEqual(Buffer.from(context));
   const withPrivate = archiveText(
     (await createProjectArchive(project, { exclude, includePrivate: true }))
       .zip,
   );
   expect(withPrivate["docs/private-note.md"]).toContain("Private");
-  expect(withPrivate[".contextant/context/planning/09-build-plan.md"]).toBe(
+  expect(withPrivate[".a2c/context/planning/09-build-plan.md"]).toBe(
     plainContext,
   );
   expect(withPrivate["private/hidden.md"]).toBeUndefined();

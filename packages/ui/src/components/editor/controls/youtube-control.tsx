@@ -33,7 +33,7 @@ declare module "@tiptap/core" {
   }
 }
 
-const getYouTubeId = (url: string): string | null => {
+export const getYouTubeId = (url: string): string | null => {
   const clean = url.trim();
   const patterns = [
     /(?:youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})/,

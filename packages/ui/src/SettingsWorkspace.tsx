@@ -4,7 +4,7 @@ import type {
   AiSettingsForm,
   SettingsChange,
   SettingsForm,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -30,7 +30,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { contextRequest } from "./context-api";
 import { ProviderSettings } from "./ProviderSettings";
-import { ProjectContextImport } from "./ProjectContextImport";
 import { BackupWorkspace } from "./BackupWorkspace";
 import { DashboardSecurity } from "./DashboardSecurity";
 import {
@@ -91,7 +90,7 @@ function ContextProfileSettings({
   return (
     <SettingsPanel
       title="Context profile"
-      description="Choose which tagged documents appear in Resolved Context for this project."
+      description="Choose which tagged documents are included when project context is assembled."
     >
       {loadError ? (
         <InlineError>{loadError}</InlineError>
@@ -399,7 +398,6 @@ export function SettingsWorkspace({
             </div>
           </form>
         )}
-        {section === "general" && id && <ProjectContextImport id={id} />}
         {section === "ai" && (
           <ProviderSettings
             key={id}

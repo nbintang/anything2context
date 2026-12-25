@@ -7,7 +7,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    copyPublicDir: false,
     license: { fileName: "LICENSES.md" },
   },
   resolve: {

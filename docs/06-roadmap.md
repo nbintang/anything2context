@@ -43,7 +43,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - [x] Oxlint, Prettier, Vitest, Changesets terpasang
 - [x] Skrip root: `lint`, `format`, `typecheck`, `test`, `build`
 - [x] CI GitHub Actions berjalan hijau
-- [x] Package awal: `core` dan `contextant`
+- [x] Package awal: `core` dan `anything2context`
 - [x] README awal dan `AGENTS.md` di root repo
 
 ## Checklist MVP
@@ -55,7 +55,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - [x] CLI: `init`, `export`
 - [x] Tampilkan diff sebelum menimpa file
 - [x] Uji isi ZIP, privasi, dan isolasi proyek
-- [x] Rilis `0.1.0` ke npm (`npx contextant init` jalan)
+- [x] Rilis `0.1.0` ke npm (`npx anything2context init` jalan)
 
 ## v0.2 — UI
 
@@ -63,7 +63,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - [x] `ui`: Vite + React + Tailwind + shadcn/ui
 - [x] Editor Tiptap dengan toggle Markdown
 - [x] Form khusus: tech stack, konvensi, larangan, perintah build/test
-- [x] CLI: `contextant ui`
+- [x] CLI: `anything2context ui`
 
 ## Setelah itu
 

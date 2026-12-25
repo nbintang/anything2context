@@ -5,7 +5,7 @@ import {
 } from "./skill-paths.js";
 import { skillNamePattern } from "./skills.js";
 
-export const registryId = "contextant-open-registry";
+export const registryId = "anything2context-open-registry";
 export const registrySchemaVersion = 1;
 export const maxCatalogBytes = 64 * 1024 * 1024;
 export const maxRegistryManifestBytes = 16 * 1024;
@@ -144,7 +144,7 @@ export function catalogStatistics(skills: readonly CatalogSkill[]) {
 export const registryManifestSchema = z
   .strictObject({
     schemaVersion: z.literal(registrySchemaVersion),
-    registryId: z.literal(registryId),
+    registryId: z.enum([registryId, "contextant-open-registry"]),
     generatedAt: time,
     catalogVersion: z.string().regex(sha256),
     statistics: z.strictObject({

@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { parseConfiguration } from "@contextant/core";
-import { initialize, registerProject } from "@contextant/storage";
+import { parseConfiguration } from "@anything2context/core";
+import { initialize, registerProject } from "@anything2context/storage";
 import { createApp } from "../src/index.js";
 
 const host = "http://127.0.0.1:3210";
@@ -13,11 +13,11 @@ let project: string;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-settings-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-settings-"));
   home = join(root, "home");
   project = join(root, "project");
   await initialize(home, "global");
-  await initialize(join(project, ".contextant"), "project");
+  await initialize(join(project, ".a2c"), "project");
   await registerProject(home, project);
   app = createApp(home, root);
 });
@@ -101,14 +101,14 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   );
   await configure({ provider: "gemini", policy: "ask" });
   await writeFile(
-    join(project, ".contextant", "ai.yaml"),
+    join(project, ".a2c", "ai.yaml"),
     "schema_version: 1\nsettings: { ai: { policy: local-only } }\n",
   );
   await explain(
     "Local Only blocks this external provider. Check the Global and Project AI privacy policies.",
   );
   await writeFile(
-    join(project, ".contextant", "ai.yaml"),
+    join(project, ".a2c", "ai.yaml"),
     "schema_version: 1\n",
   );
   await configure({
@@ -127,7 +127,7 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
 });
 
 it("reviews exact setting changes and preserves existing configuration, comments and backup", async () => {
-  const file = join(project, ".contextant", "config.yaml");
+  const file = join(project, ".a2c", "config.yaml");
   const initial = [
     "schema_version: 1",
     "# Keep this project note",
@@ -217,7 +217,7 @@ it("edits the active AI source and binds project reviews to the global provider 
 
   const url = form("ai", project);
   const local = await (await app.request(url)).json();
-  expect(local.path).toBe(join(project, ".contextant", "ai.yaml"));
+  expect(local.path).toBe(join(project, ".a2c", "ai.yaml"));
   expect(local.globalProviders).toEqual(["existing"]);
   expect(local.globalDefaults).toEqual({
     policy: "ask",
@@ -246,7 +246,7 @@ it("edits the active AI source and binds project reviews to the global provider 
     200,
   );
   await writeFile(
-    join(project, ".contextant", "config.yaml"),
+    join(project, ".a2c", "config.yaml"),
     "schema_version: 1\nsettings: { ai: { model: legacy } }\n",
   );
   const effective = await (
@@ -298,7 +298,7 @@ it("validates providers and rejects secrets before generating a preview", async 
     values: {
       ...snapshot.values,
       model,
-      providers: { local: { endpoint, credential_env: "CONTEXTANT_TEST_KEY" } },
+      providers: { local: { endpoint, credential_env: "A2C_TEST_KEY" } },
     },
   });
   expect(

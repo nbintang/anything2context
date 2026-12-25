@@ -1,0 +1,255 @@
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readFileSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { archiveText } from "../../storage/test/archive-fixture.js";
+import { fileURLToPath } from "node:url";
+import { beforeEach, expect, it } from "vitest";
+import manifest from "../package.json" with { type: "json" };
+
+const entry = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+let userHome: string;
+
+beforeEach(() => {
+  userHome = mkdtempSync(join(tmpdir(), "anything2context-home-"));
+});
+
+function runCli(args: string[], cwd?: string, input?: string) {
+  return spawnSync(process.execPath, [entry, ...args], {
+    encoding: "utf8",
+    cwd,
+    input,
+    timeout: 5_000,
+    env: {
+      ...process.env,
+      A2C_HOME: join(userHome, ".a2c"),
+      HOME: userHome,
+      USERPROFILE: userHome,
+    },
+  });
+}
+
+it("prints the package version", () => {
+  const result = runCli(["--version"]);
+
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim()).toBe(manifest.version);
+});
+
+it("prints usage with --help", () => {
+  const result = runCli(["--help"]);
+
+  expect(result.status).toBe(0);
+  expect(result.stdout).toMatch(/^Usage: a2c/m);
+  expect(result.stdout).toMatch(/^  ui\s/m);
+  expect(result.stdout).not.toMatch(/^  import\s/m);
+});
+
+it("rejects the retired instruction import command", () => {
+  const result = runCli(["import"]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Perintah tidak dikenal: import");
+});
+
+it.each(["abc", "65536", "1.5"])("rejects invalid UI port %s", (port) => {
+  const result = runCli(["ui", "--port", port]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Port harus berupa bilangan bulat");
+});
+
+it("prints usage and fails with no args", () => {
+  const result = runCli([]);
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toMatch(/^Usage: a2c/m);
+});
+
+it("rejects unrecognized commands", () => {
+  const result = runCli(["bogus"]);
+
+  expect(result.status).toBe(1);
+  expect(result.stderr + result.stdout).toMatch(/tidak dikenal/);
+});
+
+it("setup uses the user home from any cwd without changing the project", () => {
+  const dir = mkdtempSync(join(tmpdir(), "anything2context-init-"));
+  writeFileSync(join(dir, ".gitignore"), "keep\n");
+  const result = runCli(["setup"], dir);
+
+  expect(result.status).toBe(0);
+  const contextPath = join(
+    userHome,
+    ".a2c",
+    "context",
+    "preferences.md",
+  );
+  expect(existsSync(contextPath)).toBe(false);
+  expect(existsSync(join(userHome, ".a2c", "projects.yaml"))).toBe(true);
+  expect(existsSync(join(dir, ".a2c"))).toBe(false);
+  expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("keep\n");
+  const another = mkdtempSync(join(tmpdir(), "anything2context-another-"));
+  expect(runCli(["setup"], another).stdout).toContain("Sudah ada");
+  expect(existsSync(join(another, ".a2c"))).toBe(false);
+});
+
+it("init does not overwrite an existing context file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "anything2context-init-"));
+  mkdirSync(join(dir, "global"), { recursive: true });
+  const contextPath = join(dir, "global", "context.md");
+  writeFileSync(contextPath, "custom\n");
+
+  const result = runCli(["setup", "--home", dir]);
+
+  expect(result.status).toBe(0);
+  expect(readFileSync(contextPath, "utf8")).toBe("custom\n");
+});
+
+it("initializes a project, resolves nested scopes, and excludes private global context", () => {
+  const dir = mkdtempSync(join(tmpdir(), "anything2context-project-"));
+  expect(runCli(["setup"], dir).status).toBe(0);
+  expect(runCli(["init"], dir).status).toBe(0);
+  expect(existsSync(join(dir, ".a2c", "project.md"))).toBe(
+    true,
+  );
+  expect(existsSync(join(dir, ".a2c", "context"))).toBe(false);
+  expect(existsSync(join(dir, ".a2c", "skills"))).toBe(false);
+  const nested = join(dir, "src", "nested");
+  mkdirSync(nested, { recursive: true });
+  const resolution = runCli(["resolve"], nested);
+  expect(resolution.status).toBe(0);
+  expect(resolution.stdout).not.toContain("Global Context");
+  const global = runCli(["resolve", "--global"], nested);
+  expect(global.status).toBe(0);
+  expect(global.stdout).not.toContain("Project Context");
+  expect(resolution.stdout).toContain("Project Context");
+  expect(runCli(["resolve", "--project-only"], nested).stdout).not.toContain(
+    "Global Context",
+  );
+  expect(runCli(["export"], nested).status).toBe(0);
+  expect(
+    Object.keys(
+      archiveText(readFileSync(join(nested, basename(dir) + "-context.zip"))),
+    ),
+  ).toEqual([".a2c/project.md"]);
+  expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
+  expect(existsSync(join(nested, "AGENTS.md"))).toBe(false);
+  expect(runCli(["projects"], nested).stdout).toContain(
+    dir.replaceAll("\\", "\\\\"),
+  );
+  expect(runCli(["export", "--global"], nested).status).toBe(1);
+});
+
+it("exports project Markdown to an explicit ZIP, never overwrites, and leaves agent files alone", () => {
+  const root = mkdtempSync(join(tmpdir(), "anything2context-export-"));
+  const output = join(userHome, "project.zip");
+  expect(runCli(["init"], root).status).toBe(0);
+  writeFileSync(join(root, "AGENTS.md"), "# Existing instructions\n");
+  writeFileSync(join(root, "README.md"), "# README\n");
+  const large =
+    "# Detailed notes\n" + "Project reference data.\n".repeat(10_000);
+  writeFileSync(join(root, "details.md"), large);
+  writeFileSync(
+    join(root, "personal.md"),
+    "---\nvisibility: private\n---\nPrivate notes\n",
+  );
+  expect(
+    runCli(["export", "--dir", root, "--output", output], userHome).status,
+  ).toBe(0);
+  const bytes = readFileSync(output);
+  const entries = archiveText(bytes);
+  expect(Object.keys(entries).sort()).toEqual([
+    ".a2c/project.md",
+    "AGENTS.md",
+    "README.md",
+    "details.md",
+  ]);
+  expect(entries["details.md"]).toBe(large);
+  expect(entries["AGENTS.md"]).toBe("# Existing instructions\n");
+  const repeated = runCli(["export", "--output", output], root);
+  expect(repeated.status).toBe(1);
+  expect(repeated.stderr).toContain("ZIP already exists");
+  expect(readFileSync(output)).toEqual(bytes);
+  expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toBe(
+    "# Existing instructions\n",
+  );
+  expect(existsSync(join(root, "CLAUDE.md"))).toBe(false);
+
+  const privateOutput = join(userHome, "with-private.zip");
+  expect(
+    runCli(["export", "--include-private", "--output", privateOutput], root)
+      .status,
+  ).toBe(0);
+  expect(archiveText(readFileSync(privateOutput))["personal.md"]).toContain(
+    "Private notes",
+  );
+});
+
+it("exports safe Markdown and warns about files with possible secrets", () => {
+  const dir = mkdtempSync(join(tmpdir(), "anything2context-secret-"));
+  expect(runCli(["init"], dir).status).toBe(0);
+  writeFileSync(
+    join(dir, "leak.md"),
+    'api_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"',
+  );
+  const result = runCli(["export"], dir);
+  expect(result.status).toBe(0);
+  expect(result.stderr).toContain(
+    "Skipped 1 Markdown file with possible secrets.",
+  );
+  expect(result.stderr).not.toContain("sk-proj-");
+  const files = archiveText(
+    readFileSync(join(dir, basename(dir) + "-context.zip")),
+  );
+  expect(files[".a2c/project.md"]).toBeDefined();
+  expect(files["leak.md"]).toBeUndefined();
+});
+
+it.each(["--output", "--output=", "--dir", "--dir=", "--home", "--home="])(
+  "requires a value for %s",
+  (option) => {
+    const result = runCli(["export", option], userHome);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Nilai diperlukan");
+  },
+);
+
+it("rejects retired adapter targets", () => {
+  const result = runCli(["export", "--targets", "agents-md"], userHome);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Argumen tidak dikenal: --targets");
+});
+
+it("persists a worktree profile and supports a one-off override", () => {
+  const root = join(userHome, "worktree");
+  mkdirSync(root);
+  expect(runCli(["init"], root).status).toBe(0);
+  expect(runCli(["profile", "use", "debugging"], root).status).toBe(0);
+  expect(JSON.parse(runCli(["profile"], root).stdout).active).toBe("debugging");
+  expect(
+    JSON.parse(runCli(["profile", "--profile", "testing"], root).stdout).active,
+  ).toBe("testing");
+  expect(JSON.parse(runCli(["profile"], root).stdout).active).toBe("debugging");
+  expect(runCli(["profile", "use", "missing"], root).status).toBe(1);
+});
+
+it("previews and applies the legacy directory migration with a reviewed token", () => {
+  const project = mkdtempSync(join(userHome, "project-"));
+  mkdirSync(join(project, ".contextant"));
+  writeFileSync(join(project, ".contextant", "project.md"), "# Old context");
+  const migration = ["migrate", "--dir", project];
+  const dry = runCli([...migration, "--dry-run"]);
+  expect(dry.status).toBe(0);
+  expect(existsSync(join(project, ".a2c"))).toBe(false);
+
+  const preview = JSON.parse(dry.stdout);
+  expect(preview.status).toBe("ready");
+  expect(runCli([...migration, "--apply", preview.token]).status).toBe(0);
+  expect(readFileSync(join(project, ".a2c", "project.md"), "utf8")).toBe("# Old context");
+  expect(existsSync(join(project, ".contextant", "project.md"))).toBe(true);
+}, 15_000);

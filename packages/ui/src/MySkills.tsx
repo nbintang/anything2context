@@ -3,7 +3,6 @@ import { VirtualSkillList } from "./VirtualSkillList";
 import { useState } from "react";
 import {
   Download,
-  Ellipsis,
   Grid2X2,
   List,
   Plus,
@@ -18,13 +17,9 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ResourceMenu } from "./ResourceMenu";
+import { copyResourcePath, type ResourceHandlers } from "./resource-actions";
+import { downloadResourceZip } from "./resource-download";
 import {
   Dialog,
   DialogContent,
@@ -271,23 +266,12 @@ export function MySkills({
   function confirmExport(names?: string[]) {
     setExporting(undefined);
     void run(async () => {
-      const response = await fetch(
+      const headers = await downloadResourceZip(
         managedApi("/export"),
         json("POST", { names, includeProvenance }),
+        "anything2context-skills.zip",
       );
-      if (!response.ok) {
-        if (response.status === 401)
-          window.dispatchEvent(new Event("contextant:auth-required"));
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.error ?? "Export failed.");
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "contextant-skills.zip";
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const omitted = Number(response.headers.get("X-Contextant-Omitted"));
+      const omitted = Number(headers.get("X-Contextant-Omitted"));
       setNotice(
         omitted
           ? "ZIP downloaded. " +
@@ -303,70 +287,39 @@ export function MySkills({
   ) {
     setAction({ operation, packages: packages.map(({ name }) => ({ name })) });
   }
-  function rowMenu(row: SkillRow) {
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={"Actions for " + row.name}
-              disabled={busy}
-            />
-          }
-        >
-          <Ellipsis />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => open(row.name)}>
-              Edit package
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => open(row.name, true)}>
-              Preview
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setDetails(row)}>
-              Organize
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() =>
-                void run(async () => {
-                  await contextRequest(
-                    managedApi("/organization"),
-                    json("PUT", {
-                      name: row.name,
-                      organization: { favorite: !row.favorite },
-                    }),
-                  );
-                  reload();
-                })
-              }
-            >
-              {row.favorite ? "Remove from favorites" : "Add to favorites"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => begin("rename", [row])}>
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => begin("duplicate", [row])}>
-              Duplicate
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => validate([row.name])}>
-              Validate
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => download([row.name])}>
-              Export ZIP
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => begin("trash", [row])}
-            >
-              Move to Trash
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
+  function openRow(row: SkillRow) {
+    if (row.projectId) openProject(row.projectId, row.projectPath);
+    else if (row.external) setPreview(row);
+    else open(row.name);
+  }
+
+  function rowActions(row: SkillRow): ResourceHandlers {
+    const report = (message: string, failed?: boolean) => failed ? setError(message) : setNotice(message);
+    const actions: ResourceHandlers = { open: { run: () => openRow(row) } };
+    if (row.projectId || row.external) {
+      if (row.projectPath) actions.copyPath = { run: copyResourcePath(row.projectPath, report) };
+      return actions;
+    }
+    return {
+      ...actions,
+      preview: { run: () => open(row.name, true), disabled: busy },
+      organize: { run: () => setDetails(row), disabled: busy },
+      [row.favorite ? "unfavorite" : "favorite"]: {
+        disabled: busy,
+        run: () => void run(async () => {
+          await contextRequest(managedApi("/organization"), json("PUT", {
+            name: row.name, organization: { favorite: !row.favorite },
+          }));
+          reload();
+        }),
+      },
+      rename: { run: () => begin("rename", [row]), disabled: busy },
+      duplicate: { run: () => begin("duplicate", [row]), disabled: busy },
+      copyPath: { run: copyResourcePath(row.name, report) },
+      validate: { run: () => validate([row.name]), disabled: busy },
+      exportZip: { run: () => download([row.name]), disabled: busy },
+      trash: { run: () => begin("trash", [row]), disabled: busy },
+    };
   }
 
   return (
@@ -726,7 +679,8 @@ export function MySkills({
               grid={view === "grid"}
               label="My Skills inventory"
               renderSkill={(row) => (
-                <Item
+                <ResourceMenu kind="skillInventory" name={row.name} handlers={rowActions(row)}>
+                  {(actions, trigger) => <Item {...actions}
                   variant={view === "grid" ? "outline" : "default"}
                   className={cn(
                     "flex-nowrap items-start gap-3",
@@ -746,13 +700,7 @@ export function MySkills({
                         variant="link"
                         size="sm"
                         className="h-auto min-w-0 justify-start p-0 text-left whitespace-normal wrap-anywhere"
-                        onClick={() =>
-                          row.projectId
-                            ? openProject(row.projectId, row.projectPath)
-                            : row.external
-                              ? setPreview(row)
-                              : open(row.name)
-                        }
+                        onClick={() => openRow(row)}
                       >
                         {row.name}
                       </Button>
@@ -800,8 +748,9 @@ export function MySkills({
                       </p>
                     )}
                   </ItemContent>
-                  {!row.projectId && !row.external && rowMenu(row)}
-                </Item>
+                  {trigger}
+                </Item>}
+                </ResourceMenu>
               )}
             />
           ) : (

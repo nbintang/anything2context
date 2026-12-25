@@ -12,7 +12,7 @@ import {
   type RegistryResults,
   type RegistrySearchRow,
   type RegistryStatus,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -165,7 +165,7 @@ export function Discover({
           <div className="flex min-w-0 flex-col gap-2">
             <CardTitle className="flex items-center gap-2">
               <Database aria-hidden="true" className="size-4" />
-              Contextant Open Registry
+              Anything2Context Open Registry
             </CardTitle>
             <CardDescription role="status">
               {status?.state ?? "Checking local index…"}
@@ -231,13 +231,13 @@ export function Discover({
               <div className="flex min-w-0 flex-col gap-2 pt-2 text-muted-foreground">
                 <p>
                   Discover needs a catalog before it can search. To use a
-                  catalog generated from the Contextant source checkout, run
+                  catalog generated from the Anything2Context source checkout, run
                   these PowerShell commands from the checkout root.
                 </p>
                 <p>Generate the catalog first if it does not exist.</p>
                 <pre className="overflow-x-auto rounded-md border p-3 text-xs">
                   {
-                    "pnpm --filter @contextant/registry build\npnpm --filter @contextant/registry registry run"
+                    "pnpm --filter @anything2context/registry build\npnpm --filter @anything2context/registry registry run"
                   }
                 </pre>
                 <p>
@@ -246,7 +246,7 @@ export function Discover({
                 </p>
                 <pre className="overflow-x-auto rounded-md border p-3 text-xs">
                   {
-                    "$env:CONTEXTANT_DEV_REGISTRY_DIR = (Resolve-Path 'tools/contextant-registry/.registry-data/registry').Path\npnpm ui"
+                    "$env:A2C_DEV_REGISTRY_DIR = (Resolve-Path 'tools/anything2context-registry/.registry-data/registry').Path\npnpm ui"
                   }
                 </pre>
                 <p>Open Discover in the new dashboard to sync the catalog.</p>

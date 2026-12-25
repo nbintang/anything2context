@@ -9,9 +9,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
-import { parseYaml, serializeYaml } from "@contextant/core";
-import { ContextStoreError, exists, safePath } from "./files.js";
+import { dirname, join, relative, sep } from "node:path";
+import { parseYaml, serializeYaml } from "@anything2context/core";
+import { ContextStoreError, exists, maxArchiveBytes, maxArchiveFiles, safePath } from "./files.js";
 import { readPackageResources, resourceRevision } from "./project-skills.js";
 import {
   checkManagedReferences,
@@ -162,7 +162,7 @@ export async function restoreMySkill(
 }
 
 type Action =
-  "rename" | "duplicate" | "trash" | "file" | "folder" | "move" | "remove";
+  "rename" | "duplicate" | "trash" | "file" | "folder" | "move" | "remove" | "copy";
 
 export async function changeMySkill(
   home: string,
@@ -213,13 +213,21 @@ export async function changeMySkill(
           );
       }
     }
-    if (operation === "move" || operation === "remove") {
+    if (operation === "move" || operation === "remove" || operation === "copy") {
       managedRelative(from ?? "");
       if (from === "SKILL.md" || !paths.includes(from!))
         throw managedError("Choose an existing resource other than SKILL.md.");
     }
+    const copiedFile = operation === "copy" ? resources.files.find((file) => file.path === from) : undefined;
+    if (operation === "copy" && !copiedFile)
+      throw managedError("Choose an existing supporting file.");
+    if ((operation === "file" || copiedFile) &&
+        (resources.files.length >= maxArchiveFiles ||
+          resources.files.reduce((bytes, file) => bytes + file.bytes.length, copiedFile?.bytes.length ?? 0) > maxArchiveBytes))
+      throw managedError("Skill package resource limit exceeded.");
     if (
       operation === "file" ||
+      operation === "copy" ||
       operation === "folder" ||
       operation === "move"
     ) {
@@ -229,17 +237,20 @@ export async function changeMySkill(
         : "";
       if (
         (parent && !resources.directories.includes(parent)) ||
+        to!.toLowerCase() === "skill.md" ||
         paths.some(
           (path) =>
             path.normalize("NFC").toLowerCase() ===
             to!.normalize("NFC").toLowerCase(),
         ) ||
-        (from && to!.startsWith(from + "/"))
+        (from && to!.startsWith(from + "/")) ||
+        (operation === "move" && paths.some((path) => path.startsWith(from + "/") &&
+          (to! + path.slice(from!.length)).split("/").length > 64))
       )
         throw managedError("Choose an unused path in an existing directory.");
     }
     const affected =
-      operation === "move" || operation === "remove"
+      operation === "move" || operation === "remove" || operation === "copy"
         ? paths.filter((path) => path === from || path.startsWith(from + "/"))
         : paths;
     return {
@@ -249,6 +260,7 @@ export async function changeMySkill(
       folder,
       resources,
       affected,
+      copiedFile,
     };
   }
   if (!approval) {
@@ -310,19 +322,29 @@ export async function changeMySkill(
         await safePath(plan.folder, join(plan.folder, to!)),
       );
     } else if (operation === "remove") {
+      const source = await safePath(plan.folder, join(plan.folder, from!));
       const backup = await safePath(
         home,
         join(home, "managed-skill-recovery", randomUUID()),
       );
       await mkdir(backup, { recursive: true, mode: 0o700 });
-      await rename(
-        await safePath(plan.folder, join(plan.folder, from!)),
-        join(backup, "resource"),
-      );
+      const original = join(backup, "original-path.txt");
+      try {
+        await writeFile(original, name + "/" + from + "\n", { flag: "wx", mode: 0o600 });
+        await rename(source, join(backup, "resource"));
+      } catch (error) {
+        await unlink(original).catch(() => undefined);
+        await rmdir(backup).catch(() => undefined);
+        throw error;
+      }
+      return { name, backup: relative(home, join(backup, "resource")).split(sep).join("/") };
     } else {
       const destination = await safePath(plan.folder, join(plan.folder, to!));
       if (operation === "folder") await mkdir(destination);
-      else await writeFile(destination, "", { flag: "wx" });
+      else await writeFile(destination, plan.copiedFile?.bytes ?? "", {
+        flag: "wx",
+        mode: plan.copiedFile?.mode ?? 0o600,
+      });
     }
     return {
       name: operation === "rename" || operation === "duplicate" ? to! : name,

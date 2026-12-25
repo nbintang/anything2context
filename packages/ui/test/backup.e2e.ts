@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 
 const cli = fileURLToPath(
-  new URL("../../contextant/dist/cli.js", import.meta.url),
+  new URL("../../anything2context/dist/cli.js", import.meta.url),
 );
 const run = (args: string[]) =>
   promisify(execFile)(process.execPath, [cli, ...args], { windowsHide: true });
@@ -17,12 +17,12 @@ const run = (args: string[]) =>
 test("downloads a CLI-readable full backup and restores it to a different repository", async ({
   page,
 }, testInfo) => {
-  const root = await mkdtemp(join(tmpdir(), "ctxt-browser-backup-"));
+  const root = await mkdtemp(join(tmpdir(), "a2c-browser-backup-"));
   const source = join(root, "source");
   const target = join(root, "target");
   const home = join(root, "source-home");
   const otherHome = join(root, "target-home");
-  const zip = testInfo.outputPath("contextant-backup.zip");
+  const zip = testInfo.outputPath("anything2context-backup.zip");
   const content =
     "---\nid: moved\ntype: context\nscope: project\nvisibility: shared\nschema_version: 1\nupdated_at: 2026-12-01\n---\n# Portable context\n";
   let stop: (() => Promise<void>) | undefined;
@@ -54,9 +54,9 @@ test("downloads a CLI-readable full backup and restores it to a different reposi
   }
 
   try {
-    await mkdir(join(source, ".contextant"), { recursive: true });
+    await mkdir(join(source, ".a2c"), { recursive: true });
     await mkdir(target);
-    await writeFile(join(source, ".contextant", "moved.md"), content);
+    await writeFile(join(source, ".a2c", "moved.md"), content);
     await writeFile(join(target, "README.md"), "Destination repository");
     await run(["projects", "--home", home, "--dir", source]);
     let origin = await start(home);
@@ -83,7 +83,7 @@ test("downloads a CLI-readable full backup and restores it to a different reposi
     await page.getByRole("button", { name: "Review restore" }).click();
     await expect(page.getByText("Ready for confirmation")).toBeVisible();
     await expect(
-      readFile(join(target, ".contextant", "moved.md"), "utf8"),
+      readFile(join(target, ".a2c", "moved.md"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
     await page
       .getByRole("checkbox", {
@@ -93,7 +93,7 @@ test("downloads a CLI-readable full backup and restores it to a different reposi
     await page.getByRole("button", { name: "Confirm restore" }).click();
     await expect(page.getByText(/Restored \d+ files/)).toBeVisible();
     expect(
-      await readFile(join(target, ".contextant", "moved.md"), "utf8"),
+      await readFile(join(target, ".a2c", "moved.md"), "utf8"),
     ).toBe(content);
     expect(await readFile(join(target, "README.md"), "utf8")).toBe(
       "Destination repository",

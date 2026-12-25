@@ -1,5 +1,5 @@
 {
-  "name": "contextant-workspace",
+  "name": "anything2context-workspace",
   "private": true,
   "packageManager": "pnpm@11.22.0",
   "engines": {
@@ -12,7 +12,13 @@
     "test": "vitest run",
     "test:ui": "playwright test",
     "build": "pnpm -r build",
-    "ui": "pnpm --filter contextant... run build && node packages/contextant/dist/cli.js ui"
+    "ui": "pnpm --filter anything2context... run build && node packages/anything2context/dist/cli.js ui",
+    "changeset": "changeset",
+    "release:version": "changeset version && pnpm install --lockfile-only",
+    "release:build": "pnpm build && node packages/anything2context/copy-licenses.mjs",
+    "release:pack": "node scripts/package-release.mjs",
+    "release:publish": "node scripts/release.mjs publish",
+    "format:check": "prettier --check .github/workflows/*.yml scripts/*release*.mjs packages/storage/src/context-home.ts packages/storage/src/storage-migration.ts packages/storage/test/storage-migration.test.ts docs/16-migrate-from-contextant.md docs/17-release.md"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",

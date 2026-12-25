@@ -3,7 +3,7 @@ import { CircleAlert } from "lucide-react";
 import type {
   SkillImportResolution,
   SkillImportResult,
-} from "@contextant/core/skills";
+} from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/reui/alert";
 import { Badge } from "@/components/reui/badge";
 import { FileUploadArea } from "@/components/reui/file-upload-area";
@@ -17,6 +17,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useFileUpload } from "@/hooks/use-file-upload";
@@ -31,10 +37,14 @@ type PendingImport = Extract<SkillImportResult, { conflicts: unknown }> & {
 export function SkillZipImport({
   id,
   refresh,
+  open,
+  onClose,
   emptyActions,
 }: {
   id: string;
   refresh: () => void;
+  open: boolean;
+  onClose: () => void;
   emptyActions?: ReactNode;
 }) {
   const importing = useRef(false);
@@ -73,6 +83,7 @@ export function SkillZipImport({
         return;
       }
       setPending(undefined);
+      onClose();
       const count = result.imported.length;
       toast.add({
         type: "success",
@@ -112,44 +123,65 @@ export function SkillZipImport({
       void importZip(pending.file, { resolution, token: pending.token });
   }
 
+  const upload = (
+    <FileUploadArea
+      actions={actions}
+      isDragging={isDragging}
+      title="Drop a skills ZIP here"
+      heading={!open && emptyActions ? "No skills detected" : undefined}
+      inputLabel="Skills ZIP"
+      disabled={busy || Boolean(pending)}
+      hint={
+        <>
+          <Badge variant="outline">ZIP</Badge>
+          <span>
+            One archive, up to 72 MiB. Imports into .agents/skills/.
+          </span>
+        </>
+      }
+    >
+      {!open && emptyActions}
+      {(failure || errors.length > 0) && (
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription className="break-words">
+            {failure || errors.join(" ")}
+          </AlertDescription>
+        </Alert>
+      )}
+      <div
+        role="status"
+        className="flex min-w-0 items-center gap-2 break-all text-sm text-muted-foreground empty:sr-only"
+      >
+        {filename && (
+          <>
+            <Spinner aria-hidden="true" /> Importing {filename}…
+          </>
+        )}
+      </div>
+    </FileUploadArea>
+  );
+
   return (
     <>
-      <FileUploadArea
-        actions={actions}
-        isDragging={isDragging}
-        title="Drop a skills ZIP here"
-        heading={emptyActions ? "No skills detected" : undefined}
-        inputLabel="Skills ZIP"
-        disabled={busy || Boolean(pending)}
-        hint={
-          <>
-            <Badge variant="outline">ZIP</Badge>
-            <span>
-              One archive, up to 72 MiB. Imports into .agents/skills/.
-            </span>
-          </>
-        }
+      {!open && emptyActions && upload}
+      <Dialog
+        open={open && !pending}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !importing.current) {
+            setFailure("");
+            actions.clearFiles();
+            onClose();
+          }
+        }}
       >
-        {emptyActions}
-        {(failure || errors.length > 0) && (
-          <Alert variant="destructive">
-            <CircleAlert aria-hidden="true" />
-            <AlertDescription className="break-words">
-              {failure || errors.join(" ")}
-            </AlertDescription>
-          </Alert>
-        )}
-        <div
-          role="status"
-          className="flex min-w-0 items-center gap-2 break-all text-sm text-muted-foreground empty:sr-only"
-        >
-          {filename && (
-            <>
-              <Spinner aria-hidden="true" /> Importing {filename}…
-            </>
-          )}
-        </div>
-      </FileUploadArea>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Import Skills</DialogTitle>
+          </DialogHeader>
+          {upload}
+        </DialogContent>
+      </Dialog>
       <AlertDialog
         open={Boolean(pending)}
         onOpenChange={(open) => {

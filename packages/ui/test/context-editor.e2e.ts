@@ -11,8 +11,8 @@ test("edits in both modes and only writes after diff confirmation", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  const project = await mkdtemp(join(tmpdir(), "contextant-ui-"));
-  const folder = join(project, ".contextant");
+  const project = await mkdtemp(join(tmpdir(), "anything2context-ui-"));
+  const folder = join(project, ".a2c");
   const path = join(folder, "context.md");
   const nestedFile = "context/guides/team/catatan tim é.md";
   const prefix =
@@ -32,7 +32,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
       "\n```javascript\nconst note = 'local';\n```\n\n```mermaid\nflowchart TD\n  A --> B\n```\n",
   );
   const entry = fileURLToPath(
-    new URL("../../contextant/dist/cli.js", import.meta.url),
+    new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
   const home = join(project, "app-home");
   const registered = spawnSync(process.execPath, [entry, "projects", "--home", home, "--dir", project], { encoding: "utf8", windowsHide: true });
@@ -42,7 +42,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
-      CONTEXTANT_HOME: home,
+      A2C_HOME: home,
       HOME: project,
       USERPROFILE: project,
     },
@@ -81,11 +81,146 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(
       page.getByRole("heading", { name: "Original heading" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Heading 6" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Callout" })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Impor atau ekspor Markdown" }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Review repository evidence" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("tab", { name: "Resolved Context" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("tab", { name: "Enhance Project" }),
+    ).toHaveCount(0);
+    const enhance = page.getByRole("button", {
+      name: "Enhance document",
+      exact: true,
+    });
+    const editor = page.getByRole("region", { name: "Editor konteks" });
+    const header = editor.locator("header");
+    await expect(page.getByText("Edit instructions owned by this project.")).toHaveCount(0);
+    await expect(header.getByRole("heading", { name: "context.md" })).toBeVisible();
+    await expect(header.getByText(".a2c/context.md", { exact: true })).toHaveCount(0);
+    await expect(header.getByText(/^(project|private|Updated .*?)$/)).toHaveCount(0);
+    const footer = editor.locator(".rte-footer");
+    await expect(footer.getByText("words", { exact: true })).toBeVisible();
+    await expect(footer.getByText("characters", { exact: true })).toBeVisible();
+    await expect(footer.getByText("Updated 2026-12-07")).toHaveAttribute(
+      "datetime",
+      "2026-12-07",
+    );
+    const modes = editor.getByRole("group", { name: "Mode editor" });
+    await expect(enhance).toBeVisible();
+    await expect(modes.getByRole("button", { name: "Preview" })).toBeVisible();
+    const [buttonBox, modesBox, editorBox] = await Promise.all([
+      enhance.boundingBox(),
+      modes.boundingBox(),
+      editor.boundingBox(),
+    ]);
+    if (!buttonBox || !modesBox || !editorBox)
+      throw new Error("Missing document toolbar bounds");
+    expect(buttonBox.x).toBeGreaterThanOrEqual(modesBox.x + modesBox.width);
+    expect(buttonBox.y + buttonBox.height / 2).toBeCloseTo(
+      modesBox.y + modesBox.height / 2,
+      0,
+    );
+    expect(buttonBox.x + buttonBox.width).toBeCloseTo(
+      editorBox.x + editorBox.width,
+      0,
+    );
+    const toolbar = page.getByRole("toolbar", { name: "Editor toolbar" });
+    const surface = page.getByRole("textbox", { name: "Visual editor" });
+    const menu = page.getByRole("menu", { name: "Insert", exact: true });
+    const insert = toolbar.getByRole("button", { name: "Insert" });
+    await expect(insert).toHaveCSS("width", "72px");
+    await expect(toolbar).toHaveCSS("height", "41px");
+    await expect(insert).toHaveCSS("height", "32px");
+    const more = toolbar.getByRole("button", { name: "More formatting" });
+    await expect(toolbar.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await expect(toolbar.getByRole("button", { name: "Redo" })).toBeDisabled();
+    await expect(toolbar.getByRole("button", { name: "Remove link" })).toHaveCount(0);
+    await surface.press("Control+Home");
+    const style = toolbar.getByRole("button", { name: /Text style/ });
+    await expect(style).toHaveText("Heading 1");
+    await style.press("Enter");
+    const headingOption = page.getByRole("menuitemradio", { name: "Heading 6" });
+    await expect(headingOption).toHaveCSS("height", "32px");
+    await headingOption.press("Enter");
+    await expect(surface.locator("h6")).toHaveText("Original heading");
+    await toolbar.getByRole("button", { name: "Undo" }).click();
+    await expect(surface.locator("h1")).toHaveText("Original heading");
+    await expect(toolbar.getByRole("button", { name: "Redo" })).toBeEnabled();
+    await more.click();
+    await expect(page.getByRole("menuitem", { name: "Import or export Markdown" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await insert.click();
+    await expect(menu.getByRole("menuitem", { name: "Callout" })).toHaveCSS(
+      "height",
+      "32px",
+    );
+    const insertLabels = await menu.locator('[role^="menuitem"]').allTextContents();
+    await surface.click();
+    await expect(menu).toBeHidden();
+    await surface.press("Control+End");
+    await expect(toolbar.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+    await surface.press("Shift+Home");
+    const bubble = page.getByRole("toolbar", { name: "Selection formatting" });
+    await expect(bubble.getByRole("button", { name: "Strikethrough" })).toBeVisible();
+    await surface.press("Alt+F10");
+    await expect(bubble.getByRole("button", { name: "Bold" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(bubble).toBeHidden();
+    await surface.press("Control+End");
+    await surface.press("Enter");
+    await surface.pressSequentially("/");
+    await expect(menu).toBeVisible();
+    expect(await menu.locator('[role^="menuitem"]').allTextContents()).toEqual(insertLabels);
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.locator("[data-highlighted]")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(surface).toContainText("/");
+    await surface.press("Backspace");
+    await surface.pressSequentially("/");
+    await menu.getByRole("menuitem", { name: "Table", exact: true }).click();
+    const tableDialog = page.getByRole("dialog", { name: "Insert table" });
+    await tableDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(surface).toContainText("/");
+    await surface.press("Backspace");
+    await surface.pressSequentially("/");
+    await menu.getByRole("menuitem", { name: "Table", exact: true }).press("Enter");
+    await tableDialog.getByRole("spinbutton", { name: "Rows" }).fill("2");
+    await tableDialog.getByRole("spinbutton", { name: "Columns" }).fill("3");
+    await tableDialog.getByRole("button", { name: "Insert" }).press("Enter");
+    await expect(surface.getByRole("row")).toHaveCount(2);
+    await expect(surface.getByRole("columnheader")).toHaveCount(3);
+    await insert.click();
+    await menu.getByRole("menuitem", { name: "Table", exact: true }).press("ArrowRight");
+    await expect(page.getByRole("menuitem", { name: "Insert row above" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await toolbar.getByRole("button", { name: "Undo" }).click();
+    await expect(surface.getByRole("table")).toHaveCount(0);
+    await expect(surface).toContainText("/");
+    await surface.press("Control+End");
+    await surface.press("Backspace");
+    await surface.pressSequentially("/");
+    await menu.getByRole("menuitem", { name: "File", exact: true }).click();
+    const fileDialog = page.getByRole("dialog", { name: "Insert file" });
+    await fileDialog.getByRole("textbox", { name: "File path" }).fill("../lampiran/format baru.pdf");
+    await fileDialog.getByRole("button", { name: "Insert" }).click();
+    const fileLink = surface.getByRole("link", { name: "format baru.pdf" });
+    await expect(fileLink).toHaveAttribute("href", "../lampiran/format%20baru.pdf");
+    await surface.press("ArrowLeft");
+    await toolbar.getByRole("button", { name: "Remove link" }).click();
+    await expect(fileLink).toHaveCount(0);
+    await toolbar.getByRole("button", { name: "Undo" }).click();
+    await expect(fileLink).toBeVisible();
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(editor.locator("footer").getByText("Updated 2026-12-07")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Isi Markdown" })).toHaveValue(
+      /\[format baru\.pdf\]\(\.\.\/lampiran\/format%20baru\.pdf\)/,
+    );
+    await page.reload();
+    await openContext();
     const notes = files.getByRole("link", { name: "notes.md", exact: true });
     const guides = files.getByRole("button", { name: "guides", exact: true });
     const teamNotes = files.getByRole("link", {
@@ -137,11 +272,11 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(
       page.getByText("Draf belum disimpan", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Visual", exact: true }).click();
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Edited heading" }),
     ).toBeVisible();
-    const visual = page.getByRole("textbox", { name: "Editor visual" });
+    const visual = page.getByRole("textbox", { name: "Visual editor" });
     await visual.press("Control+End");
     await visual.press("Enter");
     await visual.pressSequentially("Visual addition");
@@ -180,6 +315,34 @@ test("edits in both modes and only writes after diff confirmation", async ({
       page.locator(".ProseMirror pre span[style]").first(),
     ).toBeVisible();
     await expect(page.locator(".ext-mermaid-svg svg").first()).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "Checklist" })).toHaveCount(0);
+    await more.press("Enter");
+    const overflow = page.getByRole("menu", { name: "More formatting" });
+    await expect(overflow).toBeVisible();
+    await expect(overflow.getByRole("menuitemcheckbox", { name: /Checklist/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(insert).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await surface.focus();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value: window.innerHeight - 280 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    await expect(toolbar).toHaveAttribute("data-docked", "keyboard");
+    const dockGap = await toolbar.evaluate((element) =>
+      window.visualViewport!.height + window.visualViewport!.offsetTop - element.getBoundingClientRect().bottom,
+    );
+    expect(Math.abs(dockGap)).toBeLessThan(1);
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Reflect.deleteProperty(viewport, "height");
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await cdp.detach();
+    await expect(toolbar).not.toHaveAttribute("data-docked", "true");
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Markdown", exact: true }).click();
     await expect(
@@ -200,7 +363,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
     expect(pageErrors).toEqual([]);
   } catch (error) {
     throw new Error(
-      `Browser scenario failed (server exit: ${child.exitCode ?? "running"}). ${serverErrors}`,
+      `Browser scenario failed (server exit: ${child.exitCode ?? "running"}). ${serverErrors}\n${pageErrors.join("\n")}`,
       { cause: error },
     );
   } finally {

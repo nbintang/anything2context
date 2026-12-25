@@ -16,7 +16,7 @@ import {
 test("browses the registry and imports reviewed files through Skills Library", async ({
   page,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), "contextant-discover-ui-"));
+  const root = await mkdtemp(join(tmpdir(), "anything2context-discover-ui-"));
   const registry = join(root, "registry");
   const home = join(root, "home");
   await writeRegistryFixture(
@@ -24,7 +24,7 @@ test("browses the registry and imports reviewed files through Skills Library", a
     Array.from({ length: 27 }, (_, i) => fixtureSkill(i)),
   );
   const cli = fileURLToPath(
-    new URL("../../contextant/dist/cli.js", import.meta.url),
+    new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
   const preload = [
     "const upstream = globalThis.fetch;",
@@ -58,7 +58,7 @@ test("browses the registry and imports reviewed files through Skills Library", a
     ],
     {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, CONTEXTANT_DEV_REGISTRY_DIR: registry },
+      env: { ...process.env, A2C_DEV_REGISTRY_DIR: registry },
     },
   );
   try {
@@ -85,7 +85,7 @@ test("browses the registry and imports reviewed files through Skills Library", a
     await page.getByRole("tab", { name: "Discover" }).click();
     await page.getByText("Use a local catalog", { exact: true }).click();
     await expect(
-      page.getByText(/\$env:CONTEXTANT_DEV_REGISTRY_DIR/),
+      page.getByText(/\$env:A2C_DEV_REGISTRY_DIR/),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Sync", exact: true }),

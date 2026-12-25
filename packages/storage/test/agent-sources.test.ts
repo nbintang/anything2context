@@ -22,8 +22,8 @@ let root: string;
 let home: string;
 let user: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-agent-sources-"));
-  home = join(root, "contextant");
+  root = await mkdtemp(join(tmpdir(), "anything2context-agent-sources-"));
+  home = join(root, "anything2context");
   user = join(root, "user");
   await mkdir(user);
 });

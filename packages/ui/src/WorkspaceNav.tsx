@@ -1,21 +1,16 @@
+import type { ComponentProps } from "react";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Archive,
   BookOpen,
   Boxes,
   ChevronRight,
-  Ellipsis,
   Upload,
   Folder,
   FolderOpen,
-  Layers3,
   LayoutDashboard,
-  Pencil,
   Plus,
-  RefreshCw,
   Settings2,
-  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +21,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -47,8 +41,11 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { ContextFiles } from "@/components/app-sidebar";
+import { toast } from "@/components/ui/toast";
+import { ResourceMenu } from "./ResourceMenu";
+import { copyResourcePath } from "./resource-actions";
 import { isContextPage, workspaceLink } from "./routes";
-import type { Location, Page, ProjectAction, ProjectRecord } from "./workspace";
+import type { ContextFilesData, Location, Page, ProjectAction, ProjectRecord } from "./workspace";
 
 const general = [
   ["overview", "Overview", LayoutDashboard],
@@ -63,64 +60,36 @@ const projectPages = [
 export interface ProjectControls {
   navigate: (location: Location) => void;
   action: (record: ProjectRecord, action: ProjectAction) => void;
-  refresh: (record: ProjectRecord) => void;
 }
 
 export function ProjectMenu({
   record,
   navigate,
   action,
-  refresh,
   sidebar,
-}: ProjectControls & { record: ProjectRecord; sidebar?: boolean }) {
+  children,
+}: ProjectControls & {
+  record: ProjectRecord;
+  sidebar?: boolean;
+  children?: ComponentProps<typeof ResourceMenu>["children"];
+}) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={"Actions for " + record.name}
-        render={
-          sidebar ? (
-            <SidebarMenuAction />
-          ) : (
-            <Button variant="ghost" size="icon-sm" />
-          )
-        }
-      >
-        <Ellipsis aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuItem
-            onClick={() => navigate({ id: record.id, page: "overview" })}
-          >
-            <FolderOpen /> Open Project
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => action(record, "rename")}>
-            <Pencil /> Rename Project
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!record.available}
-            onClick={() => navigate({ id: record.id, page: "settings" })}
-          >
-            <Settings2 /> Project Settings
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => action(record, "relocate")}>
-            <Archive /> Relocate Project
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => refresh(record)}>
-            <RefreshCw /> Refresh Project
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => action(record, "remove")}
-          >
-            <Trash2 /> Remove from Contextant
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ResourceMenu
+      kind="project"
+      name={record.name}
+      align={sidebar ? "start" : undefined}
+      trigger={sidebar ? <SidebarMenuAction className="opacity-0 group-hover/resource:opacity-100 group-focus-within/resource:opacity-100 group-data-selected/resource:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100" /> : undefined}
+      handlers={{
+        overview: { run: () => navigate({ id: record.id, page: "overview" }) },
+        settings: { run: () => navigate({ id: record.id, page: "settings" }), disabled: !record.available },
+        rename: { run: () => action(record, "rename") },
+        copyPath: { run: copyResourcePath(record.path, (title, error) => toast.add({ title, type: error ? "error" : "success" })) },
+        exportProject: { run: () => navigate({ id: record.id, page: "settings", settingsTab: "backup" }), disabled: !record.available },
+        unregister: { run: () => action(record, "remove") },
+      }}
+    >
+      {children}
+    </ResourceMenu>
   );
 }
 
@@ -136,12 +105,14 @@ export function WorkspaceNav(
     importProject: () => void;
     reload: () => void;
     contextRefresh: number;
+    duplicateContext: (projectId: string, path: string) => void;
     newContextItem: (projectId: string, kind: "document" | "folder", folder?: string) => void;
     changeContextItem: (
       projectId: string,
-      action: "rename" | "delete",
+      action: "rename" | "delete" | "move",
       kind: "document" | "folder",
       path: string,
+      inventory: ContextFilesData,
       selected?: string,
     ) => void;
   },
@@ -174,10 +145,7 @@ export function WorkspaceNav(
           <Plus aria-hidden="true" />
           {!compact && <span>Add Project</span>}
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align={compact ? "end" : "start"}
-          className="min-w-48"
-        >
+        <DropdownMenuContent className="min-w-48">
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={add}>
               <FolderOpen /> Add local project
@@ -234,17 +202,17 @@ export function WorkspaceNav(
         <SidebarMenu>
           <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
             <SidebarMenuButton
-              tooltip="Contextant Overview"
-              aria-label="Contextant Overview"
+              tooltip="Anything2Context Overview"
+              aria-label="Anything2Context Overview"
               className="group-data-[collapsible=icon]:justify-center"
               render={<Link to="/" />}
               onClick={() => setOpenMobile(false)}
             >
               <span className="workspace-mark">
-                <Layers3 aria-hidden="true" />
+                <span aria-hidden="true" className="text-xs font-bold">a2c</span>
               </span>
               <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-                Contextant
+                Anything2Context
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -313,7 +281,9 @@ export function WorkspaceNav(
                     !collapsed && props.expanded.includes(record.id);
                   return (
                     <SidebarMenuItem key={record.id}>
-                      <div className="relative">
+                      <ProjectMenu {...props} navigate={open} record={record} sidebar>
+                        {(row, trigger) => (
+                          <div {...row} className="group/resource relative" data-selected={record.id === location.id || undefined}>
                         <SidebarMenuButton
                           isActive={record.id === location.id}
                           tooltip={record.name}
@@ -338,13 +308,10 @@ export function WorkspaceNav(
                           {expanded ? <FolderOpen /> : <Folder />}
                           <span>{record.name}</span>
                         </SidebarMenuButton>
-                        <ProjectMenu
-                          {...props}
-                          navigate={open}
-                          record={record}
-                          sidebar
-                        />
-                      </div>
+                            {trigger}
+                          </div>
+                        )}
+                      </ProjectMenu>
                       {expanded && (
                         <SidebarMenu
                           aria-label={record.name + " pages"}
@@ -353,16 +320,16 @@ export function WorkspaceNav(
                           {link(record.id, "overview", "Overview", LayoutDashboard, true)}
                           {record.available && <>
                             <ContextFiles projectId={record.id} refresh={props.contextRefresh}
-                              active={location.id === record.id && (location.page === "context" || location.page === "resolved" || location.page === "enhance")}
+                              active={location.id === record.id && location.page === "context"}
                               file={location.file}
                               editorOpen={location.id === record.id && location.page === "context"}
                               onNavigate={() => setOpenMobile(false)}
-                              onOpen={() => open({ id: record.id, page: "context" })}
-                              onEnhance={() => open({ id: record.id, page: "enhance" })}
+                              onDuplicate={(path) => { setOpenMobile(false); props.duplicateContext(record.id, path); }}
+                              onOpen={(file) => open({ id: record.id, page: "context", file })}
                               onCreate={(kind, folder) => { setOpenMobile(false); props.newContextItem(record.id, kind, folder); }}
-                              onChangeItem={(action, kind, path, selected) => {
+                              onChangeItem={(action, kind, path, inventory, selected) => {
                                 setOpenMobile(false);
-                                props.changeContextItem(record.id, action, kind, path, selected);
+                                props.changeContextItem(record.id, action, kind, path, inventory, selected);
                               }}
                             />
                             {projectPages.map(([page, label, icon]) => link(record.id, page, label, icon, true))}

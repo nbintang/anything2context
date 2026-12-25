@@ -10,8 +10,6 @@ export interface ProjectRecord {
 export type Page =
   | "overview"
   | "context"
-  | "enhance"
-  | "resolved"
   | "skills"
   | "settings"
   | "templates";
@@ -47,8 +45,6 @@ export interface DraftContinuation {
 export const pageNames: Record<Page, string> = {
   overview: "Overview",
   context: "Context Editor",
-  enhance: "Enhance Project Context",
-  resolved: "Resolved Context",
   skills: "Skills",
   settings: "Settings",
   templates: "Templates & Blocks",
@@ -110,7 +106,7 @@ export function useResource<T>(
 
 export function preference(key: string, fallback: string) {
   try {
-    return localStorage.getItem("contextant." + key) ?? fallback;
+    return localStorage.getItem("anything2context." + key) ?? fallback;
   } catch {
     return fallback;
   }
@@ -118,7 +114,7 @@ export function preference(key: string, fallback: string) {
 
 export function savePreference(key: string, value: string) {
   try {
-    localStorage.setItem("contextant." + key, value);
+    localStorage.setItem("anything2context." + key, value);
   } catch {
     /* Optional presentation preferences may be blocked by the browser. */
   }

@@ -1,5 +1,5 @@
 ---
-"contextant": minor
+"anything2context": minor
 ---
 
 Add project and full application ZIP backup and restore, with destination remapping, conflict review, and pre-restore snapshots in the CLI and dashboard.

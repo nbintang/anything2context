@@ -34,7 +34,7 @@ Keputusan: **TypeScript di semua lapisan, satu monorepo, runtime Node.** Core di
 ## Bentuk aplikasi
 
 - UI adalah **SPA statis**, bukan Next.js. Tidak butuh SSR atau SEO, dan harus ringan dikemas ke paket npm.
-- `contextant ui` menjalankan server Hono di localhost yang menyajikan UI dan API.
+- `anything2context ui` menjalankan server Hono di localhost yang menyajikan UI dan API.
 - UI yang sama dipakai untuk versi self-host (Docker). Desktop (Tauri) menyusul bila ada permintaan.
 
 ## Situs landing dan dokumentasi
@@ -53,7 +53,7 @@ Dipisah dari aplikasi. Butuh SEO, jadi pakai **Astro** (atau Next.js bila lebih 
 
 ## Distribusi
 
-- Satu paket npm bernama `contextant` (bin: `contextant` dan `ctxt`).
-- Awal: `npx contextant` dan `npm i -g contextant`. Docker untuk self-host.
+- Satu paket npm bernama `anything2context` (bin: `anything2context` dan `a2c`).
+- Awal: `npx anything2context` dan `npm i -g anything2context`. Docker untuk self-host.
 - Menyusul: binary tunggal (Bun compile atau Node SEA), Homebrew, Tauri.
-- **Cek ketersediaan nama di npm** sebelum rilis (`npm view contextant`).
+- **Cek ketersediaan nama di npm** sebelum rilis (`npm view anything2context`).

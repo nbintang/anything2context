@@ -7,7 +7,7 @@ import {
   type RegistryResults,
   type RegistrySearchRow,
   type RegistrySort,
-} from "@contextant/core";
+} from "@anything2context/core";
 import type { inventoryManagedSkills } from "./managed-skills.js";
 import { ContextStoreError } from "./files.js";
 

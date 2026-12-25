@@ -40,6 +40,25 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
+it("copies and recovers managed supporting files through reviewed operations", async () => {
+  await createMySkill(home, "review", "Review code", {});
+  const action = (operation: "copy" | "remove", from: string, to?: string, token?: string) =>
+    changeMySkill(home, "review", operation, from, to, token);
+  const file = join(home, "skills", "review", "notes.txt");
+  await writeFile(file, "original");
+  await expect(action("copy", "SKILL.md", "manifest-copy.md")).rejects.toMatchObject({ status: 422 });
+  const stale = await action("copy", "notes.txt", "notes-copy.txt");
+  await writeFile(file, "updated");
+  await expect(action("copy", "notes.txt", "notes-copy.txt", stale.token)).rejects.toMatchObject({ status: 412 });
+  const fresh = await action("copy", "notes.txt", "notes-copy.txt");
+  await action("copy", "notes.txt", "notes-copy.txt", fresh.token);
+  await expect(action("copy", "notes.txt", "NOTES-COPY.txt")).rejects.toMatchObject({ status: 422 });
+  const trash = await action("remove", "notes-copy.txt");
+  const removed = await action("remove", "notes-copy.txt", undefined, trash.token);
+  expect(await readFile(join(home, removed.backup!), "utf8")).toBe("updated");
+  expect(await readFile(join(home, removed.backup!, "..", "original-path.txt"), "utf8")).toBe("review/notes-copy.txt\n");
+});
+
 it("keeps identity and nested content through reviewed edits, rename, and Trash", async () => {
   expect(await inventoryManagedSkills(home)).toEqual([]);
   await createMySkill(home, "review", "Review code", {

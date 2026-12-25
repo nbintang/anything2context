@@ -94,7 +94,7 @@ it("rejects moved, duplicated and dropped protected markers", () => {
     "selection",
   );
   const [fragment] = JSON.parse(prepared.content) as [string];
-  const [first, second] = fragment.match(/\[\[CONTEXTANT_KEEP_\d+\]\]/g) ?? [];
+  const [first, second] = fragment.match(/\[\[A2C_KEEP_\d+\]\]/g) ?? [];
   expect(first).toBeDefined();
   expect(second).toBeDefined();
   for (const invalid of [

@@ -12,7 +12,7 @@
 | GitHub archive retrieval and extraction | IMPLEMENTED | Storage bounds network and archive bytes, validates codeload redirects, and rejects unsafe entries before writing. |
 | Package preview and validation | IMPLEMENTED | Managed and detected sources expose file trees and previews. Storage checks structure, encoding, unsafe paths, possible secrets, and missing references. |
 | Reviewed persistence, conflicts, and provenance | IMPLEMENTED | One managed candidate pipeline owns conflict detection, explicit decisions, stale review checks, replacement backups, and origin records. |
-| API and application cache conventions | IMPLEMENTED | Local Hono routes share Host/Origin and dashboard authentication guards. Local derived data belongs under Contextant home. |
+| API and application cache conventions | IMPLEMENTED | Local Hono routes share Host/Origin and dashboard authentication guards. Local derived data belongs under Anything2Context home. |
 | UI and search infrastructure | PARTIALLY_IMPLEMENTED | The Skills Library had two tabs and reusable shadcn components. The inventory's filtering did not provide a fuzzy full-text catalog index. |
 | Open registry, artifact sync and Discover | NOT_IMPLEMENTED | No public catalog generator, artifact schema, publication workflow, or Discover tab existed in the worktree. |
 | CI and tests | IMPLEMENTED | The repository had lint, typecheck, Vitest, build, and Playwright jobs. Phase 1 tests covered managed imports, scope, and Agent Sources. |
@@ -64,7 +64,7 @@ remain in the local source state. Catalog version
 The original cold path called repository metadata, commit resolution, and
 recursive tree listing, then made a REST request per eligible manifest. Its
 50-request smoke included candidate search and stopped during the second
-repository because the Contextant run budget was exhausted. A later retry
+repository because the Anything2Context run budget was exhausted. A later retry
 received a GitHub rate-limit response. The optimized run reports those
 conditions independently. Repository search runs on the first crawl or when
 explicitly requested. Known repositories use cached ETags and a lightweight
@@ -109,9 +109,9 @@ serial-by-default worker loop provides bounded concurrency without p-queue.
 
 ## E. Architecture
 
-The staging workspace at `tools/contextant-registry` has its own inputs,
+The staging workspace at `tools/anything2context-registry` has its own inputs,
 crawler, schema export, fixtures, and workflow templates. It runs independently
-of application storage. Its export vendors Contextant core to keep parser,
+of application storage. Its export vendors Anything2Context core to keep parser,
 portable path, and catalog schema behavior aligned.
 
 Bounded GitHub REST discovery queues reviewed repository references and
@@ -132,7 +132,7 @@ declared licenses. Reviewed writes stay in the managed home.
 ## F. Deployment
 
 The standalone export and publication procedure are documented in the
-[registry README](../tools/contextant-registry/README.md). The static target
+[registry README](../tools/anything2context-registry/README.md). The static target
 is GitHub's raw file service for a dedicated data branch. Deployment needs
 a maintainer-authorized public repository, enabled maintenance workflow,
 and a verified anonymous manifest and artifact fetch. The application can
@@ -192,7 +192,7 @@ Discover entry point. The Changeset describes the feature.
 | --- | --- |
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed. Existing lint and bundle-size warnings remain. |
 | `pnpm test --maxWorkers=4` with benchmark enabled | 175 passed. |
-| `pnpm --filter @contextant/registry test` | 4 passed. |
+| `pnpm --filter @anything2context/registry test` | 4 passed. |
 | `pnpm test:ui --workers=2` | 6 passed, including Discover, My Skills, Agent Sources, dashboard auth, and backup. The workspace scenario failed before Skills Library. Clean baseline commit `338c8da` also failed the workspace scenario with HTTP 500 from the resolved-context API. |
 | Live registry smoke | Synchronized the generated catalog, previewed `frontend-design` with zero validation issues, and imported commit `c82f95bc9d46711013adb11f692bcd915f559ce0`. Discover reported Imported. |
 | GitHub Actions syntax | Passed actionlint. Remote runs await deployment. |

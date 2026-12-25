@@ -1,3 +1,4 @@
+import { contextEnvironment } from "./context-home.js";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -9,7 +10,7 @@ import {
   registrySchemaVersion,
   type RegistrySelection,
   type RegistryStatus,
-} from "@contextant/core";
+} from "@anything2context/core";
 import {
   ContextStoreError,
   readBoundedBody,
@@ -39,9 +40,10 @@ function publishedRegistry(): URL | undefined {
 }
 
 function registrySource(env = process.env): RegistrySource | undefined {
-  if (env.CONTEXTANT_DEV_REGISTRY_DIR)
-    return { directory: env.CONTEXTANT_DEV_REGISTRY_DIR };
-  const url = env.CONTEXTANT_DEV_REGISTRY_URL;
+  const newer = env.A2C_DEV_REGISTRY_DIR !== undefined || env.A2C_DEV_REGISTRY_URL !== undefined;
+  const directory = newer ? env.A2C_DEV_REGISTRY_DIR : contextEnvironment("DEV_REGISTRY_DIR", env);
+  if (directory) return { directory };
+  const url = newer ? env.A2C_DEV_REGISTRY_URL : contextEnvironment("DEV_REGISTRY_URL", env);
   if (url) {
     const base = new URL(url);
     if (
@@ -110,7 +112,7 @@ function parseManifest(raw: Uint8Array) {
   )
     throw new RegistrySyncError(
       "Schema incompatible",
-      "This catalog requires a newer or compatible Contextant version.",
+      "This catalog requires a newer or compatible Anything2Context version.",
     );
   const manifest = registryManifestSchema.safeParse(data);
   if (!manifest.success)

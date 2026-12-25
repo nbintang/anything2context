@@ -9,13 +9,13 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 
 const cli = fileURLToPath(
-  new URL("../../contextant/dist/cli.js", import.meta.url),
+  new URL("../../anything2context/dist/cli.js", import.meta.url),
 );
 
 test("sets up dashboard protection, signs in again, and reacts to CLI revocation", async ({
   page,
 }) => {
-  const home = await mkdtemp(join(tmpdir(), "contextant-ui-auth-"));
+  const home = await mkdtemp(join(tmpdir(), "anything2context-ui-auth-"));
   const child = spawn(
     process.execPath,
     [cli, "ui", "--home", home, "--port", "0"],
@@ -90,7 +90,7 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
       if (n < 4) await expect(recovery).toHaveCount(0);
     }
     await expect(page.getByRole("alert")).toContainText("Too many failed attempts.");
-    await expect(recovery).toContainText("ctxt auth reset-password");
+    await expect(recovery).toContainText("a2c auth reset-password");
     await expect(submit).toBeDisabled();
     await page.clock.fastForward(5000);
     await expect(page.getByText(/Locked\. Retry in \d+s\./)).toBeVisible();

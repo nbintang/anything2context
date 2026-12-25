@@ -6,13 +6,13 @@
 
 The repository contained core Markdown/YAML parsing, single-layer project/global resolvers, a secret scanner, three export adapters, a bundled CLI, filesystem editor storage, a loopback Hono server, and a React visual/Markdown/form editor. There was no MCP server, skills manager, registry downloader, bidirectional synchronization, database, or hierarchical context engine.
 
-The immediately preceding change made source storage global-only under `~/.contextant/global/`, while exports still targeted cwd. Project discovery, configuration merging, skills resolution and project selection were absent. Source paths were coupled to one editor root, export replaced entire authored files, and visibility was retained as metadata without excluding private content.
+The immediately preceding change made source storage global-only under `~/.a2c/global/`, while exports still targeted cwd. Project discovery, configuration merging, skills resolution and project selection were absent. Source paths were coupled to one editor root, export replaced entire authored files, and visibility was retained as metadata without excluding private content.
 
 Baseline verification: 59 tests in 9 files passed before this refactor.
 
 ## Implemented system
 
-The installation location is independent of source data. `setup` initializes global source/configuration; `init` initializes and registers a project. Explicit `--home` overrides `CONTEXTANT_HOME`, which overrides platform home lookup. Project discovery finds the nearest initialized ancestor, excluding global data directories.
+The installation location is independent of source data. `setup` initializes global source/configuration; `init` initializes and registers a project. Explicit `--home` overrides `A2C_HOME`, which overrides platform home lookup. Project discovery finds the nearest initialized ancestor, excluding global data directories.
 
 Core resolves ordered, source-aware layers without disk access. The loader supplies Global and Project. Configuration merges recursively; project values replace matching scalar/array values. Markdown conflicts require explicit document `merge: replace` or `append`. Resolution records sources, scopes, overridden entries and lexical diagnostics. Exact document duplicates are omitted; repeated instruction lines and overlapping sections require review. Global inheritance can be disabled.
 
@@ -49,7 +49,7 @@ Tests use temporary homes and project directories. This environment runs Windows
 
 ## Changed files
 
-The list includes preceding global-storage changes that this refactor builds upon. The obsolete `packages/contextant/src/cli/fs.ts` helper file was removed; its unused template/path helpers no longer own storage behavior. The core diff formatter now has a browser-safe public subpath to avoid loading schema initialization in the UI under CSP.
+The list includes preceding global-storage changes that this refactor builds upon. The obsolete `packages/anything2context/src/cli/fs.ts` helper file was removed; its unused template/path helpers no longer own storage behavior. The core diff formatter now has a browser-safe public subpath to avoid loading schema initialization in the UI under CSP.
 
 - `.changeset/global-context-home.md`
 - `docs/01-overview.md`
@@ -65,12 +65,12 @@ The list includes preceding global-storage changes that this refactor builds upo
 - `packages/adapters/src/index.ts`
 - `packages/adapters/test/__snapshots__/adapters.test.ts.snap`
 - `packages/adapters/test/adapters.test.ts`
-- `packages/contextant/README.md`
-- `packages/contextant/src/cli/export.ts`
-- `packages/contextant/src/cli/fs.ts`
-- `packages/contextant/src/cli/index.ts`
-- `packages/contextant/src/cli/init.ts`
-- `packages/contextant/test/cli.test.ts`
+- `packages/anything2context/README.md`
+- `packages/anything2context/src/cli/export.ts`
+- `packages/anything2context/src/cli/fs.ts`
+- `packages/anything2context/src/cli/index.ts`
+- `packages/anything2context/src/cli/init.ts`
+- `packages/anything2context/test/cli.test.ts`
 - `packages/core/package.json`
 - `packages/core/src/config.ts`
 - `packages/core/src/index.ts`

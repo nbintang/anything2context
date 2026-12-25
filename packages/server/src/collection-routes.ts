@@ -1,7 +1,7 @@
-import { join } from "node:path";
+import { projectContextHome } from "@anything2context/storage";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { collectionKind, createCollectionStore, ContextStoreError, registeredProjects, discoverProject } from "@contextant/storage";
+import { collectionKind, createCollectionStore, ContextStoreError, registeredProjects, discoverProject } from "@anything2context/storage";
 
 export function collectionRoutes(home:string) {
   const routes = new Hono();
@@ -9,7 +9,7 @@ export function collectionRoutes(home:string) {
   async function store(c:Context) {
     const project = c.req.query("project");
     if(project && (!(await registeredProjects(home)).includes(project) || await discoverProject(project,home)!==project)) throw new ContextStoreError(404,"Project is not registered or available.");
-    return createCollectionStore(project ? join(project,".contextant") : home, Boolean(project), collectionKind(c.req.query("kind")));
+    return createCollectionStore(project ? projectContextHome(project) : home, Boolean(project), collectionKind(c.req.query("kind")));
   }
   routes.get("/collections",async c=>{
     const collection = await store(c);

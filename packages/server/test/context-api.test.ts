@@ -14,7 +14,7 @@ import {
   initialize,
   projectRecords,
   registerProject,
-} from "@contextant/storage";
+} from "@anything2context/storage";
 import {
   archiveBytes,
   archiveText,
@@ -32,8 +32,8 @@ let document: string;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
-  project = await mkdtemp(join(tmpdir(), "contextant-api-"));
-  const contextRoot = join(project, ".contextant");
+  project = await mkdtemp(join(tmpdir(), "anything2context-api-"));
+  const contextRoot = join(project, ".a2c");
   await mkdir(join(contextRoot, "context", "nested"), { recursive: true });
   document = join(contextRoot, "context.md");
   await writeFile(document, prefix + initialBody);
@@ -44,8 +44,8 @@ beforeEach(async () => {
   await writeFile(join(project, "AGENTS.md"), "Outside the editor.");
   const ui = join(project, "ui");
   await mkdir(join(ui, "assets"), { recursive: true });
-  await writeFile(join(ui, "index.html"), "<main>Contextant</main>");
-  await writeFile(join(ui, "assets", "app.js"), "console.log('Contextant')");
+  await writeFile(join(ui, "index.html"), "<main>Anything2Context</main>");
+  await writeFile(join(ui, "assets", "app.js"), "console.log('Anything2Context')");
   localHome = join(project, "home");
   await registerProject(localHome, project);
   projectQuery = new URLSearchParams({ project });
@@ -55,8 +55,21 @@ beforeEach(async () => {
 
 afterEach(() => rm(project, { recursive: true, force: true }));
 
+it.each([
+  ["POST", "context-import"],
+  ["GET", "layout-migration"],
+  ["POST", "layout-migration"],
+])("returns 404 for retired project route %s %s", async (method, route) => {
+  const [{ id }] = await projectRecords(localHome);
+  const response = await app.request(
+    `${host}/api/projects/${route}?projectId=${id}`,
+    { method },
+  );
+  expect(response.status).toBe(404);
+});
+
 it("moves Context documents and folders to private Trash for registered projects only", async () => {
-  const root = join(project, ".contextant");
+  const root = join(project, ".a2c");
   const nested = join(root, "context", "nested");
   await writeFile(join(root, "README.md"), "# Not a Context document");
   await writeFile(join(nested, "asset.txt"), "Keep all folder contents");
@@ -108,7 +121,7 @@ it("moves Context documents and folders to private Trash for registered projects
 });
 
 it("renames Context documents and folders without rewriting or overwriting files", async () => {
-  const root = join(project, ".contextant");
+  const root = join(project, ".a2c");
   const nested = join(root, "context", "nested");
   const plain = "\uFEFF# Plain notes\r\n";
   await writeFile(join(nested, "plain.md"), plain);
@@ -228,7 +241,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   const second = join(project, "second");
   await initialize(home, "global");
   for (const root of [first, second]) {
-    await initialize(join(root, ".contextant"), "project");
+    await initialize(join(root, ".a2c"), "project");
     await registerProject(home, root);
   }
   const hybrid = createApp(home, join(project, "ui"));
@@ -262,7 +275,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   expect((await update()).status).toBe(200);
   expect((await update()).status).toBe(412);
   expect(
-    await readFile(join(second, ".contextant", "config.yaml"), "utf8"),
+    await readFile(join(second, ".a2c", "config.yaml"), "utf8"),
   ).toContain("inherit_global: true");
   const projectId = (await projectRecords(home)).find(
     (item) => item.name === "first",
@@ -291,7 +304,7 @@ it("serves multiple registered projects with isolated context, settings and Mark
   );
   const files = archiveText(new Uint8Array(await response.arrayBuffer()));
   expect(Object.keys(files).sort()).toEqual([
-    ".contextant/project.md",
+    ".a2c/project.md",
     "README.md",
   ]);
   expect(files["README.md"]).toBe("# First");
@@ -329,7 +342,7 @@ function change(
 
 it("serves the frontend and lists only files inside the context home", async () => {
   const page = await app.request(host);
-  expect(await page.text()).toContain("<main>Contextant</main>");
+  expect(await page.text()).toContain("<main>Anything2Context</main>");
   expect(page.headers.get("content-security-policy")).toContain(
     "default-src 'self'",
   );
@@ -341,7 +354,7 @@ it("serves the frontend and lists only files inside the context home", async () 
     html,
   );
   expect(deepLink.status).toBe(200);
-  expect(await deepLink.text()).toContain("<main>Contextant</main>");
+  expect(await deepLink.text()).toContain("<main>Anything2Context</main>");
   expect((await app.request(`${host}/api/missing`, html)).status).toBe(404);
   expect((await app.request(`${host}/assets/missing.js`, html)).status).toBe(404);
   expect((await app.request(`${host}/projects/project-id`)).status).toBe(404);
@@ -388,7 +401,7 @@ it("rejects traversal, linked directories, cross-origin access and oversized con
   await writeFile(join(outside, "private.md"), prefix + "Outside file");
   await symlink(
     outside,
-    join(project, ".contextant", "context", "linked"),
+    join(project, ".a2c", "context", "linked"),
     "junction",
   );
   expect(
@@ -470,13 +483,13 @@ it("initializes, renames and forgets a project without removing its files", asyn
     projectId: "",
   });
   expect(
-    await readFile(join(path, ".contextant", "config.yaml"), "utf8"),
+    await readFile(join(path, ".a2c", "config.yaml"), "utf8"),
   ).toContain("schema_version");
 });
 
 it("formats new Context names and protects project scope, paths, and existing files", async () => {
   const root = join(project, "scoped");
-  await initialize(join(root, ".contextant"), "project");
+  await initialize(join(root, ".a2c"), "project");
   const contextHome = join(project, "scoped-home");
   await initialize(contextHome, "global");
   const scoped = createApp(contextHome, join(project, "ui"));
@@ -504,7 +517,7 @@ it("formats new Context names and protects project scope, paths, and existing fi
     path: "architecture.md",
   });
   expect((await create("ARCHITECTURE.md")).status).toBe(412);
-  const context = join(root, ".contextant", "architecture.md");
+  const context = join(root, ".a2c", "architecture.md");
   const source = await readFile(context, "utf8");
   expect(source).toContain("scope: project");
   expect(source).toContain("visibility: private");
@@ -625,7 +638,7 @@ it("edits project skill files through reviewed revisions, protects sources, and 
   expect((await request(route("skill/activation", path), "PUT", { enabled: true })).status).toBe(200);
   expect((await (await request(url, "GET")).json()).active).toBe(true);
   expect(await readFile(target, "utf8")).toBe(updated);
-  expect(await readFile(join(project, ".contextant", "config.yaml"), "utf8")).toContain("enabled: true");
+  expect(await readFile(join(project, ".a2c", "config.yaml"), "utf8")).toContain("enabled: true");
 
   const exported = await request(route("archive"), "POST", { mode: "skills", includePrivate: false, skillPaths: [path] });
   expect(exported.status).toBe(200);
@@ -676,7 +689,7 @@ it("imports a Markdown ZIP through the local API and makes its context available
   const server = createApp(home, join(project, "ui"));
   const url = host + "/api/projects/import?name=Imported%20Project";
   const archive = archiveBytes({
-    ".contextant/context/notes.md": prefix + "\n# Imported notes\n",
+    ".a2c/context/notes.md": prefix + "\n# Imported notes\n",
     "README.md": "# Imported readme",
   });
   const request = (origin: string) =>
@@ -774,7 +787,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
     const home = join(project, "global");
     const root = join(project, "example");
     await initialize(home, "global");
-    await initialize(join(root, ".contextant"), "project", {
+    await initialize(join(root, ".a2c"), "project", {
       body: habitDummy,
     });
     await registerProject(home, root);
@@ -909,7 +922,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
       source: string,
       expected: string,
     ) => {
-      await writeFile(join(root, ".contextant", name), source);
+      await writeFile(join(root, ".a2c", name), source);
       const params = new URLSearchParams(query);
       params.set("path", name);
       const doc = await (

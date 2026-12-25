@@ -2,7 +2,7 @@ import {
   contextFolder,
   contextSegment,
   readContextSource,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { exists, safePath } from "./files.js";

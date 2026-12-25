@@ -1,8 +1,9 @@
+import { contextDirectory, legacyContextDirectory, localEntryExists, projectContextHome } from "./context-home.js";
 import { mkdir, lstat, readFile, writeFile, unlink, copyFile, constants, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, join, isAbsolute, resolve, relative, sep, parse } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { parseYaml, serializeYaml, object, parseConfiguration, scanSecrets } from "@contextant/core";
+import { parseYaml, serializeYaml, object, parseConfiguration, scanSecrets } from "@anything2context/core";
 import { safePath, exists, initialize, discoverProject } from "./workspace.js";
 import { writeFileAtomic } from "./files.js";
 import { ContextStoreError } from "./context-store.js";
@@ -24,11 +25,16 @@ export async function readProjectRegistry(home:string) {
  if (!await exists(path)) return {version:2, projects:[] as ProjectRecord[]};
  const data=object(parseYaml(await readFile(path,"utf8")));
  if ((data.schema_version !== 1 && data.schema_version !== 2) || !Array.isArray(data.projects)) invalid("Invalid projects.yaml. Restore a valid project registry.");
+ const legacyImports = importedProjectsPath(join(dirname(home), legacyContextDirectory));
+ function relocated(path: string) {
+   const candidate = join(importedProjectsPath(home), basename(path));
+   return basename(home) === contextDirectory && key(dirname(path)) === key(legacyImports) && localEntryExists(candidate) ? candidate : path;
+ }
  const projects:ProjectRecord[]=data.projects.map((raw:unknown)=>{
-   if(data.schema_version === 1 && typeof raw==="string" && isAbsolute(raw)) return {id:createHash("sha256").update(key(raw)).digest("hex").slice(0,32),name:basename(raw),path:resolve(raw)};
+   if(data.schema_version === 1 && typeof raw==="string" && isAbsolute(raw)) return {id:createHash("sha256").update(key(raw)).digest("hex").slice(0,32),name:basename(raw),path:relocated(resolve(raw))};
    const row=object(raw);
    if(data.schema_version!==2 || typeof row.id!=="string" || !/^[\w-]+$/.test(row.id) || typeof row.path!=="string" || !isAbsolute(row.path)) invalid("Invalid project record.");
-   return {id:row.id,name:validateName(row.name),path:resolve(row.path)};
+   return {id:row.id,name:validateName(row.name),path:relocated(resolve(row.path))};
  });
  if(new Set(projects.map(p=>key(p.path))).size!==projects.length || new Set(projects.map(p=>p.id)).size!==projects.length) invalid("Duplicate project registry entries.");
  return {version:data.schema_version, projects};
@@ -113,14 +119,14 @@ export async function projectRoot(home:string,input:string){
  const root=await realpath(selected);
  const rel=relative(resolve(home),root);
  const managedImport = key(dirname(root)) === key(importedProjectsPath(home));
- if(root===parse(root).root || rel==="" || (!managedImport && !isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(join(root,".contextant"))===key(home)) invalid("Select a project directory outside Contextant's global data folder.");
+ if(root===parse(root).root || rel==="" || (!managedImport && !isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(projectContextHome(root))===key(home)) invalid("Select a project directory outside Anything2Context's global data folder.");
  return root;
 }
 export async function inspectProject(home:string,input:string) {
  const path=await projectRoot(home,input);
- const folder=await safePath(path,join(path,".contextant"));
+ const folder=await safePath(path,projectContextHome(path));
  const initialized=await exists(folder);
- if(initialized && await discoverProject(path,home)!==path) invalid("This directory contains a global or invalid .contextant folder.");
+ if(initialized && await discoverProject(path,home)!==path) invalid("This directory contains a global or invalid .a2c folder.");
  const configPath=await safePath(path,join(folder,"config.yaml"));
  const config=parseConfiguration(await exists(configPath)?await readFile(configPath,"utf8"):undefined);
  return {path,initialized,registered:(await registeredProjects(home)).some(v=>key(v)===key(path)),templates:await listProjectTemplates(home),inheritGlobal:config.inherit_global};
@@ -128,14 +134,14 @@ export async function inspectProject(home:string,input:string) {
 export async function addProject(home:string,options:ProjectRegistration, idempotent=false){
  const name=validateName(options.name);
  const inspected=await inspectProject(home,options.path);
- if(!inspected.initialized && !options.initialize) invalid("Initialize Contextant in this directory to register it.");
+ if(!inspected.initialized && !options.initialize) invalid("Initialize Anything2Context in this directory to register it.");
  const body=!inspected.initialized && options.template ? await readProjectTemplate(home,options.template):undefined;
  if(body && scanSecrets(body).length) invalid("The template contains a possible secret. Review it before initializing a shared project.");
  await initialize(home,"global");
  return editRegistry(home,async rows=>{
    const duplicate=rows.find(row=>key(row.path)===key(inspected.path));
    if(duplicate){if(!idempotent)invalid("This project is already registered.");return {...duplicate,available:true};}
-   const folder=join(inspected.path,".contextant");
+   const folder=projectContextHome(inspected.path);
    if(!inspected.initialized){ if(await exists(folder))invalid("Project changed. Inspect the directory again."); await initialize(folder,"project",{inheritGlobal:options.inheritGlobal,body});}
    else if(await discoverProject(inspected.path,home)!==inspected.path) invalid("Project moved. Inspect the directory again.");
    const project={id:randomUUID(),name,path:inspected.path}; rows.push(project); return {...project,available:true};
@@ -147,7 +153,7 @@ export async function registerProject(home:string,project:string){
 }
 export async function updateProject(home:string,id:string,changes:{name?:string;path?:string}){
  const path=changes.path===undefined?undefined:await projectRoot(home,changes.path);
- if(path && await discoverProject(path,home)!==path) invalid("Choose the relocated directory containing this project's .contextant folder.");
+ if(path && await discoverProject(path,home)!==path) invalid("Choose the relocated directory containing this project's .a2c folder.");
  return editRegistry(home,async rows=>{
    const row=rows.find(row=>row.id===id);
    if(!row)throw new ContextStoreError(404,"Project is no longer registered.");

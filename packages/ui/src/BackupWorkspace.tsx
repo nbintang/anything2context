@@ -4,7 +4,7 @@ import type {
   BackupManifest,
   BackupOptions,
   RestoreOptions,
-} from "@contextant/core";
+} from "@anything2context/core";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,7 +81,7 @@ function ManifestSummary({
       <p className="text-sm text-muted-foreground">
         {manifest.files.length} files · {manifest.projects.length} projects
         {!legacy &&
-          " · Contextant " +
+          " · Anything2Context " +
             manifest.app_version +
             " · " +
             new Date(manifest.created_at).toLocaleString()}
@@ -264,8 +264,8 @@ export function BackupWorkspace({
     const link = document.createElement("a");
     link.href = url;
     link.download = options.project
-      ? options.project + ".contextant.zip"
-      : "contextant-backup.zip";
+      ? options.project + ".a2c.zip"
+      : "anything2context-backup.zip";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -286,7 +286,7 @@ export function BackupWorkspace({
         <CardHeader>
           <CardTitle>Download a backup</CardTitle>
           <CardDescription>
-            Save portable Contextant files in a ZIP. Source repositories and
+            Save portable Anything2Context files in a ZIP. Source repositories and
             sign-in credentials stay on this device.
           </CardDescription>
         </CardHeader>
@@ -429,7 +429,7 @@ export function BackupWorkspace({
         <CardHeader>
           <CardTitle>Restore a backup</CardTitle>
           <CardDescription>
-            Open a Contextant ZIP, map its projects, and review changes before
+            Open an Anything2Context ZIP, map its projects, and review changes before
             writing to disk.
           </CardDescription>
         </CardHeader>

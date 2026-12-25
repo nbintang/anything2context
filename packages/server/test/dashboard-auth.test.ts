@@ -11,7 +11,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { createDashboardAuthStore } from "@contextant/storage";
+import { createDashboardAuthStore } from "@anything2context/storage";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dashboardAccess, createApp, startUiServer } from "../src/index.js";
 
@@ -23,11 +23,11 @@ let home: string;
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "contextant-dashboard-auth-"));
+  root = await mkdtemp(join(tmpdir(), "anything2context-dashboard-auth-"));
   home = join(root, "home");
   const ui = join(root, "ui");
   await mkdir(ui);
-  await writeFile(join(ui, "index.html"), "<main>Contextant</main>");
+  await writeFile(join(ui, "index.html"), "<main>Anything2Context</main>");
   app = createApp(home, ui);
 });
 
@@ -235,19 +235,19 @@ it("temporarily cools down repeated failures and clears the cooldown after recov
 }, 20_000);
 
 it("requires configured HTTPS and the configured socket peer in remote mode", async () => {
-  expect(() => dashboardAccess({ CONTEXTANT_BIND: "0.0.0.0" })).toThrow(
+  expect(() => dashboardAccess({ A2C_BIND: "0.0.0.0" })).toThrow(
     "HTTPS",
   );
   expect(() =>
     dashboardAccess({
-      CONTEXTANT_PUBLIC_ORIGIN: "http://context.example",
-      CONTEXTANT_TRUSTED_PROXY: "127.0.0.1",
+      A2C_PUBLIC_ORIGIN: "http://context.example",
+      A2C_TRUSTED_PROXY: "127.0.0.1",
     }),
   ).toThrow("HTTPS");
   const domain = "context.example";
   const access = dashboardAccess({
-    CONTEXTANT_PUBLIC_ORIGIN: "https://" + domain,
-    CONTEXTANT_TRUSTED_PROXY: "127.0.0.1",
+    A2C_PUBLIC_ORIGIN: "https://" + domain,
+    A2C_TRUSTED_PROXY: "127.0.0.1",
   });
   await expect(startUiServer(home, root, 0, access)).rejects.toThrow(
     "set-password",
@@ -319,7 +319,7 @@ it("requires configured HTTPS and the configured socket peer in remote mode", as
     ).toBe(404);
     const entered = await send("/api/auth/login", { password });
     expect(entered.status).toBe(200);
-    expect(entered.cookie).toMatch(/^__Host-contextant-session=.*Secure/i);
+    expect(entered.cookie).toMatch(/^__Host-anything2context-session=.*Secure/i);
     expect(
       (
         await send(

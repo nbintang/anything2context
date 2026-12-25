@@ -1,5 +1,5 @@
 import { SkillFolderBrowser } from "./SkillFolderBrowser";
-import type { RegistrySelection } from "@contextant/core";
+import type { RegistrySelection } from "@anything2context/core";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

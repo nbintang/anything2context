@@ -1,6 +1,6 @@
 import { SkillFolderBrowser } from "./SkillFolderBrowser";
 import { useState } from "react";
-import { splitSkillMarkdown } from "@contextant/core/skills";
+import { splitSkillMarkdown } from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -106,7 +106,7 @@ export function ManageAgentSources({
               : "Manage Sources"}
           </DialogTitle>
           <DialogDescription>
-            Choose which local skills directories Contextant can scan. Removing
+            Choose which local skills directories Anything2Context can scan. Removing
             a source leaves its files in place.
           </DialogDescription>
         </DialogHeader>

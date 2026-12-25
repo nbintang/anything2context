@@ -29,7 +29,7 @@ import {
   type ImportDecision,
   type ManagedOrganization,
   type SkillCandidate,
-} from "@contextant/storage";
+} from "@anything2context/storage";
 
 function bad(message = "Invalid managed skills request."): never {
   throw new ContextStoreError(400, message);
@@ -393,6 +393,7 @@ export function managedSkillRoutes(home: string) {
           "folder",
           "move",
           "remove",
+          "copy",
           "restore",
         ].includes(input.operation) ||
         (input.from !== undefined && typeof input.from !== "string") ||
@@ -433,7 +434,7 @@ export function managedSkillRoutes(home: string) {
     c.header("Content-Type", "application/zip");
     c.header(
       "Content-Disposition",
-      'attachment; filename="contextant-skills.zip"',
+      'attachment; filename="anything2context-skills.zip"',
     );
     c.header("X-Contextant-Omitted", String(omitted.length));
     return c.body(new Uint8Array(zip));
