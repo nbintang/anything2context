@@ -1,0 +1,7 @@
+# Keep CI's Prettier inputs on LF, including Windows checkouts.
+/.github/workflows/*.yml text eol=lf
+/scripts/*.mjs text eol=lf
+/packages/storage/src/context-home.ts text eol=lf
+/packages/storage/src/storage-migration.ts text eol=lf
+/packages/storage/test/storage-migration.test.ts text eol=lf
+/docs/*.md text eol=lf

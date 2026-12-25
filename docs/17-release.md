@@ -66,6 +66,11 @@ name is unpublished. After verifying the first publish, rerun the failed jobs
 of that same run. The workflow verifies the tarball’s npm integrity before
 creating the corresponding Git tag and GitHub release.
 
+If validation on the original commit fails and the fix reaches `main` without
+a version bump, dispatch **Release** on `main` with `recover_version` set to
+`0.4.0-alpha.2`. Download the artifact from that run for bootstrap and rerun
+its failed jobs after publishing.
+
 For local validation, use the repository’s supported Node version and run:
 
 ```sh
