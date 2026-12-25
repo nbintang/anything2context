@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
@@ -16,6 +17,7 @@ import {
   exportManagedSkills,
   folderSkillCandidates,
   githubSkillCandidates,
+  inventoryConfiguredSkills,
   inventoryManagedSkills,
   listMySkillTrash,
   previewManagedImport,
@@ -300,6 +302,26 @@ it("backs up managed identity and external packages separately without resolving
   await expect(
     createMySkill(managed, "blocked", "Overlapping root", {}),
   ).rejects.toThrow("overlaps");
+});
+
+it.skipIf(process.platform !== "win32")("deduplicates a configured skill root registered with its short path", async () => {
+  const source = join(home, "Project Skills");
+  const packagePath = join(source, "review");
+  await mkdir(packagePath, { recursive: true });
+  await writeFile(join(packagePath, "SKILL.md"), manifest("review"));
+  const canonical = await realpath(source);
+  const alias = execFileSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-Command",
+    "(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:A2C_TEST_SOURCE).ShortPath",
+  ], { encoding: "utf8", env: { ...process.env, A2C_TEST_SOURCE: canonical } }).trim();
+  if (alias.toLowerCase() === canonical.toLowerCase()) return;
+
+  const managed = join(home, "managed");
+  await mkdir(managed);
+  await writeFile(join(managed, "config.yaml"),
+    "schema_version: 1\nsettings:\n  skill_source: " + JSON.stringify(alias) + "\n");
+  expect(await inventoryConfiguredSkills(managed)).toMatchObject([{ name: "review" }]);
+  expect(await inventoryConfiguredSkills(managed, [await realpath(packagePath)])).toEqual([]);
 });
 
 it("omits private and unsafe packages from export and rejects traversal", async () => {

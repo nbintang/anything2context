@@ -7,6 +7,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
   writeFile,
@@ -1020,19 +1021,22 @@ test("workspace shell manages two isolated projects and preserves the active pro
     ).id;
     expect((await renamedResolution).ok()).toBe(true);
     await rename(second, relocated);
+    const canonicalRelocated = await realpath(relocated);
     await content.getByRole("button", { name: "Refresh Project" }).click();
     await expect(content.getByText("Unavailable", { exact: true })).toBeVisible();
     await content.getByRole("button", { name: "Relocate Project" }).click();
     const mover = page.getByRole("dialog", { name: "Relocate Project" });
     await mover.getByLabel("New local directory").fill(relocated);
     await mover.getByRole("button", { name: "Relocate Project" }).click();
-    await expect(content.getByText(relocated, { exact: true })).toBeVisible();
+    await expect(
+      content.getByText(canonicalRelocated, { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL(server.url + webRoute);
     const active = await (
       await page.request.get(server.url + "/api/active-project")
     ).json();
     expect(active.projectId).toBe(stable);
-    expect(active.project).toBe(relocated);
+    expect(active.project).toBe(canonicalRelocated);
 
     const webContext = join(relocated, ".a2c");
     const projectDocument = join(webContext, "project.md");

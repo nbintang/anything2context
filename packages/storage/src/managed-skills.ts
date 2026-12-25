@@ -23,6 +23,7 @@ import {
   skillNamePattern,
 } from "@anything2context/core";
 import {
+  canonicalLocalPath,
   ContextStoreError,
   decodeMarkdown,
   exists,
@@ -668,24 +669,38 @@ export async function inventoryConfiguredSkills(
   projectPackages: string[] = [],
 ) {
   const root = await globalSkillDirectory(home);
-  const managed = await managedRoot(home);
-  if (!root || relative(managed, root) === "") return [];
-  const seen = new Set(projectPackages.map(physicalPackageKey));
+  if (!root) return [];
+  const canonicalRoot = await canonicalLocalPath(root);
+  const managed = await canonicalLocalPath(await managedRoot(home));
+  if (relative(managed, canonicalRoot) === "") return [];
+
+  const projectPaths =
+    process.platform === "win32"
+      ? await Promise.all(
+          projectPackages.map((path) =>
+            canonicalLocalPath(path).catch(() => path),
+          ),
+        )
+      : projectPackages;
+  const seen = new Set(projectPaths.map(physicalPackageKey));
   const rows = [];
   for (const manifest of await globalSkillManifests(root)) {
     const folder = dirname(manifest);
-    const managedPath = relative(managed, folder);
+    const relativeFolder = relative(root, folder);
+    const canonicalFolder = join(canonicalRoot, relativeFolder);
+    const managedPath = relative(managed, canonicalFolder);
     const managedPackage =
       managedPath &&
       !managedPath.includes(sep) &&
       managedPath !== ".." &&
       !isAbsolute(managedPath);
-    const key = physicalPackageKey(folder);
+    const key = physicalPackageKey(canonicalFolder);
     if (managedPackage || seen.has(key)) continue;
     seen.add(key);
-    const path = relative(root, folder).split(sep).join("/");
+    const path = relativeFolder.split(sep).join("/");
     const row = {
-      id: "external:" + managedDigest(key),
+      // Preview IDs use the configured path spelling.
+      id: "external:" + managedDigest(physicalPackageKey(folder)),
       external: true,
       name: folder.split(sep).at(-1)!,
       origin: { type: "configured", source: "Configured source", path },
