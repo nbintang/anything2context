@@ -1,8 +1,9 @@
 import { boundedResponseBytes, DownloadError } from "@anything2context/core/github-zip";
 import { rememberZipPath, ZipError } from "@anything2context/core/skill-zip";
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readdir, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import {
+  basename,
   dirname,
   isAbsolute,
   join,
@@ -122,6 +123,22 @@ export async function safePath(root: string, target = root): Promise<string> {
       throw new Error(`Symbolic links are not allowed: ${current}`);
   }
   return path;
+}
+
+/** Resolve Windows aliases after checking each component for links. */
+export async function canonicalLocalPath(path: string): Promise<string> {
+  const selected = await safePath(path);
+  if (process.platform !== "win32") return selected;
+
+  const tail: string[] = [];
+  let parent = selected;
+  while (!(await exists(parent))) {
+    const next = dirname(parent);
+    if (next === parent) return selected;
+    tail.unshift(basename(parent));
+    parent = next;
+  }
+  return join(await realpath(parent), ...tail);
 }
 
 export { decodeMarkdown, maxArchiveFiles, maxArchiveBytes } from "@anything2context/core/skill-zip";

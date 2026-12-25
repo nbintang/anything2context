@@ -27,6 +27,7 @@ import { ContextStoreError } from "./files.js";
 import { expandBlocks } from "./blocks.js";
 import { projectContextHome, resolveContextHome } from "./context-home.js";
 import {
+  canonicalLocalPath,
   exists,
   findMarkdownFiles,
   safePath,
@@ -63,15 +64,13 @@ export async function discoverProject(
       (await exists(join(candidate, "projects.yaml"))) ||
       (await exists(join(candidate, "global"))) ||
       (await exists(join(candidate, "registries.yaml")));
-    if (
-      candidate !== resolve(home) &&
-      !globalDirectory &&
-      (await exists(candidate))
-    ) {
+    if (!globalDirectory && (await exists(candidate))) {
       await safePath(candidate);
       if (!(await lstat(candidate)).isDirectory())
         throw new Error("Project .a2c must be a directory");
-      return current;
+      const root = await canonicalLocalPath(current);
+      const shared = await canonicalLocalPath(home);
+      if (relative(shared, join(root, basename(candidate))) !== "") return root;
     }
     const parent = dirname(current);
     if (parent === current) return undefined;

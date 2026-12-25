@@ -2,6 +2,7 @@ import {
   mkdtemp,
   mkdir,
   readFile,
+  realpath,
   writeFile,
   rm,
   symlink,
@@ -50,8 +51,9 @@ it("discovers nearest project from nested directories and isolates registered pr
   await registerProject(home, project);
   const nested = join(project, "src", "nested");
   await mkdir(nested, { recursive: true });
-  expect(await discoverProject(nested, home)).toBe(project);
-  expect(await registeredProjects(home)).toEqual([project]);
+  const registered = await realpath(project);
+  expect(await discoverProject(nested, home)).toBe(registered);
+  expect(await registeredProjects(home)).toEqual([registered]);
   const second = join(root, "second");
   await initialize(join(second, ".a2c"), "project");
   await writeFile(
@@ -67,7 +69,7 @@ it("discovers nearest project from nested directories and isolates registered pr
     JSON.stringify(await loadWorkspace({ home, dir: project })),
   ).not.toContain("Unique second project");
   await initialize(join(nested, ".a2c"), "project");
-  expect(await discoverProject(nested, home)).toBe(nested);
+  expect(await discoverProject(nested, home)).toBe(await realpath(nested));
 });
 it("resolves global and project context while keeping their skills isolated", async () => {
   const local = join(project, ".a2c");

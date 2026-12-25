@@ -2,11 +2,13 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
@@ -54,6 +56,22 @@ beforeEach(async () => {
 });
 
 afterEach(() => rm(project, { recursive: true, force: true }));
+
+it.skipIf(process.platform !== "win32")("accepts a registered project's short Windows path and rejects a junction", async () => {
+  const alias = execFileSync("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-Command",
+    "(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:A2C_TEST_PROJECT).ShortPath",
+  ], { encoding: "utf8", env: { ...process.env, A2C_TEST_PROJECT: project } }).trim();
+  if (alias.toLowerCase() === project.toLowerCase()) return;
+  const [{ id }] = await projectRecords(localHome);
+  const query = new URLSearchParams({ project: alias, projectId: id });
+  expect((await app.request(`${host}/api/contexts?${query}`)).status).toBe(200);
+
+  const link = join(localHome, "junction");
+  await symlink(project, link, "junction");
+  query.set("project", link);
+  expect((await app.request(`${host}/api/contexts?${query}`)).status).toBe(404);
+});
 
 it.each([
   ["POST", "context-import"],
@@ -476,7 +494,7 @@ it("initializes, renames and forgets a project without removing its files", asyn
   const restarted = createApp(localHome, join(project, "ui"));
   expect(
     await (await restarted.request(host + "/api/active-project")).json(),
-  ).toEqual({ project: path, projectId: id });
+  ).toEqual({ project: await realpath(path), projectId: id });
   expect((await request("project-records/" + id, "DELETE")).status).toBe(204);
   expect(await (await request("active-project", "GET")).json()).toEqual({
     project: "",

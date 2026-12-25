@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -217,7 +217,7 @@ it("edits the active AI source and binds project reviews to the global provider 
 
   const url = form("ai", project);
   const local = await (await app.request(url)).json();
-  expect(local.path).toBe(join(project, ".a2c", "ai.yaml"));
+  expect(local.path).toBe(join(await realpath(project), ".a2c", "ai.yaml"));
   expect(local.globalProviders).toEqual(["existing"]);
   expect(local.globalDefaults).toEqual({
     policy: "ask",

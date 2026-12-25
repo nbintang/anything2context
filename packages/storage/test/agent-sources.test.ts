@@ -2,6 +2,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   truncate,
@@ -86,7 +87,7 @@ it("uses executable evidence and scans shared and compatibility roots independen
     agentIds: expect.arrayContaining(["shared", "gemini", "codex"]),
   });
   expect(inventory.packages.find((row) => row.name === "review")?.path).toBe(
-    join(codex, "skills", "review"),
+    await realpath(join(codex, "skills", "review")),
   );
 });
 
@@ -259,13 +260,14 @@ it("reviews bulk copies, compares duplicates, and rechecks revisions before writ
   ).toMatchObject({
     origin: {
       type: "agent-source",
-      source: codex,
+      source: await realpath(codex),
       path: "review",
       agentIds: ["codex"],
     },
   });
+  const canonicalTarget = await realpath(target);
   const status = async () =>
-    (await library.scan([])).packages.find((item) => item.path === target)
+    (await library.scan([])).packages.find((item) => item.path === canonicalTarget)
       ?.importStatus;
   expect(await status()).toBe("Imported");
   await writeFile(

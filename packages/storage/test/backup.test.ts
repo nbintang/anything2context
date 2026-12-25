@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -58,7 +59,7 @@ async function put(path: string, data: string | Uint8Array) {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "anything2context-backup-"));
+  root = await realpath(await mkdtemp(join(tmpdir(), "anything2context-backup-")));
   home = join(root, "source-home");
   source = join(root, "repos", "one");
   destination = join(root, "elsewhere", "one");

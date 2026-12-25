@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, opendir, readFile, realpath } from "node:fs/promises";
+import { lstat, opendir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, parse, relative, sep } from "node:path";
 import { parseYaml, serializeYaml } from "@anything2context/core";
@@ -10,6 +10,7 @@ import {
   localAbsolute,
 } from "./agent-definitions.js";
 import {
+  canonicalLocalPath,
   ContextStoreError,
   isExcludedArchiveSegment,
   isMarkdownDiscoveryDirectory,
@@ -134,6 +135,10 @@ export function agentSourceLibrary(
   automatic.sort(
     (a, b) => Number(b.method === "shared") - Number(a.method === "shared"),
   );
+  const referencePath = (path: string) =>
+    process.platform === "win32"
+      ? canonicalLocalPath(path).catch(() => path)
+      : path;
   const configured = () => safePath(home, join(home, "agent-sources.yaml"));
   async function preferences() {
     const path = await configured();
@@ -174,19 +179,27 @@ export function agentSourceLibrary(
   async function canonical(path: string, custom: boolean) {
     if (!localAbsolute(path))
       throw managedError("Choose an absolute local directory.");
-    const folder = await safePath(path);
+    const folder = await canonicalLocalPath(path);
+    const [storage, user] = await Promise.all([
+      referencePath(home),
+      referencePath(userHome),
+    ]);
     if (
+      !localAbsolute(folder) ||
       folder === parse(folder).root ||
-      inside(folder, userHome) ||
-      (overlaps(folder, home) &&
-        (custom || key(folder) !== key(join(home, "skills"))))
+      inside(folder, user) ||
+      (overlaps(folder, storage) &&
+        (custom || key(folder) !== key(join(storage, "skills"))))
     )
       throw managedError(
         "Choose a dedicated skills directory outside Anything2Context's storage.",
       );
     const pieces = folder.slice(parse(folder).root.length).split(sep);
-    const agentRoots = automatic
-      .map((entry) => parse(entry.path).dir)
+    const known = custom
+      ? await Promise.all(automatic.map(({ path }) => referencePath(path)))
+      : [];
+    const agentRoots = known
+      .map((path) => parse(path).dir)
       .filter((path) => basename(path) !== ".config");
     if (
       pieces.some(
@@ -195,7 +208,7 @@ export function agentSourceLibrary(
       ) ||
       (custom &&
         agentRoots.some((root) => inside(root, folder)) &&
-        !automatic.some((entry) => inside(entry.path, folder))) ||
+        !known.some((path) => inside(path, folder))) ||
       (custom && pieces.some((part) => privateDirectory.test(part)))
     )
       throw managedError(
@@ -210,10 +223,7 @@ export function agentSourceLibrary(
       throw managedError("Choose the skills subdirectory.");
     if (!(await lstat(folder)).isDirectory())
       throw managedError("Select a skills directory.");
-    const actual = await realpath(folder);
-    if (key(actual) !== key(folder))
-      throw managedError("Linked source paths are unsupported.");
-    return actual;
+    return folder;
   }
 
   const automaticId = (path: string) => managedDigest(key(path));
@@ -313,7 +323,10 @@ export function agentSourceLibrary(
           ...automatic,
           ...config.custom.filter((entry) => entry !== previous),
         ];
-        if (reserved.some((entry) => overlaps(entry.path, path)))
+        const reservedPaths = await Promise.all(
+          reserved.map(({ path }) => referencePath(path)),
+        );
+        if (reservedPaths.some((entry) => overlaps(entry, path)))
           throw managedError(
             "This directory duplicates or overlaps a registered source.",
           );
@@ -449,11 +462,14 @@ export function agentSourceLibrary(
   let locations = new Map<string, Location>();
   let scanning = false;
   async function ownership(projectPaths: string[]) {
-    const owned = new Set(projectPaths.map(key));
+    const owned = new Set(
+      (await Promise.all(projectPaths.map(referencePath))).map(key),
+    );
     const managed = await inventoryManagedSkills(home);
-    const root = await managedRoot(home);
+    const root = await referencePath(await managedRoot(home));
     for (const row of managed) owned.add(key(join(root, row.directory)));
-    const configured = await globalSkillDirectory(home);
+    const configuredPath = await globalSkillDirectory(home);
+    const configured = configuredPath && (await referencePath(configuredPath));
     return {
       managed,
       has: ({ path, regularManifest }: Location) =>

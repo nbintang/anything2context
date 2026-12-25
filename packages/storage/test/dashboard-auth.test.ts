@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,20 @@ it("writes private versioned state and rejects competing updates to an obsolete 
   const state = await second.read();
   expect(state.schema_version).toBe(1);
   expect(await verifyDashboardPassword(state, password)).toBe(true);
+  if (process.platform === "win32") {
+    const result = execFileSync("powershell.exe", [
+      "-NoProfile", "-NonInteractive", "-Command", `
+$ErrorActionPreference = 'Stop'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl = [IO.Directory]::GetAccessControl($env:A2C_TEST_AUTH_DIR)
+$rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $user -or !$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference -ne $user) {
+  throw 'Expected an owner-only ACL'
+}
+`,
+    ], { encoding: "utf8", env: { ...process.env, A2C_TEST_AUTH_DIR: join(root, "private", "dashboard-auth") } });
+    expect(result.trim()).toBe("");
+  }
   const updates = await Promise.allSettled([
     first.update(state, { sessionMinutes: 30 }),
     second.update(state, { sessionMinutes: 60 }),

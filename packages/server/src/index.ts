@@ -56,7 +56,7 @@ import {
   unregisterProject,
   registerProject,
   loadWorkspace,
-  discoverProject,
+  findRegisteredProject,
   safePath,
   resolveContextHome,
   exists,
@@ -119,22 +119,13 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
   async function selection(c: Context) {
     const id = c.req.query("projectId");
     const legacyPath = c.req.query("project");
-    const record = id
-      ? (await projectRecords(contextHome)).find((row) => row.id === id)
-      : undefined;
-    if (id && (!record || (legacyPath && legacyPath !== record.path)))
+    if (!id && !legacyPath) return undefined;
+    const record = await findRegisteredProject(contextHome, { id, path: legacyPath });
+    if (!record)
       throw new ContextStoreError(404, "Unknown registered project");
-    if (record && !record.available)
+    if (!record.available)
       throw new ContextStoreError(404, "Registered project is no longer initialized");
-    const project = record?.path ?? legacyPath;
-    if (project && !(await registeredProjects(contextHome)).includes(project))
-      throw new ContextStoreError(404, "Unknown registered project");
-    if (project && (await discoverProject(project, contextHome)) !== project)
-      throw new ContextStoreError(
-        404,
-        "Registered project is no longer initialized",
-      );
-    return project;
+    return record.path;
   }
   async function getStore(c: Context) {
     const project = await selection(c);
@@ -195,13 +186,11 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       typeof data?.projectId !== "string"
     )
       return c.json({ error: "Project required." }, 400);
-    const selected = (await projectRecords(contextHome)).find(
-      (record) =>
-        (data.projectId === undefined
-          ? record.path === data.project
-          : record.id === data.projectId) && record.available,
-    );
-    if ((data.projectId || data.project) && !selected)
+    const selected = await findRegisteredProject(contextHome, {
+      id: typeof data.projectId === "string" ? data.projectId : undefined,
+      path: data.projectId === undefined && typeof data.project === "string" ? data.project : undefined,
+    });
+    if ((data.projectId || data.project) && !selected?.available)
       return c.json({ error: "Unknown project." }, 404);
     if (!(await exists(contextHome))) await initialize(contextHome, "global");
     await writeFileAtomic(

@@ -5,7 +5,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseYaml, serializeYaml, object, parseConfiguration, scanSecrets } from "@anything2context/core";
 import { safePath, exists, initialize, discoverProject } from "./workspace.js";
-import { writeFileAtomic } from "./files.js";
+import { canonicalLocalPath, writeFileAtomic } from "./files.js";
 import { ContextStoreError } from "./context-store.js";
 
 export interface ProjectRecord { id: string; name: string; path: string }
@@ -25,17 +25,22 @@ export async function readProjectRegistry(home:string) {
  if (!await exists(path)) return {version:2, projects:[] as ProjectRecord[]};
  const data=object(parseYaml(await readFile(path,"utf8")));
  if ((data.schema_version !== 1 && data.schema_version !== 2) || !Array.isArray(data.projects)) invalid("Invalid projects.yaml. Restore a valid project registry.");
- const legacyImports = importedProjectsPath(join(dirname(home), legacyContextDirectory));
+ const registryHome = await canonicalLocalPath(home);
+ const legacyImports = importedProjectsPath(join(dirname(registryHome), legacyContextDirectory));
  function relocated(path: string) {
-   const candidate = join(importedProjectsPath(home), basename(path));
-   return basename(home) === contextDirectory && key(dirname(path)) === key(legacyImports) && localEntryExists(candidate) ? candidate : path;
+   const candidate = join(importedProjectsPath(registryHome), basename(path));
+   return basename(registryHome) === contextDirectory && key(dirname(path)) === key(legacyImports) && localEntryExists(candidate) ? candidate : path;
  }
- const projects:ProjectRecord[]=data.projects.map((raw:unknown)=>{
-   if(data.schema_version === 1 && typeof raw==="string" && isAbsolute(raw)) return {id:createHash("sha256").update(key(raw)).digest("hex").slice(0,32),name:basename(raw),path:relocated(resolve(raw))};
+ async function registeredPath(path: string) {
+   const canonical = process.platform === "win32" ? await canonicalLocalPath(path).catch(() => resolve(path)) : resolve(path);
+   return relocated(canonical);
+ }
+ const projects:ProjectRecord[]=await Promise.all(data.projects.map(async (raw:unknown)=>{
+   if(data.schema_version === 1 && typeof raw==="string" && isAbsolute(raw)) return {id:createHash("sha256").update(key(raw)).digest("hex").slice(0,32),name:basename(raw),path:await registeredPath(raw)};
    const row=object(raw);
    if(data.schema_version!==2 || typeof row.id!=="string" || !/^[\w-]+$/.test(row.id) || typeof row.path!=="string" || !isAbsolute(row.path)) invalid("Invalid project record.");
-   return {id:row.id,name:validateName(row.name),path:relocated(resolve(row.path))};
- });
+   return {id:row.id,name:validateName(row.name),path:await registeredPath(row.path)};
+ }));
  if(new Set(projects.map(p=>key(p.path))).size!==projects.length || new Set(projects.map(p=>p.id)).size!==projects.length) invalid("Duplicate project registry entries.");
  return {version:data.schema_version, projects};
 }
@@ -91,13 +96,24 @@ async function editRegistry<T>(home:string, change:(rows:ProjectRecord[])=>Promi
  });
 }
 export async function registeredProjects(home:string) {return (await readProjectRegistry(home)).projects.map(p=>p.path);}
+async function projectAvailable(home: string, path: string) {
+  const project = await discoverProject(path, home).catch(() => undefined);
+  return project !== undefined && key(project) === key(path);
+}
 export async function projectRecords(home:string) {
  const {projects}=await readProjectRegistry(home);
- return Promise.all(projects.map(async row=>{
-   let available=false;
-   try {available=await discoverProject(row.path,home)===row.path;}catch{/* Retain broken/moved entries for relocation. */}
-   return {...row,available};
- }));
+ return Promise.all(projects.map(async row=>({...row, available: await projectAvailable(home, row.path)})));
+}
+export async function findRegisteredProject(home: string, selection: { id?: string; path?: string }) {
+  const { id, path } = selection;
+  const canonical = path && isAbsolute(path)
+    ? await canonicalLocalPath(path).catch(() => undefined)
+    : undefined;
+  if ((path && !canonical) || (!id && !canonical)) return undefined;
+  const record = (await readProjectRegistry(home)).projects.find((row) =>
+    (!id || row.id === id) && (!canonical || key(row.path) === key(canonical)),
+  );
+  if (record) return { ...record, available: await projectAvailable(home, record.path) };
 }
 export async function listProjectTemplates(home:string) {
  const root=await safePath(home,join(home,"templates"));
@@ -117,9 +133,10 @@ export async function projectRoot(home:string,input:string){
  const selected=await safePath(resolve(input));
  if(!await exists(selected) || !(await lstat(selected)).isDirectory()) invalid("Directory does not exist. Choose an existing local directory.");
  const root=await realpath(selected);
- const rel=relative(resolve(home),root);
- const managedImport = key(dirname(root)) === key(importedProjectsPath(home));
- if(root===parse(root).root || rel==="" || (!managedImport && !isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(projectContextHome(root))===key(home)) invalid("Select a project directory outside Anything2Context's global data folder.");
+ const registryHome = await canonicalLocalPath(home);
+ const rel=relative(registryHome,root);
+ const managedImport = key(dirname(root)) === key(importedProjectsPath(registryHome));
+ if(root===parse(root).root || rel==="" || (!managedImport && !isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+sep)) || key(projectContextHome(root))===key(registryHome)) invalid("Select a project directory outside Anything2Context's global data folder.");
  return root;
 }
 export async function inspectProject(home:string,input:string) {

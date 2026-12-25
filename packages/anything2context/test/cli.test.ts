@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdtempSync,
   readFileSync,
+  realpathSync,
   existsSync,
   mkdirSync,
   writeFileSync,
@@ -139,9 +140,7 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   ).toEqual([".a2c/project.md"]);
   expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
   expect(existsSync(join(nested, "AGENTS.md"))).toBe(false);
-  expect(runCli(["projects"], nested).stdout).toContain(
-    dir.replaceAll("\\", "\\\\"),
-  );
+  expect(JSON.parse(runCli(["projects"], nested).stdout)).toContain(realpathSync.native(dir));
   expect(runCli(["export", "--global"], nested).status).toBe(1);
 });
 

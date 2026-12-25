@@ -2,6 +2,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -123,7 +124,7 @@ it("preserves global project IDs and dashboard password state, including managed
   const [migrated] = await projectRecords(current);
   expect(migrated).toMatchObject({
     id: record!.id,
-    path: join(current, "imported-projects", "project"),
+    path: await realpath(join(current, "imported-projects", "project")),
     available: true,
   });
   expect(

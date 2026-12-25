@@ -94,9 +94,15 @@ const run = promisify(execFile);
 const windowsPermissions = `
 $ErrorActionPreference = 'Stop'
 $path = $env:A2C_AUTH_ACL_DIRECTORY
-$user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$user = $identity.User
 $acl = [IO.Directory]::GetAccessControl($path)
-if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $user) { throw 'Unexpected auth directory owner' }
+$owner = $acl.GetOwner([Security.Principal.SecurityIdentifier])
+# Elevated Windows tokens can create directories owned by BUILTIN\Administrators.
+if ($owner -ne $user) {
+  if ($owner.Value -ne 'S-1-5-32-544' -or $owner -ne $identity.Owner) { throw 'Unexpected auth directory owner' }
+  $acl.SetOwner($user)
+}
 $acl.SetAccessRuleProtection($true, $false)
 foreach ($rule in $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])) {
   $acl.RemoveAccessRuleSpecific($rule)
