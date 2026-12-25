@@ -102,6 +102,14 @@ test("manages project skill folders and keeps the editor header visible", async 
     );
     const row = (name: string) =>
       explorer.getByRole("treeitem", { name, exact: true });
+    const openMenu = page.getByRole("menu").and(page.locator("[data-open]"));
+    const resourceMenu = (name: string) =>
+      openMenu.and(page.getByRole("menu", { name: `Actions for ${name}`, exact: true }));
+    async function closeResourceMenu(name: string) {
+      await page.keyboard.press("Escape");
+      await expect(resourceMenu(name)).toBeHidden();
+      await expect(row(name)).toBeFocused();
+    }
     await expect(
       explorer.getByText("Manage folder", { exact: true }),
     ).toHaveCount(0);
@@ -145,8 +153,8 @@ test("manages project skill folders and keeps the editor header visible", async 
     );
     await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
     await explorer.getByRole("button", { name: "More Explorer actions" }).click();
-    await page.getByRole("menuitem", { name: "Sort by", exact: true }).press("ArrowRight");
-    const descending = page.getByRole("menuitemradio", { name: /Name \(Z/ });
+    await openMenu.getByRole("menuitem", { name: "Sort by", exact: true }).press("ArrowRight");
+    const descending = openMenu.getByRole("menuitemradio", { name: /Name \(Z/ });
     await descending.press("Enter");
     await expect(descending).toHaveAttribute("aria-checked", "true");
     await descending.press("Escape");
@@ -165,7 +173,7 @@ test("manages project skill folders and keeps the editor header visible", async 
       "# Disk notes",
     );
     await explorer.getByRole("button", { name: "More Explorer actions" }).click();
-    await page.getByRole("menuitem", { name: "Refresh Explorer" }).click();
+    await openMenu.getByRole("menuitem", { name: "Refresh Explorer" }).click();
     await expect(skillEditor.getByLabel("Disk changes")).toContainText(
       "# Disk notes",
     );
@@ -175,12 +183,14 @@ test("manages project skill folders and keeps the editor header visible", async 
     await expect(row("examples")).toHaveAttribute("aria-expanded", "true");
     await row("examples").click({ button: "right" });
     await expect(
-      page.getByRole("menuitem", { name: "Move to Trash" }),
+      resourceMenu("examples").getByRole("menuitem", { name: "Move to Trash" }),
     ).toBeDisabled();
-    await page.keyboard.press("Escape");
+    await closeResourceMenu("examples");
     await row("logo.png").click({ button: "right" });
-    await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    const logoMenu = resourceMenu("logo.png");
+    await expect(logoMenu).toBeVisible();
+    await expect(logoMenu.getByRole("menuitem", { name: "Open", exact: true })).toHaveCount(0);
+    await closeResourceMenu("logo.png");
     await row("logo.png").click();
     await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(
@@ -192,21 +202,19 @@ test("manages project skill folders and keeps the editor header visible", async 
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(
       "# Disk notes",
     );
-    await row("SKILL.md").focus();
-    await page.keyboard.press("Shift+F10");
-    await expect(page.getByRole("menuitem")).toHaveText(["Open", "Copy Path"]);
-    await expect(page.getByText("Required entry point", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(row("SKILL.md")).toBeFocused();
-    await row("examples").focus();
-    await page.keyboard.press("F2");
+    await row("SKILL.md").press("Shift+F10");
+    const entryMenu = resourceMenu("SKILL.md");
+    await expect(entryMenu.getByRole("menuitem")).toHaveText(["Open", "Copy Path"]);
+    await expect(entryMenu.getByText("Required entry point", { exact: true })).toBeVisible();
+    await closeResourceMenu("SKILL.md");
+    await row("examples").press("F2");
     await expect(
       explorer.getByRole("textbox", { name: "Rename examples" }),
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(row("examples")).toBeFocused();
     await row("examples").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await resourceMenu("examples").getByRole("menuitem", { name: "Rename", exact: true }).click();
     const inlineRename = explorer.getByRole("textbox", {
       name: "Rename examples",
     });
@@ -240,7 +248,7 @@ test("manages project skill folders and keeps the editor header visible", async 
     await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
     await rm(join(skill, "logo.png"));
     await explorer.getByRole("button", { name: "More Explorer actions" }).click();
-    await page.getByRole("menuitem", { name: "Refresh Explorer" }).click();
+    await openMenu.getByRole("menuitem", { name: "Refresh Explorer" }).click();
     await expect(row("logo.png")).toHaveCount(0);
     await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
     await row("notes.md").click();
@@ -251,7 +259,7 @@ test("manages project skill folders and keeps the editor header visible", async 
     await row("references")
       .getByRole("button", { name: "Actions for references" })
       .click();
-    await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+    await resourceMenu("references").getByRole("menuitem", { name: "Move to Trash" }).click();
     const removeFolder = page.getByRole("dialog", { name: "Move to Trash" });
     await removeFolder.getByRole("button", { name: "Review Changes" }).click();
     await removeFolder.getByRole("button", { name: "Move to Trash" }).click();
@@ -276,12 +284,12 @@ test("manages project skill folders and keeps the editor header visible", async 
     await explorer
       .getByRole("button", { name: "More Explorer actions" })
       .click();
-    await page.getByRole("menuitem", { name: "Collapse All" }).click();
+    await openMenu.getByRole("menuitem", { name: "Collapse All" }).click();
     await expect(row("SKILL.md")).toHaveCount(0);
     await explorer
       .getByRole("button", { name: "More Explorer actions" })
       .click();
-    await page.getByRole("menuitem", { name: "Expand All" }).click();
+    await openMenu.getByRole("menuitem", { name: "Expand All" }).click();
     await expect(row("SKILL.md")).toBeVisible();
     await page.getByRole("button", { name: "Use dark theme" }).click();
     await expect(
@@ -352,7 +360,7 @@ test("manages project skill folders and keeps the editor header visible", async 
       ),
     );
     await explorer.getByRole("button", { name: "More Explorer actions" }).click();
-    await page.getByRole("menuitem", { name: "Refresh Explorer" }).click();
+    await openMenu.getByRole("menuitem", { name: "Refresh Explorer" }).click();
     await expect(row("resource-23.txt")).toHaveCount(1);
     const treeScroller = explorer.getByRole("tree").locator("..");
     expect(
