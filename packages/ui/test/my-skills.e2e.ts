@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
-test("My Skills manages a local package through validation, export and Trash", async ({
+test("My Skills manages a local package through export and Trash", async ({
   page,
 }) => {
   const root = await mkdtemp(join(tmpdir(), "anything2context-my-skills-"));
@@ -76,8 +76,8 @@ test("My Skills manages a local package through validation, export and Trash", a
       .fill("Review changes");
     await page.getByRole("button", { name: "Create Skill" }).click();
     await expect(page.getByText("Review changes")).toBeVisible();
-    await page.getByRole("button", { name: "Validate Managed" }).click();
-    await expect(page.getByText("Checked 1 packages.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Validate Managed" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Status filter" })).toHaveCount(0);
     await page.getByRole("button", { name: "Grid view" }).click();
     await page.getByRole("checkbox", { name: "Select review" }).check();
     await page.getByRole("button", { name: "Export Selected" }).click();

@@ -66,8 +66,8 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       sourceToolbar.getByRole("group", { name: "Agent and source filters" }),
     ).toHaveAttribute("data-slot", "button-group");
     await expect(
-      sourceToolbar.getByRole("group", { name: "Skill status filters" }),
-    ).toHaveAttribute("data-slot", "button-group");
+      sourceToolbar.getByRole("combobox", { name: "Import statuses" }),
+    ).toBeVisible();
     await expect(
       sourceToolbar.getByRole("textbox", { name: "Search detected skills" }),
     ).toBeVisible();
@@ -84,17 +84,12 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       .fill("missing");
     await expect(page.getByText("No matching skills")).toBeVisible();
     await page.getByRole("button", { name: "Clear search" }).click();
-    await page
-      .getByRole("combobox", { name: "Validation statuses" })
-      .press("ArrowDown");
     await expect(
-      page.getByRole("option", { name: "not validated", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("option", { name: "not validated", exact: true })
-      .click();
+      page.getByRole("combobox", { name: "Validation statuses" }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Preview", exact: true }).click();
     const preview = page.getByRole("dialog");
+    await expect(preview.getByRole("tab", { name: "Validation" })).toHaveCount(0);
     await expect(
       preview.getByRole("heading", { name: "Review notes" }),
     ).toBeVisible();
@@ -193,7 +188,7 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
     ).toBeVisible();
     await expect(
       skillsToolbar.getByRole("combobox", { name: "Status filter" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       skillsToolbar.getByRole("button", { name: "Grid view" }),
     ).toBeVisible();

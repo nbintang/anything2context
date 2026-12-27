@@ -214,7 +214,7 @@ export function ManagedSkillImport({
                     <CardHeader>
                       <CardTitle>{row.name}</CardTitle>
                       <CardDescription>
-                        {row.status} · {row.validation.status}
+                        {row.status}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-2 text-sm">
@@ -223,11 +223,12 @@ export function ManagedSkillImport({
                           {row.origin.path}
                         </code>
                       )}
-                      {row.validation.issues.map((issue, index) => (
-                        <p key={issue.code + index}>
-                          {issue.file} · {issue.message}
-                        </p>
-                      ))}
+                      {invalid &&
+                        row.validation.issues.map((issue, index) => (
+                          <p key={issue.code + index}>
+                            {issue.file} · {issue.message}
+                          </p>
+                        ))}
                       <Field>
                         <FieldLabel htmlFor={"import-" + row.id}>
                           Import decision for {row.name}

@@ -5,6 +5,7 @@ import {
 } from "./skill-paths.js";
 
 export const maxArchiveFiles = 5_000;
+export const maxArchiveFileBytes = 48 * 1024 * 1024;
 export const maxArchiveBytes = 64 * 1024 * 1024;
 // Leave space for ZIP headers, path names and incompressible content.
 export const maxArchiveDownloadBytes = 72 * 1024 * 1024;
@@ -47,6 +48,7 @@ export function readSkillZip(
     maxBytes?: number;
     maxFiles?: number;
     maxEntries?: number;
+    maxFileBytes?: number;
   },
 ) {
   if (archive.byteLength > maxArchiveDownloadBytes)
@@ -95,6 +97,11 @@ export function readSkillZip(
           throw new ZipError(422, "Could not read the ZIP archive.");
         if (file.compression === 0 && file.size !== file.originalSize)
           throw new ZipError(422, "The ZIP has inconsistent file sizes.");
+        if (file.originalSize > (options.maxFileBytes ?? maxArchiveBytes))
+          throw new ZipError(
+            413,
+            "A ZIP file exceeds the per-file size limit.",
+          );
         total += file.originalSize;
         if (
           files.size >=

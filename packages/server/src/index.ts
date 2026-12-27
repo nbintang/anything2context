@@ -56,13 +56,16 @@ import {
   unregisterProject,
   registerProject,
   loadWorkspace,
+  loadWorkspaceSummary,
+  recentWorkspaceActivity,
+  recordWorkspaceActivity,
   findRegisteredProject,
   safePath,
   resolveContextHome,
   exists,
   createDashboardAuthStore,
 } from "@anything2context/storage";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolveAiSettings, scanSecrets } from "@anything2context/core";
@@ -116,24 +119,53 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
   contextHome = resolveContextHome(contextHome);
   const stores = new Map<string, ReturnType<typeof createContextStore>>();
   const settings = createSettingsStore(contextHome);
-  async function selection(c: Context) {
+  async function projectSelection(c: Context) {
     const id = c.req.query("projectId");
     const legacyPath = c.req.query("project");
     if (!id && !legacyPath) return undefined;
-    const record = await findRegisteredProject(contextHome, { id, path: legacyPath });
-    if (!record)
-      throw new ContextStoreError(404, "Unknown registered project");
+    const record = await findRegisteredProject(contextHome, {
+      id,
+      path: legacyPath,
+    });
+    if (!record) throw new ContextStoreError(404, "Unknown registered project");
     if (!record.available)
-      throw new ContextStoreError(404, "Registered project is no longer initialized");
-    return record.path;
+      throw new ContextStoreError(
+        404,
+        "Registered project is no longer initialized",
+      );
+    return record;
   }
-  async function getStore(c: Context) {
-    const project = await selection(c);
-    if (!project) throw new ContextStoreError(400, "Select a project to access Context.");
-    const root = projectContextHome(project);
+  async function selection(c: Context) {
+    return (await projectSelection(c))?.path;
+  }
+  async function contextTarget(c: Context) {
+    const project = await projectSelection(c);
+    if (!project)
+      throw new ContextStoreError(400, "Select a project to access Context.");
+    const root = projectContextHome(project.path);
     await safePath(root);
     if (!stores.has(root)) stores.set(root, createContextStore(root));
-    return stores.get(root)!;
+    return { project, store: stores.get(root)! };
+  }
+  async function getStore(c: Context) {
+    return (await contextTarget(c)).store;
+  }
+  async function recordContextWrite(
+    c: Context,
+    path: string,
+    revision: string,
+    body: string,
+  ) {
+    const target = await contextTarget(c);
+    const saved = await target.store.write(path, revision, body);
+    if (saved !== revision)
+      await recordWorkspaceActivity(
+        contextHome,
+        "context-updated",
+        target.project,
+        [basename(path)],
+      );
+    return saved;
   }
   const app = new Hono();
 
@@ -352,33 +384,20 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     const records = await projectRecords(contextHome);
     async function summary(dir?: string) {
       try {
-        const data = await loadWorkspace({
-          home: contextHome,
-          dir,
-          global: !dir,
-        });
-        if (dir && data.project !== dir) return null;
-        const scope = dir ? "project" : "global";
-        return {
-          documents:
-            data.layers.find((layer) => layer.scope === scope)?.entries
-              .length ?? 0,
-          skills: data.skills
-            .filter((skill) => skill.scope === scope)
-            .map((skill) => skill.name),
-        };
+        return await loadWorkspaceSummary(contextHome, dir);
       } catch {
         return null;
       }
     }
-    const [global, ...projects] = await Promise.all([
+    const [activity, global, ...projects] = await Promise.all([
+      recentWorkspaceActivity(contextHome).catch(() => null),
       summary(),
       ...records.map(async (record) => ({
         ...record,
         summary: record.available ? await summary(record.path) : null,
       })),
     ]);
-    return c.json({ global, projects });
+    return c.json({ global, projects, activity });
   });
   async function aiConfig(project?: string, globalProvider?: string) {
     try {
@@ -731,9 +750,12 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       pending.delete(token);
       if (scanSecrets(proposal).length)
         return c.json({ error: "Secret detected." }, 422);
-      const revision = await (
-        await getStore(c)
-      ).write(row.path, row.revision, proposal);
+      const revision = await recordContextWrite(
+        c,
+        row.path,
+        row.revision,
+        proposal,
+      );
       await aiHistory(contextHome, row.id, {
         event: { ...row.event, status: "applied", timestamp: Date.now() },
       });
@@ -1024,11 +1046,15 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     );
     return c.json({ saved: true });
   });
-  async function selectedProject(c: Context) {
-    const project = await selection(c);
+  async function selectedRecord(c: Context) {
+    const project = await projectSelection(c);
     if (!project || !c.req.query("projectId"))
       throw new ContextStoreError(400, "Select a registered project.");
     return project;
+  }
+
+  async function selectedProject(c: Context) {
+    return (await selectedRecord(c)).path;
   }
 
   app.get("/api/projects/skill-sources", async (c) =>
@@ -1041,7 +1067,7 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     "/api/projects/skills/import",
     bodyLimit({ maxSize: maxProjectImportBytes }),
     async (c) => {
-      const project = await selectedProject(c);
+      const project = await selectedRecord(c);
       if (c.req.header("content-type") !== "application/zip")
         return c.json(
           { error: "Choose a ZIP with complete skill packages." },
@@ -1059,18 +1085,27 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
           ? ({ resolution, token } as const)
           : undefined;
       const result = await importSkillArchive(
-        project,
+        project.path,
         new Uint8Array(await c.req.arrayBuffer()),
         review,
       );
-      return "conflicts" in result ? c.json(result) : c.json(result, 201);
+      if ("conflicts" in result) return c.json(result);
+      await recordWorkspaceActivity(
+        contextHome,
+        "skill-imported",
+        project,
+        result.imported.map((path) => basename(path)),
+      );
+      return c.json(result, 201);
     },
   );
   app.post("/api/projects/skill/copy", bodyLimit({ maxSize: 4096 }), async (c) => {
-    const project = await selectedProject(c);
+    const project = await selectedRecord(c);
     const input = await c.req.json().catch(() => null);
     if (typeof input?.name !== "string") throw new ContextStoreError(400, "Choose a destination skill name.");
-    return c.json(await copyManagedSkill(project, getPath(c), input.name), 201);
+    const copied = await copyManagedSkill(project.path, getPath(c), input.name);
+    await recordWorkspaceActivity(contextHome, "skill-imported", project, [basename(copied.path)]);
+    return c.json(copied, 201);
   });
   app.post("/api/projects/skills", bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
     const project = await selectedProject(c);
@@ -1114,25 +1149,74 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       ));
     });
   }
-  app.put("/api/projects/skill/activation", bodyLimit({ maxSize: 4096 }), async (c) => {
-    const project = await selectedProject(c);
-    const input = await c.req.json().catch(() => null);
-    if (typeof input?.enabled !== "boolean") throw new ContextStoreError(400, "Choose whether to activate this skill.");
-    await changeManagedSkillActivation(project, getPath(c), input.enabled, (name, before) =>
-      settings.putRaw(project, false, setSkillActivation(before, name, input.enabled), before),
-    );
-    return c.json({ active: input.enabled });
-  });
-  app.post("/api/projects/skill-sources/preview", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
-    const project = await selectedProject(c);
-    return c.json(await previewProjectSkills(project, await c.req.json().catch(() => null)));
-  });
-  app.put("/api/projects/skill-sources", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
-    const project = await selectedProject(c);
-    const token = c.req.header("If-Match");
-    if (!token) return c.json({ error: "Approve a skill preview first." }, 400);
-    return c.json(await applyProjectSkills(project, await c.req.json().catch(() => null), token));
-  });
+  app.put(
+    "/api/projects/skill/activation",
+    bodyLimit({ maxSize: 4096 }),
+    async (c) => {
+      const project = await selectedRecord(c);
+      const input = await c.req.json().catch(() => null);
+      if (typeof input?.enabled !== "boolean")
+        throw new ContextStoreError(
+          400,
+          "Choose whether to activate this skill.",
+        );
+      const changed = await changeManagedSkillActivation(
+        project.path,
+        getPath(c),
+        input.enabled,
+        (name, before) =>
+          settings.putRaw(
+            project.path,
+            false,
+            setSkillActivation(before, name, input.enabled),
+            before,
+          ),
+      );
+      if (changed)
+        await recordWorkspaceActivity(
+          contextHome,
+          input.enabled ? "skill-activated" : "skill-deactivated",
+          project,
+          [changed],
+        );
+      return c.json({ active: input.enabled });
+    },
+  );
+  app.post(
+    "/api/projects/skill-sources/preview",
+    bodyLimit({ maxSize: 128 * 1024 }),
+    async (c) => {
+      const project = await selectedRecord(c);
+      return c.json(
+        await previewProjectSkills(
+          project.path,
+          await c.req.json().catch(() => null),
+        ),
+      );
+    },
+  );
+  app.put(
+    "/api/projects/skill-sources",
+    bodyLimit({ maxSize: 128 * 1024 }),
+    async (c) => {
+      const project = await selectedRecord(c);
+      const token = c.req.header("If-Match");
+      if (!token)
+        return c.json({ error: "Approve a skill preview first." }, 400);
+      const result = await applyProjectSkills(
+        project.path,
+        await c.req.json().catch(() => null),
+        token,
+      );
+      await recordWorkspaceActivity(
+        contextHome,
+        "skill-imported",
+        project,
+        result.copies.map((copy) => basename(copy.destination)),
+      );
+      return c.json(result);
+    },
+  );
 
   app.post("/api/projects/archive", bodyLimit({ maxSize: 128 * 1024 }), async (c) => {
     if (!c.req.query("projectId"))
@@ -1175,7 +1259,9 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     const data = await c.req.json().catch(() => null);
     if (typeof data?.id !== "string" || (data.folder !== undefined && typeof data.folder !== "string"))
       return c.json({ error: "Document name required." }, 400);
-    const path = await (await getStore(c)).create(data.id, data.folder);
+    const { project, store } = await contextTarget(c);
+    const path = await store.create(data.id, data.folder);
+    await recordWorkspaceActivity(contextHome, "context-created", project, [basename(path)]);
     return c.json({ path }, 201);
   });
   app.post("/api/context-folders", bodyLimit({ maxSize: 8192 }), async (c) => {
@@ -1194,14 +1280,23 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
           typeof input.folder !== "string" ||
           (method === "put" && typeof input.token !== "string"))
         throw new ContextStoreError(400, "Choose and review a Context destination.");
-      return c.json(await (await getStore(c)).moveItem(
+      const { project, store } = await contextTarget(c);
+      const result = await store.moveItem(
         getPath(c), input.folder, input.kind, method === "put" ? input.token : undefined,
-      ));
+      );
+      if (method === "put" && input.kind === "document")
+        await recordWorkspaceActivity(contextHome, "context-updated", project, [basename(result.path)]);
+      return c.json(result);
     });
   }
-  app.post("/api/context/duplicate", async (c) =>
-    c.json({ path: await (await getStore(c)).duplicate(getPath(c)) }, 201),
-  );
+  app.post("/api/context/duplicate", async (c) => {
+    const { project, store } = await contextTarget(c);
+    const path = await store.duplicate(getPath(c));
+    await recordWorkspaceActivity(contextHome, "context-created", project, [
+      basename(path),
+    ]);
+    return c.json({ path }, 201);
+  });
   app.get("/api/context", async (c) => {
     const { body, revision, metadata } = await (
       await getStore(c)
@@ -1211,8 +1306,13 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
   });
 
   app.delete("/api/context", async (c) => {
-    const store = await getStore(c);
-    return c.json({ trashPath: await store.moveToTrash(getPath(c), "document") });
+    const { project, store } = await contextTarget(c);
+    const path = getPath(c);
+    const trashPath = await store.moveToTrash(path, "document");
+    await recordWorkspaceActivity(contextHome, "context-deleted", project, [
+      basename(path),
+    ]);
+    return c.json({ trashPath });
   });
   app.delete("/api/context-folders", async (c) => {
     const store = await getStore(c);
@@ -1232,10 +1332,12 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       const data = await c.req.json().catch(() => null);
       if (typeof data?.name !== "string")
         return c.json({ error: "Context item name required." }, 400);
-      const store = await getStore(c);
-      return c.json({
-        path: await store.renameItem(getPath(c), data.name, kind),
-      });
+      const { project, store } = await contextTarget(c);
+      const before = getPath(c);
+      const path = await store.renameItem(before, data.name, kind);
+      if (kind === "document" && before !== path)
+        await recordWorkspaceActivity(contextHome, "context-updated", project, [basename(path)]);
+      return c.json({ path });
     });
   }
 
@@ -1252,7 +1354,6 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
     const revision = c.req.header("if-match");
     if (!revision) return c.json({ error: "Header If-Match diperlukan." }, 428);
     const path = getPath(c);
-    const store = await getStore(c);
     const data: unknown = await c.req.json().catch(() => null);
     if (
       !data ||
@@ -1263,10 +1364,10 @@ export function createApp(contextHome: string, uiRoot: string, access: Dashboard
       return c.json({ error: "Isi Markdown harus berupa teks." }, 400);
     }
     if (c.req.method === "POST") {
-      const current = await store.readVersion(path, revision);
+      const current = await (await getStore(c)).readVersion(path, revision);
       return c.json({ diff: preview(current.body, data.body) });
     }
-    const savedRevision = await store.write(path, revision, data.body);
+    const savedRevision = await recordContextWrite(c, path, revision, data.body);
     c.header("ETag", savedRevision);
     return c.json({ revision: savedRevision });
   });

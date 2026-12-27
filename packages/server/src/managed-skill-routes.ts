@@ -6,6 +6,7 @@ import {
   ContextStoreError,
   agentSourceLibrary,
   applyManagedImport,
+  recordWorkspaceActivity,
   archiveSkillCandidates,
   changeMySkill,
   createMySkill,
@@ -63,7 +64,6 @@ export function managedSkillRoutes(home: string) {
   const agentSources = agentSourceLibrary(home);
   const registry = discoverRegistry(home);
   const registryPackage = registryPackagePreview(registry);
-  const validation = new Map();
   const inventories = new Map<string, Map<string, { id: string }>>();
   const jsonLimit = bodyLimit({ maxSize: 3 * 1024 * 1024 });
   let current:
@@ -88,7 +88,7 @@ export function managedSkillRoutes(home: string) {
   api.get("/discover", async (c) => {
     const { status, search } = await registry.open();
     const inventory = search
-      ? await inventoryManagedSkills(home, validation).catch(() => undefined)
+      ? await inventoryManagedSkills(home).catch(() => undefined)
       : undefined;
     return c.json({ status, results: search?.browse(c.req.query(), inventory) });
   });
@@ -139,7 +139,7 @@ export function managedSkillRoutes(home: string) {
   });
 
   api.get("/", async (c) => {
-    const rows = await inventoryManagedSkills(home, validation);
+    const rows = await inventoryManagedSkills(home);
     return c.json(
       c.req.query("view") === "index" ? indexInventory(rows) : rows,
     );
@@ -320,46 +320,6 @@ export function managedSkillRoutes(home: string) {
     return c.json(
       await organizeMySkill(home, input.name, organization(input.organization)),
     );
-  });
-  api.post("/validate", jsonLimit, async (c) => {
-    const input = await c.req.json().catch(() => null);
-    if (
-      !Array.isArray(input?.names) ||
-      input.names.length > 5000 ||
-      input.names.some((name: unknown) => typeof name !== "string")
-    )
-      bad();
-    const rows = await inventoryManagedSkills(home, validation);
-    const results = [];
-    for (const name of new Set<string>(input.names)) {
-      const row = rows.find((item) => item.name === name);
-      try {
-        if (!row || !("fingerprint" in row))
-          throw new ContextStoreError(
-            422,
-            row?.issues[0]?.message ?? "Package is missing.",
-          );
-        const data = await readMySkill(home, name);
-        validation.set(name, {
-          fingerprint: row.fingerprint,
-          validation: {
-            ...data.validation,
-            skill: data.validation.skill && {
-              ...data.validation.skill,
-              body: "",
-            },
-          },
-        });
-        results.push({ name, status: data.validation.status });
-      } catch (error) {
-        results.push({
-          name,
-          status: "failed",
-          error: (error as Error).message,
-        });
-      }
-    }
-    return c.json(results);
   });
   for (const method of ["post", "put"] as const) {
     api[method]("/package", jsonLimit, async (c) => {
@@ -565,14 +525,21 @@ export function managedSkillRoutes(home: string) {
         : session.folder
           ? await folderSkillCandidates(session.folder)
           : session.candidates;
-      return c.json(
-        await applyManagedImport(
-          home,
-          candidates,
-          input.decisions,
-          input.token,
-        ),
+      const results = await applyManagedImport(
+        home,
+        candidates,
+        input.decisions,
+        input.token,
       );
+      await recordWorkspaceActivity(
+        home,
+        "skill-imported",
+        undefined,
+        results
+          .filter((item) => item.status === "completed")
+          .map((item) => item.name),
+      );
+      return c.json(results);
     } finally {
       importBusy = false;
     }

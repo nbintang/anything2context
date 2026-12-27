@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -10,18 +10,31 @@ import {
 } from "@anything2context/core";
 import { snapshot, validateSnapshot } from "./catalog.ts";
 import { crawl, discover, sourcesSchema, stateSchema } from "./crawler.ts";
+import { curatedCatalog } from "./curated.ts";
 import { defaults, github } from "./github.ts";
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));
 }
 
-async function atomic(path: string, content: string) {
+async function atomic(path: string, content: string, immutable = false) {
   await mkdir(dirname(path), { recursive: true });
   const temp = path + ".tmp-" + randomUUID();
   try {
     await writeFile(temp, content, { flag: "wx" });
-    await rename(temp, path);
+    if (!immutable) {
+      await rename(temp, path);
+    } else {
+      try {
+        await link(temp, path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        if (!(await readFile(path)).equals(Buffer.from(content)))
+          throw new Error(
+            "Conflicting content-addressed registry artifact: " + path,
+          );
+      }
+    }
   } finally {
     await rm(temp, { force: true });
   }
@@ -38,6 +51,7 @@ async function main() {
       output: { type: "string", default: ".registry-data" },
       sources: { type: "string", default: "sources/sources.json" },
       limits: { type: "string" },
+      baseline: { type: "string", default: "sources/initial-catalog.json" },
       full: { type: "boolean" },
       discover: { type: "boolean" },
       "skip-discovery": { type: "boolean" },
@@ -74,14 +88,18 @@ async function main() {
     console.log(json(checked.statistics).trim());
     return;
   }
-  if (command !== "run" && command !== "discover")
+  if (command !== "run" && command !== "discover" && command !== "publish")
     throw new Error("Unknown registry command.");
-  const previous = stateSchema.parse(
-    await readJson(statePath).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-      return { schema_version: 1, sources: [], nextDiscovery: 0 };
-    }),
-  );
+  const empty = { schema_version: 1 as const, sources: [], nextDiscovery: 0 };
+  const previous =
+    command === "publish"
+      ? empty
+      : stateSchema.parse(
+          await readJson(statePath).catch((error) => {
+            if (error.code !== "ENOENT") throw error;
+            return { schema_version: 1, sources: [], nextDiscovery: 0 };
+          }),
+        );
   const limitFields = Object.fromEntries(
     Object.entries(defaults).map(([key, value]) => [
       key,
@@ -95,6 +113,9 @@ async function main() {
   const limitsSchema = z.strictObject(limitFields);
   const limits = limitsSchema.parse({
     ...defaults,
+    ...(command === "publish"
+      ? { durationMs: 360_000, bytes: 512 * 1024 * 1024 }
+      : {}),
     ...(values.limits
       ? z.record(z.string(), z.unknown()).parse(JSON.parse(values.limits))
       : {}),
@@ -103,6 +124,28 @@ async function main() {
     throw new Error("Discovery page size exceeds GitHub's limit.");
   const api = github(limits, { token: process.env.GITHUB_TOKEN });
   const now = new Date().toISOString();
+  if (command === "publish") {
+    const baseline = catalogSchema.parse(await readJson(values.baseline));
+    const entries = await curatedCatalog(
+      config,
+      baseline.skills,
+      api,
+      limits,
+      now,
+    );
+    const { catalog, manifest } = snapshot(entries, now);
+    validateSnapshot(manifest, Buffer.from(catalog));
+    await atomic(publicPath(manifest.artifacts[0].path), catalog, true);
+    await atomic(publicPath("checksums.json"), json(manifest.artifacts));
+    await atomic(manifestPath, json(manifest));
+    console.log(
+      json({
+        ...manifest.statistics,
+        catalogVersion: manifest.catalogVersion,
+      }).trim(),
+    );
+    return;
+  }
   const discovery = await discover(
     config,
     previous,
@@ -151,7 +194,7 @@ async function main() {
     registryManifestSchema.safeParse(prior).data?.catalogVersion !==
     manifest.catalogVersion
   ) {
-    await atomic(publicPath(manifest.artifacts[0].path), catalog);
+    await atomic(publicPath(manifest.artifacts[0].path), catalog, true);
     await atomic(publicPath("checksums.json"), json(manifest.artifacts));
     await atomic(manifestPath, json(manifest));
   }

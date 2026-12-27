@@ -1,6 +1,8 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   initialize,
+  findRegisteredProject,
+  recordWorkspaceActivity,
   projectContextHome,
   registerProject,
   resolveContextHome,
@@ -21,8 +23,17 @@ export async function runInit(
     ? home
     : projectContextHome(resolve(options.dir ?? process.cwd()));
   const created = await initialize(root, options.global ? "global" : "project");
-  if (!options.global)
-    await registerProject(home, resolve(options.dir ?? process.cwd()));
+  if (!options.global) {
+    const path = await registerProject(
+      home,
+      resolve(options.dir ?? process.cwd()),
+    );
+    if (created.includes(join(root, "config.yaml"))) {
+      const project = await findRegisteredProject(home, { path });
+      if (project)
+        await recordWorkspaceActivity(home, "project-initialized", project);
+    }
+  }
   io.stdout(
     created.length
       ? `Dibuat:\n${created.join("\n")}\n`

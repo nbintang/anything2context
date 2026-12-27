@@ -1573,6 +1573,9 @@ export async function changeManagedSkillActivation(
     }
     if (enabled || config.skills[identity]?.enabled)
       await persist(identity, source);
+    return (config.skills[identity]?.enabled === true) !== enabled
+      ? identity
+      : undefined;
   });
 }
 

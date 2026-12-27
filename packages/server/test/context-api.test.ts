@@ -384,6 +384,18 @@ it("serves the frontend and lists only files inside the context home", async () 
   expect(response.headers.get("cache-control")).toBe("no-store");
 });
 
+it("reports unreadable Context with a file-open error", async () => {
+  const malformed = "---\ntype: context\n---\n# Draft\n";
+  await writeFile(document, malformed);
+
+  const response = await app.request(endpoint);
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({
+    error: "Dokumen tidak bisa dibuka. Periksa encoding UTF-8 dan format frontmatter.",
+  });
+  expect(await readFile(document, "utf8")).toBe(malformed);
+});
+
 it("previews without writing and preserves frontmatter bytes on save", async () => {
   const revision = (await app.request(endpoint)).headers.get("etag")!;
   const body = "\n# Edited\n";
@@ -503,6 +515,139 @@ it("initializes, renames and forgets a project without removing its files", asyn
   expect(
     await readFile(join(path, ".a2c", "config.yaml"), "utf8"),
   ).toContain("schema_version");
+});
+
+it("summarizes registered context and skills without resolving project profiles", async () => {
+  const contextRoot = join(project, ".a2c");
+  const second = join(project, "second");
+  await initialize(join(second, ".a2c"), "project");
+  await registerProject(localHome, second);
+  const manifest =
+    "---\nname: example\ndescription: Example skill\n---\n# Example\n";
+  const locations = [
+    join(project, ".agents", "skills", "example"),
+    join(second, ".agents", "skills", "example"),
+    join(localHome, "skills", "example"),
+  ];
+  for (const folder of locations) {
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "SKILL.md"), manifest);
+  }
+  await writeFile(join(contextRoot, "SKILL.md"), manifest);
+  await writeFile(
+    join(contextRoot, "profile.local.yaml"),
+    "schema_version: 1\nprofile: unknown\n",
+  );
+  await mkdir(join(contextRoot, "templates"));
+  await writeFile(join(contextRoot, "templates", "draft.md"), "# Template");
+  await writeFile(join(localHome, "global.md"), "# Global context");
+
+  const records = await projectRecords(localHome);
+  const response = await app.request(host + "/api/overview");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    global: { documents: 1, skills: ["example"] },
+    activity: [],
+    projects: records.map((record, index) => ({
+      ...record,
+      summary: { documents: index === 0 ? 2 : 1, skills: ["example"] },
+    })),
+  });
+});
+
+it("records completed workspace operations across server restarts", async () => {
+  const [record] = await projectRecords(localHome);
+  const query = new URLSearchParams({ projectId: record!.id });
+  const request = (
+    route: string,
+    method: string,
+    body?: unknown,
+    revision?: string,
+  ) =>
+    app.request(`${host}/api/${route}?${query}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(revision ? { "If-Match": revision } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  expect(
+    (await request("contexts", "POST", { id: "activity-note" })).status,
+  ).toBe(201);
+  query.set("path", "activity-note.md");
+  const current = await request("context", "GET");
+  const revision = current.headers.get("ETag")!;
+  const updated = await request(
+    "context",
+    "PUT",
+    { body: "# Updated" },
+    revision,
+  );
+  expect(updated.status).toBe(200);
+  const latest = updated.headers.get("ETag")!;
+  expect(
+    (await request("context", "PUT", { body: "# Updated" }, latest)).status,
+  ).toBe(200);
+  expect(
+    (await request("context", "PUT", { body: "# Stale" }, revision)).status,
+  ).toBe(412);
+  expect((await request("context", "DELETE")).status).toBe(200);
+  expect((await request("context", "DELETE")).status).toBe(404);
+
+  const skill = ".agents/skills/activity";
+  const archive = archiveBytes({
+    [skill + "/SKILL.md"]:
+      "---\nname: activity\ndescription: Example skill\n---\n",
+  });
+  const importSkill = () =>
+    app.request(`${host}/api/projects/skills/import?${query}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: Uint8Array.from(archive),
+    });
+  expect((await importSkill()).status).toBe(201);
+  expect((await importSkill()).status).toBe(200);
+  query.set("path", skill);
+  const activation = "projects/skill/activation";
+  expect((await request(activation, "PUT", { enabled: true })).status).toBe(
+    200,
+  );
+
+  const restarted = createApp(localHome, join(project, "ui"));
+  const activity = async () =>
+    (await (await restarted.request(host + "/api/overview")).json()).activity;
+  expect(await activity()).toMatchObject([
+    {
+      kind: "skill-activated",
+      subject: "activity",
+      project: { id: record!.id, name: record!.name },
+    },
+    { kind: "skill-imported", subject: "activity" },
+    { kind: "context-deleted", subject: "activity-note.md" },
+    { kind: "context-updated", subject: "activity-note.md" },
+    { kind: "context-created", subject: "activity-note.md" },
+  ]);
+  expect((await request(activation, "PUT", { enabled: true })).status).toBe(
+    200,
+  );
+  expect((await request(activation, "PUT", { enabled: false })).status).toBe(
+    200,
+  );
+  expect((await request(activation, "PUT", { enabled: false })).status).toBe(
+    200,
+  );
+  const events = await activity();
+  expect(events.map((event: { kind: string }) => event.kind)).toEqual([
+    "skill-deactivated",
+    "skill-activated",
+    "skill-imported",
+    "context-deleted",
+    "context-updated",
+  ]);
+  expect(events[0].project).toEqual({ id: record!.id, name: record!.name });
+  expect(events[0].timestamp).toBeGreaterThan(0);
 });
 
 it("formats new Context names and protects project scope, paths, and existing files", async () => {
@@ -705,10 +850,12 @@ it("requires a reviewed skill ZIP before overwriting or keeping both", async () 
 it("imports a Markdown ZIP through the local API and makes its context available", async () => {
   const home = join(project, "import-home");
   const server = createApp(home, join(project, "ui"));
-  const url = host + "/api/projects/import?name=Imported%20Project";
+  const url = host + "/api/projects/import?name=Imported%20Project&mode=both";
   const archive = archiveBytes({
     ".a2c/context/notes.md": prefix + "\n# Imported notes\n",
     "README.md": "# Imported readme",
+    ".agents/skills/example/SKILL.md":
+      "---\nname: example\ndescription: Example skill\n---\n",
   });
   const request = (origin: string) =>
     server.request(url, {
@@ -730,6 +877,15 @@ it("imports a Markdown ZIP through the local API and makes its context available
       }),
   );
   expect((await context.json()).body).toContain("# Imported notes");
+  const overview = await (await server.request(host + "/api/overview")).json();
+  expect(overview.activity).toMatchObject([
+    {
+      kind: "skill-imported",
+      subject: "example",
+      project: { id: imported.id },
+    },
+    { kind: "project-initialized", project: { id: imported.id } },
+  ]);
 });
 
 it("binds AI approval to a project revision and writes only after diff review", async () => {

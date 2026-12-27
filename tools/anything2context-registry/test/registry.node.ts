@@ -1,4 +1,7 @@
 import { zipSync } from "fflate";
+import { readFile } from "node:fs/promises";
+import { catalogSchema } from "@anything2context/core";
+import { curatedCatalog } from "../src/curated.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readSkillZip } from "@anything2context/core/skill-zip";
@@ -348,18 +351,37 @@ test("archive limits and internal REST budgets leave GitHub rate-limit counters 
 
 test("manifest-only extraction still validates paths and accounts for supporting files", () => {
   const text = Buffer.from("archive fixture");
-  const options = { skipExcluded: true, inflate: (path: string) => path.endsWith("/SKILL.md") };
+  const options = {
+    skipExcluded: true,
+    inflate: (path: string) => path.endsWith("/SKILL.md"),
+  };
   const archive = zipSync({ "root/SKILL.md": text, "root/asset.txt": text });
   const zip = readSkillZip(archive, options);
   assert.equal(zip.files.get("root/asset.txt")?.size, text.byteLength);
   assert.deepEqual([...zip.contents.keys()], ["root/SKILL.md"]);
-  assert.throws(() => readSkillZip(archive, { ...options, maxBytes: text.byteLength }), /after extraction/);
-  assert.throws(() => readSkillZip(
-    zipSync({ "root/SKILL.md": text, "root/../outside.txt": text }), options,
-  ), /unsafe path/);
-  assert.throws(() => readSkillZip(
-    zipSync({ "root/SKILL.md": text, "root/link": [text, { attrs: 0o120777 << 16 }] }), options,
-  ), /unsupported file type/);
+  assert.throws(
+    () => readSkillZip(archive, { ...options, maxBytes: text.byteLength }),
+    /after extraction/,
+  );
+  assert.throws(
+    () =>
+      readSkillZip(
+        zipSync({ "root/SKILL.md": text, "root/../outside.txt": text }),
+        options,
+      ),
+    /unsafe path/,
+  );
+  assert.throws(
+    () =>
+      readSkillZip(
+        zipSync({
+          "root/SKILL.md": text,
+          "root/link": [text, { attrs: 0o120777 << 16 }],
+        }),
+        options,
+      ),
+    /unsupported file type/,
+  );
 });
 
 test("GitHub backs off on rate limits, retries temporary responses and restricts redirects", async () => {
@@ -391,5 +413,64 @@ test("GitHub backs off on rate limits, retries temporary responses and restricts
   await assert.rejects(
     redirect.get("/repos/owner/repo", 128),
     /Unsupported GitHub redirect/,
+  );
+});
+
+test("the approved source set covers the reproducible baseline", async () => {
+  const config = sourcesSchema.parse(
+    JSON.parse(await readFile("sources/sources.json", "utf8")),
+  );
+  const raw = await readFile("sources/initial-catalog.json", "utf8");
+  const baseline = catalogSchema.parse(JSON.parse(raw));
+  assert.deepEqual(
+    config.seeds,
+    [...new Set(baseline.skills.map(({ source }) => source.repository))].sort(),
+  );
+  assert.deepEqual(snapshot(baseline.skills, now).manifest.statistics, {
+    skills: 221,
+    repositories: 9,
+    categories: 13,
+  });
+  assert.equal(snapshot(baseline.skills, now).catalog, raw);
+});
+
+test("curated crawls verify the pinned catalog and fail closed on drift or partial results", async () => {
+  const data = fixture();
+  const { state } = await discover(
+    config,
+    empty,
+    data.api(),
+    data.limits,
+    now,
+    false,
+  );
+  const initial = await crawl(
+    config,
+    state,
+    data.api(),
+    data.limits,
+    now,
+    false,
+  );
+  const skills = initial.state.sources[0]!.skills;
+  data.requests.length = 0;
+  assert.deepEqual(
+    await curatedCatalog(config, skills, data.api(), data.limits, now),
+    skills,
+  );
+  assert.ok(data.requests.some((url) => url.endsWith("/zipball/" + commit)));
+  assert.ok(
+    !data.requests.some(
+      (url) => url.includes("/heads/") || url.startsWith("/search/"),
+    ),
+  );
+  await assert.rejects(
+    curatedCatalog(config, skills.slice(1), data.api(), data.limits, now),
+    /differs from baseline/,
+  );
+  data.fail(404);
+  await assert.rejects(
+    curatedCatalog(config, skills, data.api(), data.limits, now),
+    /owner\/repo/,
   );
 });

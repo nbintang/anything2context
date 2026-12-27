@@ -1,18 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import type { WorkspaceActivity } from "@anything2context/core";
+import { RecentActivity } from "./RecentActivity";
 import {
-  ArrowUpRight,
   BookOpen,
   Boxes,
   FilePlus,
   FileText,
   Folder,
   FolderOpen,
-  FolderPlus,
   RefreshCw,
   Settings2,
 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +40,7 @@ interface Summary {
   skills: string[];
 }
 interface OverviewData {
+  activity: WorkspaceActivity[] | null;
   global: Summary | null;
   projects: (ProjectRecord & { summary: Summary | null })[];
 }
@@ -97,76 +98,119 @@ export function EmptyPanel({
   );
 }
 
-export function WorkspaceOverview(
-  props: ProjectControls & {
-    records: ProjectRecord[];
-    refreshKey: number;
-    activeId: string;
-    add: () => void;
-  },
-) {
-  const { records, navigate, add, activeId } = props;
-  const result = useResource<OverviewData>(api("overview"), props.refreshKey);
-  const info = result.data;
-  const summaries = info
-    ? [info.global, ...info.projects.map((p) => p.summary)].filter(
-        (summary) => summary !== null,
-      )
-    : [];
-  const complete =
-    info && info.global && info.projects.every((project) => project.summary);
-  const stats = [
-    { label: "Registered projects", value: records.length, icon: Folder },
-    {
-      label: "Context documents",
-      value: complete
-        ? info.projects.reduce((sum, item) => sum + (item.summary?.documents ?? 0), 0)
-        : undefined,
-      icon: FileText,
-    },
-    {
-      label: "Discovered skills",
-      value: complete
-        ? new Set(summaries.flatMap((item) => item.skills)).size
-        : undefined,
-      icon: Boxes,
-    },
+const overviewMetrics = [
+  { label: "Projects", icon: Folder },
+  { label: "Context documents", icon: FileText },
+  { label: "Skills", icon: Boxes },
+];
+
+export function WorkspaceOverview({
+  records,
+  registryLoading,
+  registryError,
+  retryRegistry,
+  refreshKey,
+  refresh,
+  ...controls
+}: ProjectControls & {
+  records: ProjectRecord[];
+  registryLoading: boolean;
+  registryError: string;
+  retryRegistry: () => void;
+  refreshKey: number;
+  refresh: () => void;
+}) {
+  const { data, error } = useResource<OverviewData>(
+    !registryLoading && !registryError ? api("overview") : undefined,
+    refreshKey,
+  );
+  const loading =
+    registryLoading ||
+    (records.length > 0 && !registryError && !data && !error);
+  const byId = new Map(data?.projects.map((project) => [project.id, project]));
+  const summaries = records.map((record) => {
+    const project = byId.get(record.id);
+    return project?.path === record.path &&
+      project.available === record.available
+      ? project.summary
+      : null;
+  });
+  const complete = summaries.every((summary) => summary !== null);
+  const totals = [
+    records.length,
+    complete
+      ? summaries.reduce((sum, summary) => sum + summary.documents, 0)
+      : undefined,
+    complete && data?.global
+      ? new Set(
+          [data.global, ...summaries].flatMap((summary) => summary.skills),
+        ).size
+      : undefined,
   ];
+  const failed =
+    error ||
+    (data &&
+      records.length > 0 &&
+      (!data.global ||
+        records.some(
+          (record, index) => record.available && !summaries[index],
+        )));
+  if (registryError && !registryLoading) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <InlineError>Could not load projects. {registryError}</InlineError>
+        <Retry action={retryRegistry} />
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-7">
-      {result.error && <InlineError>{result.error}</InlineError>}
-      {records.length > 0 && (
+    <div className="flex flex-col gap-6" aria-busy={loading}>
+      {loading && (
+        <span role="status" className="sr-only">
+          Loading overview
+        </span>
+      )}
+      {failed && (
+        <div className="flex flex-col items-start gap-3">
+          <InlineError>
+            Could not load all workspace counts. {error}
+          </InlineError>
+          <Retry action={refresh} />
+        </div>
+      )}
+      {(loading || records.length > 0) && (
         <div
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+          role="group"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
           aria-label="Workspace statistics"
         >
-          {stats.map(({ label, value, icon: Icon }) => (
-            <Card key={label} size="sm" className="gap-3">
-              <CardHeader className="flex flex-row items-center justify-between gap-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">
-                  {label}
-                </CardTitle>
-                <Icon
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-              </CardHeader>
-              <CardContent>
-                {value === undefined && !info ? (
-                  <Skeleton className="h-7 w-10" />
-                ) : (
-                  <p
-                    className="text-2xl font-semibold tabular-nums tracking-tight"
-                    title={
-                      value === undefined
-                        ? "One or more scopes could not be read"
-                        : undefined
-                    }
-                  >
-                    {value ?? "—"}
-                  </p>
-                )}
-              </CardContent>
+          {overviewMetrics.map(({ label, icon: Icon }, index) => (
+            <Card
+              key={label}
+              size="sm"
+              className="flex-row items-center gap-3 px-3 sm:px-4"
+            >
+              <span className="project-icon text-primary">
+                <Icon aria-hidden="true" />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <CardHeader className="px-0">
+                  <CardTitle className="text-muted-foreground">
+                    {label}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-0">
+                  {loading && (registryLoading || index > 0) ? (
+                    <Skeleton className="h-7 w-10" />
+                  ) : (
+                    <p className="text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                      {totals[index] ?? (
+                        <span aria-label="Count unavailable">—</span>
+                      )}
+                    </p>
+                  )}
+                </CardContent>
+              </div>
             </Card>
           ))}
         </div>
@@ -176,104 +220,73 @@ export function WorkspaceOverview(
         aria-labelledby="projects-heading"
       >
         <h2 id="projects-heading" className="text-base font-semibold">
-          Your Projects
+          Your projects
         </h2>
-        {records.length ? (
-          <div className="divide-y rounded-lg border bg-card">
-            {records.map((record) => {
-              const detail = info?.projects.find(
-                (project) =>
-                  project.id === record.id && project.path === record.path,
-              )?.summary;
-              return (
-                <ProjectMenu key={record.id} {...props} record={record}>
-                  {(row, trigger) => <article
-                    {...row}
-                    className="grid min-w-0 gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                  >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="project-icon">
-                      <Folder aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+        {registryLoading ? (
+          <Card className="gap-4 px-4">
+            <Skeleton className="h-10 w-52 max-w-full" />
+            <Skeleton className="h-10 w-44 max-w-full" />
+          </Card>
+        ) : records.length ? (
+          <Card className="gap-0 py-0">
+            <CardContent className="divide-y px-0">
+              {records.map((record, index) => {
+                const detail = summaries[index];
+                return (
+                  <ProjectMenu key={record.id} {...controls} record={record}>
+                    {(row, trigger) => (
+                      <article
+                        {...row}
+                        className="relative flex min-w-0 items-center pr-3 hover:bg-muted/40 focus-within:bg-muted/40"
+                      >
                         <Link
-                          {...workspaceLink({ id: record.id, page: "overview" })}
-                          className={buttonVariants({ variant: "link", size: "sm", className: "h-auto p-0" })}
+                          {...workspaceLink({
+                            id: record.id,
+                            page: "overview",
+                          })}
+                          aria-label={record.name}
+                          className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3.5 outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                         >
-                          {record.name}
-                        </Link>
-                        <Badge
-                          variant={record.available ? "secondary" : "outline"}
-                        >
-                          {record.available ? "Initialized" : "Unavailable"}
-                        </Badge>
-                        {record.available && record.id === activeId && (
-                          <Badge variant="outline">Last opened</Badge>
-                        )}
-                      </div>
-                      <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                        {record.path}
-                      </p>
-                      {detail && (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="text-xs text-muted-foreground">
-                            {detail.documents}{" "}
-                            {detail.documents === 1 ? "document" : "documents"}
+                          <span className="project-icon">
+                            <Folder aria-hidden="true" />
                           </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 sm:justify-end">
-                    <Link
-                      {...workspaceLink({ id: record.id, page: "overview" })}
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    >
-                      Open Project
-                      <ArrowUpRight data-icon="inline-end" />
-                    </Link>
-                    {trigger}
-                  </div>
-                </article>}
-                </ProjectMenu>
-              );
-            })}
-          </div>
+                          <div className="grid min-w-0 flex-1 gap-x-5 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                            <span className="break-words text-sm font-medium">
+                              {record.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground sm:col-start-2 sm:row-start-1">
+                              {record.available ? "Initialized" : "Unavailable"}
+                            </span>
+                            <div className="text-xs text-muted-foreground">
+                              {detail ? (
+                                `${detail.documents} ${detail.documents === 1 ? "document" : "documents"}`
+                              ) : loading ? (
+                                <Skeleton className="h-4 w-20" />
+                              ) : (
+                                "Document count unavailable"
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                        <div className="relative">{trigger}</div>
+                      </article>
+                    )}
+                  </ProjectMenu>
+                );
+              })}
+            </CardContent>
+          </Card>
         ) : (
-          <EmptyPanel
-            title="Add your first project"
-            action={
-              <Button onClick={add}>
-                <FolderPlus data-icon="inline-start" />
-                Add Project
-              </Button>
-            }
-          >
-            An Anything2Context project connects a local directory to its context
-            documents, profiles, and skills.
+          <EmptyPanel title="No projects registered">
+            Add a project to see its context documents and skills.
           </EmptyPanel>
         )}
       </section>
-      <section className="flex flex-col gap-3" aria-labelledby="quick-heading">
-        <h2 className="text-base font-semibold" id="quick-heading">
-          Quick Actions
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={add}>
-            <FolderPlus data-icon="inline-start" />
-            Add Project
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate({ id: "", page: "skills" })}
-          >
-            <Boxes data-icon="inline-start" />
-            Browse Skills
-          </Button>
-        </div>
-      </section>
+      <RecentActivity
+        events={data?.activity ?? []}
+        loading={!data && !error}
+        unavailable={Boolean(error) || data?.activity === null}
+      />
     </div>
   );
 }

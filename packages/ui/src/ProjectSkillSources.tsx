@@ -128,7 +128,7 @@ export function ProjectSkillSources({ id, saved }: { id: string; saved: () => vo
                     </div>
                     <code className="break-all text-xs">{source.path}</code>
                     <span className="text-xs text-muted-foreground">
-                      {found.length} valid · {inventory.invalid.filter(item => item.source === source.path).length} invalid · {found.filter(item => item.status === "identical duplicate").length} duplicates · {found.filter(item => item.status === "conflicting").length} conflicts
+                      {found.length} packages · {found.filter(item => item.status === "identical duplicate").length} duplicates · {found.filter(item => item.status === "conflicting").length} conflicts
                     </span>
                     {source.error && <span className="text-sm text-destructive">{source.error}</span>}
                   </li>

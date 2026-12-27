@@ -73,7 +73,6 @@ interface SkillRow {
   category?: string;
   tags?: string[];
   favorite?: boolean;
-  status: string;
   modified?: string;
   added?: string;
   fileCount?: number;
@@ -81,19 +80,10 @@ interface SkillRow {
   version?: unknown;
   license?: unknown;
   classification?: string;
-  issues: { message: string }[];
   origin?: { type: string; source?: string; path?: string };
 }
 
-type SkillIndexRow = Omit<SkillRow, "issues"> & { snapshot: string };
-
-const statuses = {
-  all: "Total",
-  valid: "Valid",
-  warning: "Warnings",
-  invalid: "Invalid",
-  "not validated": "Not validated",
-};
+type SkillIndexRow = SkillRow & { snapshot: string };
 
 export function MySkills({
   open,
@@ -112,7 +102,6 @@ export function MySkills({
   const [scope, setScope] = useState("all");
   const [preview, setPreview] = useState<SkillRow>();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("");
   const [origin, setOrigin] = useState("");
   const [tag, setTag] = useState("");
@@ -177,7 +166,6 @@ export function MySkills({
     (row) =>
       (filterScope === "all" ||
         (filterScope === "project" ? row.projectId : !row.projectId)) &&
-      (status === "all" || row.status === status) &&
       (!origin || origin === originOf(row)) &&
       (!category || row.category === category) &&
       (!tag || row.tags?.includes(tag)) &&
@@ -246,20 +234,6 @@ export function MySkills({
       setBusy(false);
     }
   }
-  function validate(names: string[]) {
-    void run(async () => {
-      const result = await contextRequest<
-        { name: string; status: string; error?: string }[]
-      >(managedApi("/validate"), json("POST", { names }));
-      const failures = result.filter((item) => item.error);
-      if (failures.length)
-        setError(
-          failures.map((item) => item.name + " · " + item.error).join("\n"),
-        );
-      setNotice("Checked " + (result.length - failures.length) + " packages.");
-      reload();
-    });
-  }
   function download(names?: string[]) {
     setExporting({ names });
   }
@@ -276,7 +250,7 @@ export function MySkills({
         omitted
           ? "ZIP downloaded. " +
               omitted +
-              " private, invalid, or unsafe packages omitted."
+              " packages omitted."
           : "ZIP downloaded.",
       );
     });
@@ -316,7 +290,6 @@ export function MySkills({
       rename: { run: () => begin("rename", [row]), disabled: busy },
       duplicate: { run: () => begin("duplicate", [row]), disabled: busy },
       copyPath: { run: copyResourcePath(row.name, report) },
-      validate: { run: () => validate([row.name]), disabled: busy },
       exportZip: { run: () => download([row.name]), disabled: busy },
       trash: { run: () => begin("trash", [row]), disabled: busy },
     };
@@ -342,23 +315,14 @@ export function MySkills({
               Import
             </Button>
           </ButtonGroup>
-          <ButtonGroup aria-label="Managed skill actions">
-            <Button
-              variant="outline"
-              disabled={busy || !managed.length}
-              onClick={() => download()}
-            >
-              <Download data-icon="inline-start" />
-              Export Managed
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy || !managed.length}
-              onClick={() => validate(managed.map((row) => row.name))}
-            >
-              Validate Managed
-            </Button>
-          </ButtonGroup>
+          <Button
+            variant="outline"
+            disabled={busy || !managed.length}
+            onClick={() => download()}
+          >
+            <Download data-icon="inline-start" />
+            Export Managed
+          </Button>
           <ButtonGroup aria-label="Library controls">
             <Button variant="outline" onClick={() => setTrashOpen(!trashOpen)}>
               {trashOpen ? "Close Trash" : "Trash"}
@@ -418,28 +382,6 @@ export function MySkills({
           </CardContent>
         </Card>
       )}
-      {loaded && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Object.entries(statuses)
-            .slice(0, 4)
-            .map(([key, label]) => (
-              <Button
-                key={key}
-                variant={status === key ? "secondary" : "outline"}
-                className="h-auto min-h-20 flex-col items-start justify-center gap-1 px-4"
-                aria-pressed={status === key}
-                onClick={() => setStatus(key)}
-              >
-                <span className="text-xs text-muted-foreground">{label}</span>
-                <span className="text-2xl font-semibold tabular-nums">
-                  {key === "all"
-                    ? rows.length
-                    : rows.filter((row) => row.status === key).length}
-                </span>
-              </Button>
-            ))}
-        </div>
-      )}
       <div
         role="group"
         aria-label="My Skills toolbar"
@@ -467,29 +409,18 @@ export function MySkills({
             </InputGroupAddon>
           )}
         </InputGroup>
-        <ButtonGroup aria-label="Skill scope and status">
-          {hasProjects && hasGlobal && (
-            <SkillFilterSelect
-              label="Skill scope"
-              value={scope}
-              onChange={setScope}
-              items={[
-                { value: "all", label: "All scopes" },
-                { value: "global", label: "Global" },
-                { value: "project", label: "Project" },
-              ]}
-            />
-          )}
+        {hasProjects && hasGlobal && (
           <SkillFilterSelect
-            label="Status filter"
-            value={status}
-            onChange={setStatus}
-            items={Object.entries(statuses).map(([value, label]) => ({
-              value,
-              label: value === "all" ? "All statuses" : label,
-            }))}
+            label="Skill scope"
+            value={scope}
+            onChange={setScope}
+            items={[
+              { value: "all", label: "All scopes" },
+              { value: "global", label: "Global" },
+              { value: "project", label: "Project" },
+            ]}
           />
-        </ButtonGroup>
+        )}
         {(
           [
             [origins, "Origin", origin, setOrigin],
@@ -629,24 +560,14 @@ export function MySkills({
                   >
                     Clear Selection
                   </Button>
-                  <ButtonGroup aria-label="Selected skill actions">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => validate(chosen.map((row) => row.name))}
-                    >
-                      Validate Selected
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => download(chosen.map((row) => row.name))}
-                    >
-                      Export Selected
-                    </Button>
-                  </ButtonGroup>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => download(chosen.map((row) => row.name))}
+                  >
+                    Export Selected
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -668,7 +589,6 @@ export function MySkills({
                 projectInventory.data?.rows[0]?.snapshot,
                 search,
                 scope,
-                status,
                 origin,
                 category,
                 tag,
@@ -704,18 +624,6 @@ export function MySkills({
                       >
                         {row.name}
                       </Button>
-                      <Badge
-                        variant={
-                          row.status === "invalid"
-                            ? "destructive"
-                            : row.status === "valid"
-                              ? "secondary"
-                              : "outline"
-                        }
-                      >
-                        {statuses[row.status as keyof typeof statuses] ??
-                          row.status}
-                      </Badge>
                       {row.favorite && (
                         <Badge variant="outline">Favorite</Badge>
                       )}
@@ -742,11 +650,6 @@ export function MySkills({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {row.issues[0] && (
-                      <p className="break-words text-xs text-muted-foreground">
-                        {row.issues[0].message}
-                      </p>
-                    )}
                   </ItemContent>
                   {trigger}
                 </Item>}

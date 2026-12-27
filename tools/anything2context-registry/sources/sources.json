@@ -2,8 +2,14 @@
   "schema_version": 1,
   "seeds": [
     "anthropics/skills",
-    "vercel-labs/agent-skills",
-    "openai/skills"
+    "backnotprop/pstack",
+    "dietrichgebert/ponytail",
+    "knowifylab/understand-anything",
+    "mattpocock/skills",
+    "obsidianmd/obsidian-skills",
+    "openai/skills",
+    "vercel-labs/skills",
+    "yuan1z0825/nature-skills"
   ],
   "community": [],
   "lists": [],

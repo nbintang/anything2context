@@ -131,14 +131,11 @@ declared licenses. Reviewed writes stay in the managed home.
 
 ## F. Deployment
 
-The standalone export and publication procedure are documented in the
-[registry README](../tools/anything2context-registry/README.md). The static target
-is GitHub's raw file service for a dedicated data branch. Deployment needs
-a maintainer-authorized public repository, enabled maintenance workflow,
-and a verified anonymous manifest and artifact fetch. The application can
-then set its fixed default registry base URL. Until then, the workspace
-supports a locally generated registry directory or a developer loopback
-static server.
+The current Phase 1 workflow manually publishes the approved pinned catalog to
+GitHub Pages. The dashboard defaults to Pages and supports local overrides.
+See the [registry README](../tools/anything2context-registry/README.md) for
+deployment, verification, and planned retention. Sections A-D record the
+implementation history.
 
 ## G. Performance
 

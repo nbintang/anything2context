@@ -28,9 +28,14 @@ export function registryPackagePreview(
   }
 
   async function candidate(selection: RegistrySelection) {
-    const entry = await registry.entry(selection);
+    const { entry, catalogVersion } = await registry.entry(selection);
     const { source } = entry;
-    const key = JSON.stringify([entry.id, source.commit, entry.manifestDigest]);
+    const key = JSON.stringify([
+      entry.id,
+      source.commit,
+      entry.manifestDigest,
+      catalogVersion,
+    ]);
     if (staged?.key === key) return staged.candidate;
     if (pending?.key === key) return pending.result;
     if (pending)
@@ -57,6 +62,11 @@ export function registryPackagePreview(
         !item ||
         item.name !== entry.name ||
         !manifest ||
+        item.resources.files.length !== entry.fileCount ||
+        item.resources.files.reduce(
+          (total, file) => total + file.bytes.length,
+          0,
+        ) !== entry.packageBytes ||
         managedDigest(manifest.bytes) !== entry.manifestDigest
       )
         throw new ContextStoreError(
@@ -66,6 +76,7 @@ export function registryPackagePreview(
       item.origin = {
         ...item.origin,
         sourceId: entry.id,
+        catalogVersion,
         packageLicense: entry.packageLicense,
         repositoryLicense: entry.repositoryLicense,
       };

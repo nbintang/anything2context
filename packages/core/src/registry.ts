@@ -225,6 +225,7 @@ export type RegistryStatus = {
     | "Synchronization failed"
     | "Registry unavailable"
     | "Schema incompatible";
+  alreadyCurrent?: boolean;
   manifest?: RegistryManifest;
   lastSynchronized?: string;
   diagnostic?: string;

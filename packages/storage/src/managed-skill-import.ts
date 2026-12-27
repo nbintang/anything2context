@@ -81,7 +81,10 @@ export function archiveSkillCandidates(
 }
 
 function discoverArchivedSkills(
-  { files, directories, modes }: ReturnType<typeof readLegacyProjectArchive>,
+  { files, directories, modes }: Pick<
+    ReturnType<typeof readLegacyProjectArchive>,
+    "files" | "directories" | "modes"
+  >,
   origin: Origin,
   subdirectory: string,
   wrapper?: string,

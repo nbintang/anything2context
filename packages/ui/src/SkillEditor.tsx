@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   ArrowLeft,
-  Check,
   RefreshCw,
   File,
   FileText,
@@ -463,6 +470,28 @@ function SkillDocument({
   const canSave = dirty && writable && !busy && !draftIssue;
   const canManageResources = !initialPreview && source?.canManageFolders === true;
   const bodyForView = file === "SKILL.md" ? body : draft;
+  const projectHeader = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = projectHeader.current;
+    const section = header?.parentElement;
+    const workspace = section?.closest('[data-slot="workspace-content"]');
+    if (!header || !section || !workspace) return;
+
+    const measure = () => {
+      const height = header.getBoundingClientRect().height;
+      section.style.setProperty("--skill-header-height", `${height}px`);
+      section.style.setProperty(
+        "--skill-sidebar-height",
+        `${workspace.clientHeight - height}px`,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(workspace);
+    measure();
+    return () => observer.disconnect();
+  }, [managed]);
+
   const modeControls = source?.text !== undefined &&
       (managed ? /\.md$/i : /\.(?:md|markdown)$/i).test(file) && (
         <ToggleGroup
@@ -506,9 +535,15 @@ function SkillDocument({
         if (canSave) void preview();
       }}
     >
-      <header data-project-skill-header={!managed ? "" : undefined} className={managed
-        ? "flex flex-wrap items-center justify-between gap-3 border-b pb-3"
-        : "sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3"}>
+      <header
+        ref={managed ? undefined : projectHeader}
+        data-project-skill-header={!managed ? "" : undefined}
+        className={
+          managed
+            ? "flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+            : "sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3"
+        }
+      >
         <div className="min-w-0">
           <Button variant="ghost" size="sm" onClick={back}>
             <ArrowLeft data-icon="inline-start" /> Back to Skills
@@ -560,6 +595,11 @@ function SkillDocument({
           </AlertDescription>
         </Alert>
       )}
+      {draftIssue && (
+        <Alert variant="destructive">
+          <AlertDescription>{draftIssue}</AlertDescription>
+        </Alert>
+      )}
       {external && (
         <Alert>
           <AlertDescription>
@@ -607,7 +647,11 @@ function SkillDocument({
       {source && (
         <>
           <ResizablePanelGroup
-            className={managed ? "block! min-w-0 xl:flex!" : "isolate block! min-w-0 xl:flex! [&_.full-editor-toolbar-slot]:static"}
+            className={
+              managed
+                ? "block! min-w-0 xl:flex!"
+                : "isolate block! min-w-0 xl:flex! xl:overflow-clip! [&_.full-editor-toolbar-slot]:static"
+            }
             onLayoutChanged={(_, { isUserInteraction }) => {
               if (isUserInteraction && explorerPanel.current)
                 setExplorerWidth(explorerPanel.current.getSize().inPixels);
@@ -621,7 +665,11 @@ function SkillDocument({
                 minSize="200px"
                 maxSize="400px"
                 groupResizeBehavior="preserve-pixel-size"
-                className="mb-3 h-[min(40dvh,20rem)] min-w-0 xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))]"
+                className={
+                  managed
+                    ? "mb-3 h-[min(40dvh,20rem)] min-w-0 xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))]"
+                    : "mb-3 h-[min(40dvh,20rem)] min-w-0 xl:sticky xl:top-(--skill-header-height) xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))] xl:max-h-(--skill-sidebar-height)!"
+                }
               >
                 <SkillExplorer
                   name={source.name}
@@ -772,9 +820,18 @@ function SkillDocument({
               id="skill-properties-panel"
               defaultSize="24%"
               minSize="16%"
-              className="min-w-0 xl:pl-3"
+              className={
+                managed ? "min-w-0 xl:pl-3" : "min-w-0 xl:overflow-clip! xl:pl-3"
+              }
             >
-              <details open className="min-w-0 rounded-lg border bg-card">
+              <details
+                open
+                className={
+                  managed
+                    ? "min-w-0 rounded-lg border bg-card"
+                    : "min-w-0 rounded-lg border bg-card xl:sticky xl:top-(--skill-header-height) xl:max-h-(--skill-sidebar-height) xl:overflow-auto"
+                }
+              >
                 <summary className="cursor-pointer border-b px-3 py-2 text-sm font-medium">
                   Properties
                 </summary>
@@ -939,33 +996,6 @@ function SkillDocument({
                       </div>
                     )}
                   </dl>
-                  <div className="flex flex-col gap-1">
-                    {(managed || draftIssue || source.issues.length > 0) && (
-                      <strong>Validation</strong>
-                    )}
-                    {!draftIssue &&
-                      !source.issues.length &&
-                      (dirty && (managed || file === "SKILL.md") ? (
-                        <p className="text-muted-foreground">
-                          Checks run before save.
-                        </p>
-                      ) : managed ? (
-                        <p>No issues found.</p>
-                      ) : (
-                        <p className="flex items-center gap-1 text-success">
-                          <Check className="size-3 shrink-0" aria-hidden="true" />
-                          Validation: no issues found
-                        </p>
-                      ))}
-                    {draftIssue && (
-                      <p className="text-destructive">{draftIssue}</p>
-                    )}
-                    {source.issues.map((issue) => (
-                      <p key={issue} className="break-words text-destructive">
-                        {issue}
-                      </p>
-                    ))}
-                  </div>
                   {!!source.diagnostics?.length && (
                     <div className="flex flex-col gap-1">
                       <strong>Source and activation</strong>

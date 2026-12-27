@@ -133,6 +133,8 @@ export default function App() {
   const activeId = lastProjectId ?? restoring.data?.projectId ?? "";
   const projectId = record?.available ? record.id : undefined;
   const started = !registryLoading;
+  const globalOverview =
+    matchedLocation && !location.id && location.page === "overview";
   const editor = isContextPage(location.page);
   const unavailable = Boolean(location.id && !record?.available);
   useBlocker({
@@ -344,6 +346,18 @@ export default function App() {
           Choose a page from the sidebar.
         </EmptyPanel>
       );
+    if (globalOverview)
+      return (
+        <WorkspaceOverview
+          {...controls}
+          records={records}
+          registryLoading={registryLoading}
+          registryError={registryError}
+          retryRegistry={reloadRegistry}
+          refreshKey={viewRefresh}
+          refresh={reloadView}
+        />
+      );
     if (!started) return <LoadingPanel label="Loading workspace" />;
     if (location.id && !record)
       return (
@@ -366,16 +380,6 @@ export default function App() {
           action={action}
           addDocument={newDocument}
           refresh={() => refreshProject(record)}
-        />
-      );
-    if (location.page === "overview" && !record)
-      return (
-        <WorkspaceOverview
-          {...controls}
-          records={records}
-          activeId={activeId}
-          refreshKey={viewRefresh}
-          add={add}
         />
       );
     if (location.page === "templates")
@@ -474,7 +478,7 @@ export default function App() {
     matchedLocation && location.page === "overview"
       ? record
         ? "Manage context, profiles, and exports for this project."
-        : "Manage local projects, context documents, and skills."
+        : "Manage projects, context documents, and skills."
       : location.page === "skills" && location.id && !location.skill
       ? "Manage reusable capabilities across your AI agents."
       : undefined;
@@ -597,9 +601,11 @@ export default function App() {
             className="min-h-0 flex-1 overflow-auto"
           >
             <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-5 px-4 py-5 sm:px-7 lg:px-9 lg:py-7">
-              {registryError && <InlineError>{registryError}</InlineError>}
+              {!globalOverview && registryError && (
+                <InlineError>{registryError}</InlineError>
+              )}
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className={globalOverview ? "min-w-0 flex-1" : "min-w-0"}>
                   <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-[1.8rem]">
                     {title}
                   </h1>
@@ -609,10 +615,10 @@ export default function App() {
                     </p>
                   )}
                 </div>
-                {matchedLocation && location.page === "overview" && !location.id && (
+                {globalOverview && (
                   <Button disabled={!started} onClick={add}>
                     <Plus data-icon="inline-start" />
-                    Add Project
+                    Add project
                   </Button>
                 )}
               </div>

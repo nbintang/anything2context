@@ -226,7 +226,7 @@ export function createContextStore(home?: string) {
     } catch {
       throw new ContextStoreError(
         422,
-        "Encoding Markdown atau frontmatter proyek tidak valid.",
+        "Dokumen tidak bisa dibuka. Periksa encoding UTF-8 dan format frontmatter.",
       );
     }
   }
@@ -418,7 +418,7 @@ export function createContextStore(home?: string) {
         } catch {
           throw new ContextStoreError(
             422,
-            "Markdown atau frontmatter proyek tidak valid.",
+            "Dokumen tidak bisa disimpan. Periksa format Markdown dan frontmatter.",
           );
         }
         await writeFileAtomic(current.path, source, current.mode);

@@ -62,8 +62,10 @@ export interface ManagedOrganization {
   favorite?: boolean;
   added?: string;
   origin?: {
-    type: "local" | "zip" | "folder" | "github" | "agent-source" | "custom-source";
+    type:
+      "local" | "zip" | "folder" | "github" | "agent-source" | "custom-source";
     sourceId?: string;
+    catalogVersion?: string;
     agentIds?: string[];
     source?: string;
     path?: string;
@@ -299,16 +301,7 @@ export async function putManagedOrganization(
   );
 }
 
-export async function inventoryManagedSkills(
-  home: string,
-  cached = new Map<
-    string,
-    {
-      fingerprint: string;
-      validation: ReturnType<typeof validateManagedPackage>;
-    }
-  >(),
-) {
+export async function inventoryManagedSkills(home: string) {
   const root = await managedRoot(home);
   const entries = await readdir(root, { withFileTypes: true }).catch(
     (error) => {
@@ -321,8 +314,6 @@ export async function inventoryManagedSkills(
   const names = new Map<string, number>();
   for (const entry of entries)
     names.set(fold(entry.name), (names.get(fold(entry.name)) ?? 0) + 1);
-  const current = new Set(entries.map((entry) => entry.name));
-  for (const name of cached.keys()) if (!current.has(name)) cached.delete(name);
   const rows = [];
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
@@ -340,7 +331,7 @@ export async function inventoryManagedSkills(
       const directories: string[] = [];
       let bytes = 0;
       let modified = 0;
-      const stats: string[] = [];
+      let entryCount = 0;
       async function walk(current: string, prefix = "") {
         const names = new Set<string>();
         for (const child of await readdir(current)) {
@@ -351,16 +342,8 @@ export async function inventoryManagedSkills(
           const full = await safePath(folder, join(folder, path));
           const stat = await lstat(full, { bigint: true });
           modified = Math.max(modified, Number(stat.mtimeMs));
-          stats.push(
-            JSON.stringify([
-              path,
-              String(stat.size),
-              String(stat.mtimeNs),
-              String(stat.ctimeNs),
-              String(stat.mode),
-            ]),
-          );
-          if (stats.length > maxArchiveFiles * 2 || bytes > maxArchiveBytes)
+          entryCount += 1;
+          if (entryCount > maxArchiveFiles * 2 || bytes > maxArchiveBytes)
             throw managedError("Package exceeds inventory limits.");
           if (stat.isDirectory()) {
             directories.push(path);
@@ -378,13 +361,11 @@ export async function inventoryManagedSkills(
         }
       }
       await walk(folder);
-      const fingerprint = managedDigest(JSON.stringify(stats.sort()));
-      const prior = cached.get(name);
-      const validation =
-        prior?.fingerprint === fingerprint
-          ? prior.validation
-          : validateManagedPackage(name, { files, directories }, false);
-      if (prior && prior.fingerprint !== fingerprint) cached.delete(name);
+      const validation = validateManagedPackage(
+        name,
+        { files, directories },
+        false,
+      );
       const metadata = await managedOrganization(home, name);
       rows.push({
         ...row,
@@ -394,7 +375,6 @@ export async function inventoryManagedSkills(
         description: validation.skill?.description,
         version: validation.skill?.metadata.version,
         license: validation.skill?.metadata.license,
-        fingerprint,
         bytes,
         fileCount: files.length,
         classification: files.some((file) => file.path === "SKILL.md")
@@ -439,9 +419,17 @@ export async function readMySkill(
     throw new ContextStoreError(404, "Package file not found.");
   const text = skillText(file);
   const validation = validateManagedPackage(name, resources);
-  const canManageFolders = await access(folder, constants.W_OK).then(() => true, () => false);
-  const writable = text !== undefined && canManageFolders &&
-    await access(join(folder, path), constants.W_OK).then(() => true, () => false);
+  const canManageFolders = await access(folder, constants.W_OK).then(
+    () => true,
+    () => false,
+  );
+  const writable =
+    text !== undefined &&
+    canManageFolders &&
+    (await access(join(folder, path), constants.W_OK).then(
+      () => true,
+      () => false,
+    ));
   return {
     name,
     path: name,
@@ -458,7 +446,9 @@ export async function readMySkill(
     issues: validation.issues.map((entry) => entry.message),
     validation,
     files: resources.files.map((item) => item.path),
-    openableFiles: resources.files.filter((item) => skillText(item) !== undefined).map((item) => item.path),
+    openableFiles: resources.files
+      .filter((item) => skillText(item) !== undefined)
+      .map((item) => item.path),
     directories: resources.directories,
     metadata: await managedOrganization(home, name),
   };

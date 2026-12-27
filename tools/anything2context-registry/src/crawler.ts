@@ -14,6 +14,7 @@ import {
 import {
   decodeMarkdown,
   githubZipRoot,
+  maxArchiveFileBytes,
   readSkillZip,
   skillZipPackages,
   ZipError,
@@ -257,6 +258,7 @@ async function extract(
   const zip = readSkillZip(archive, {
     skipExcluded: true,
     maxFiles: limits.files,
+    maxFileBytes: maxArchiveFileBytes,
     maxBytes: limits.packageBytes,
     inflate: (path, size) =>
       path.endsWith("/SKILL.md") && size > 0 && size <= limits.manifestBytes,
@@ -358,6 +360,7 @@ export async function crawl(
   now: string,
   full: boolean,
   checkpoint?: (state: State) => Promise<void>,
+  pins?: ReadonlyMap<string, string>,
 ) {
   const checked = Date.parse(now);
   const known = new Map(
@@ -424,6 +427,8 @@ export async function crawl(
           await save(next);
           continue;
         }
+        if (pins && repo.full_name !== row.repository)
+          throw new GitHubError("Pinned repository identity changed.", 422);
         const prior = known.get(repo.id) ?? row;
         const aliases = claimed.get(repo.id);
         if (aliases) {
@@ -462,11 +467,11 @@ export async function crawl(
             .split("/")
             .map(encodeURIComponent)
             .join("/");
-          const {
-            object: { sha },
-          } = revisionSchema.parse(
-            await get.revision(canonical + "/git/ref/heads/" + ref),
-          );
+          const sha =
+            pins?.get(row.repository) ??
+            revisionSchema.parse(
+              await get.revision(canonical + "/git/ref/heads/" + ref),
+            ).object.sha;
           const unchanged = !full && sha === next.commit;
           if (unchanged) {
             next.skills = next.skills.map((entry) => ({

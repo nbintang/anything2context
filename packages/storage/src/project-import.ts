@@ -1,7 +1,16 @@
-import { contextDirectory, legacyContextDirectory, projectContextHome } from "./context-home.js";
+import {
+  contextDirectory,
+  legacyContextDirectory,
+  projectContextHome,
+} from "./context-home.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { maxArchiveDownloadBytes, readSkillZip, ZipError } from "@anything2context/core/skill-zip";
+import {
+  maxArchiveDownloadBytes,
+  maxArchiveFileBytes,
+  readSkillZip,
+  ZipError,
+} from "@anything2context/core/skill-zip";
 import {
   isPrivateMarkdown,
   parseSkill,
@@ -18,16 +27,14 @@ import {
 } from "./project-skills.js";
 import type { ResourceMode } from "./project-archive.js";
 import { parseConfiguration } from "@anything2context/core";
-import {
-  decodeMarkdown,
-  rememberArchivePath,
-} from "./files.js";
+import { decodeMarkdown, rememberArchivePath } from "./files.js";
 import {
   addProject,
   importedProjectsPath,
   registeredProjects,
 } from "./project-registry.js";
 import { initialize, loadLayer, safePath } from "./workspace.js";
+import { recordWorkspaceActivity } from "./workspace-activity.js";
 
 export const maxProjectImportBytes = maxArchiveDownloadBytes;
 
@@ -45,8 +52,14 @@ export function importSkillArchive(
   );
 }
 
-export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode | "managed") {
-  const contextConfig = (name: string) => [contextDirectory, legacyContextDirectory].some((folder) => name === folder + "/config.yaml");
+export function readLegacyProjectArchive(
+  archive: Uint8Array,
+  mode: ResourceMode | "managed",
+) {
+  const contextConfig = (name: string) =>
+    [contextDirectory, legacyContextDirectory].some(
+      (folder) => name === folder + "/config.yaml",
+    );
   const skillFolders = [...builtinSkillSources, ...legacySkillSources];
   function skillPrefix(path: string) {
     return skillFolders.find((source) =>
@@ -57,22 +70,36 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
   try {
     const { files, directories, contents } = readSkillZip(archive, {
       skipExcluded: mode === "managed",
+      maxFileBytes: mode === "managed" ? maxArchiveFileBytes : undefined,
       select(name, directory) {
         const skill = skillPrefix(name);
         if (skill ? mode === "context" : mode === "skills") return false;
-        if (directory) return mode === "managed" || (!!skill && name.split("/").length > 3);
-        if (mode !== "managed" && !skill && !contextConfig(name) &&
-            !/\.(?:md|markdown)$/i.test(name))
-          throw new ZipError(422, "Context ZIP entries must be Markdown or .a2c/config.yaml.");
+        if (directory)
+          return mode === "managed" || (!!skill && name.split("/").length > 3);
+        if (
+          mode !== "managed" &&
+          !skill &&
+          !contextConfig(name) &&
+          !/\.(?:md|markdown)$/i.test(name)
+        )
+          throw new ZipError(
+            422,
+            "Context ZIP entries must be Markdown or .a2c/config.yaml.",
+          );
         return true;
       },
     });
-    if (!files.size) throw new ContextStoreError(422, "The ZIP does not contain the selected resources.");
+    if (!files.size)
+      throw new ContextStoreError(
+        422,
+        "The ZIP does not contain the selected resources.",
+      );
     for (const [name, bytes] of contents) {
       const modeBits = files.get(name)!.mode;
       const skill = skillPrefix(name);
       if (mode === "managed") modes.set(name, modeBits);
-      else if (skill) modes.set(canonicalSkillSource + name.slice(skill.length), modeBits);
+      else if (skill)
+        modes.set(canonicalSkillSource + name.slice(skill.length), modeBits);
       if (mode === "managed") continue;
       if (skillResourceHasSecret(bytes))
         throw new ContextStoreError(422, `Possible secret in archive: ${name}`);
@@ -89,7 +116,8 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
         }
       }
     }
-    if (mode === "managed") return { files: contents, directories, modes };
+    if (mode === "managed")
+      return { files: contents, directories, modes };
     const output = new Map<string, Uint8Array>();
     const skillPackages = new Set<string>();
     const skillNames = new Set<string>();
@@ -136,13 +164,15 @@ export function readLegacyProjectArchive(archive: Uint8Array, mode: ResourceMode
     return {
       files: output,
       modes,
+      skillNames: [...skillNames],
       directories: [...destinationPaths.values()].filter((path) =>
         path.endsWith("/"),
       ),
     };
   } catch (error) {
     if (error instanceof ContextStoreError) throw error;
-    if (error instanceof ZipError) throw new ContextStoreError(error.status, error.message);
+    if (error instanceof ZipError)
+      throw new ContextStoreError(error.status, error.message);
     throw new ContextStoreError(422, "Could not read the ZIP archive.");
   }
 }
@@ -166,7 +196,10 @@ export async function importProjectArchive(
       "Enter a project name between 1 and 120 characters.",
     );
 
-  const { files, directories, modes } = readLegacyProjectArchive(archive, mode);
+  const { files, directories, modes, skillNames } = readLegacyProjectArchive(
+    archive,
+    mode,
+  );
   const parent = await safePath(home, importedProjectsPath(home));
   await mkdir(parent, { recursive: true });
   const slug = projectName
@@ -201,7 +234,10 @@ export async function importProjectArchive(
         "Review the imported context and skill frontmatter before importing again.",
       );
     }
-    return await addProject(home, { path: project, name: projectName });
+    const record = await addProject(home, { path: project, name: projectName });
+    await recordWorkspaceActivity(home, "project-initialized", record);
+    await recordWorkspaceActivity(home, "skill-imported", record, skillNames ?? []);
+    return record;
   } catch (error) {
     const registered = await registeredProjects(home).catch(() => undefined);
     if (registered && !registered.includes(project))

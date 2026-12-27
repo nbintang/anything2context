@@ -57,7 +57,6 @@ function relationships(inventory: Inventory | undefined) {
       (row) =>
         "origin" in row &&
         row.origin?.commit === entry.source.commit &&
-        "fingerprint" in row &&
         row.status !== "invalid",
     );
     if (exact)
@@ -72,7 +71,6 @@ function relationships(inventory: Inventory | undefined) {
       (row) =>
         "origin" in row &&
         row.origin?.commit &&
-        "fingerprint" in row &&
         row.status !== "invalid",
     );
     if (different)

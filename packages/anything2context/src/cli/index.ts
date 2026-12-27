@@ -6,6 +6,8 @@ import {
   loadWorkspace,
   registeredProjects,
   registerProject,
+  findRegisteredProject,
+  recordWorkspaceActivity,
   migrate, buildHandoff, discoverProject,
   scanProjectSkills, previewProjectSkills, applyProjectSkills,
   type ResourceMode,
@@ -309,7 +311,8 @@ async function main(argv: string[], io: Io): Promise<number> {
         const [action, ...sources] = args.operands;
         if (args.global) throw new Error("Select a project to manage project skills.");
         if (action === "export" && !args.destination) return runExport(io, { ...args, mode: "skills" });
-        const project = await discoverProject(args.dir, resolveContextHome(args.home));
+        const home = resolveContextHome(args.home);
+        const project = await discoverProject(args.dir, home);
         if (!project) throw new Error("Initialize a project before managing skills.");
         if (action === "export" && args.destination) {
           if (args.output) throw new Error("Choose a ZIP output or a destination project.");
@@ -332,6 +335,16 @@ async function main(argv: string[], io: Io): Promise<number> {
           mode: action === "use" ? "single" : action === "merge" ? "merge" : "skip" };
         const data = args.apply ? await applyProjectSkills(project, input, args.apply)
           : await previewProjectSkills(project, input);
+        if (args.apply && data.copies.length) {
+          const record = await findRegisteredProject(home, { path: project });
+          if (record)
+            await recordWorkspaceActivity(
+              home,
+              "skill-imported",
+              record,
+              data.copies.map((copy) => basename(copy.destination)),
+            );
+        }
         io.stdout(JSON.stringify(data, null, 2) + "\n");
         return 0;
       }
@@ -339,7 +352,20 @@ async function main(argv: string[], io: Io): Promise<number> {
       const workspace = await loadWorkspace(args);
       if (needsProject && !workspace.project)
         throw new Error("Context now requires a project. Select a project with --dir.");
-      if (args.command === "lint") validateWorkspace(workspace);
+      if (args.command === "lint") {
+        validateWorkspace(workspace);
+        const project = workspace.project
+          ? await findRegisteredProject(workspace.home, {
+              path: workspace.project,
+            })
+          : undefined;
+        if (project || !workspace.project)
+          await recordWorkspaceActivity(
+            workspace.home,
+            "validation-completed",
+            project,
+          );
+      }
       if (args.command === "resolve")
         io.stdout(
           renderContextMarkdown(workspace.resolution) +

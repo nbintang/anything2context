@@ -37,7 +37,10 @@ export function fixtureSkill(index = 0): CatalogSkill {
     packageLicense: "MIT",
     repositoryLicense: null,
     fileCount: 3,
-    packageBytes: 300,
+    packageBytes:
+      Buffer.byteLength(fixtureManifest) +
+      Buffer.byteLength("Review component accessibility.") +
+      3,
     manifestDigest: digest(fixtureManifest),
     repositoryStars: index,
     indexedAt: fixtureTime,

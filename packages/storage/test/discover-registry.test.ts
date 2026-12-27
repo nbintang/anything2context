@@ -80,6 +80,59 @@ it("synchronizes once, skips unchanged downloads, updates atomically and keeps o
   }
 });
 
+it("uses the public endpoint, persists scoped ETags and repairs damaged caches", async () => {
+  const home = await mkdtemp(join(tmpdir(), "anything2context-registry-etag-"));
+  try {
+    const built = snapshot([fixtureSkill()], fixtureTime);
+    const cachePath = join(home, "cache", "discover.snapshot");
+    const validators: (string | null)[] = [];
+    let artifacts = 0;
+    const fetcher: typeof fetch = async (input, options) => {
+      const url = new URL(String(input));
+      expect(url.href).toMatch(
+        /^https:\/\/nbintang\.github\.io\/anything2context\/registry\//,
+      );
+      expect(options?.credentials).toBe("omit");
+      const headers = new Headers(options?.headers);
+      expect(headers.has("Authorization")).toBe(false);
+      if (url.pathname.endsWith("/manifest.json")) {
+        const etag = headers.get("If-None-Match");
+        validators.push(etag);
+        return etag === '"catalog"'
+          ? new Response(null, { status: 304 })
+          : Response.json(built.manifest, { headers: { ETag: '"catalog"' } });
+      }
+      artifacts++;
+      return new Response(built.catalog);
+    };
+    const registry = discoverRegistry(home, { env: {}, fetcher });
+    await registry.sync();
+    const restarted = discoverRegistry(home, { env: {}, fetcher });
+    const search = (await restarted.open()).search;
+    await restarted.sync();
+    expect(restarted.status().alreadyCurrent).toBe(true);
+    expect((await restarted.open()).search).toBe(search);
+    expect(artifacts).toBe(1);
+    await writeFile(cachePath, "damaged");
+    await restarted.sync();
+    expect(artifacts).toBe(2);
+    expect(validators).toEqual([null, '"catalog"', null]);
+    expect((await restarted.open()).search).toBe(search);
+    const override = discoverRegistry(home, {
+      env,
+      fetcher: async (input, options) => {
+        expect(new URL(String(input)).origin).toBe("http://127.0.0.1:3210");
+        expect(new Headers(options?.headers).get("If-None-Match")).toBeNull();
+        return Response.json(built.manifest);
+      },
+    });
+    await override.sync();
+    expect(override.status().alreadyCurrent).toBe(true);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 it("rejects incompatible, invalid, interrupted, oversized, redirected and corrupted updates", async () => {
   const home = await mkdtemp(join(tmpdir(), "anything2context-registry-test-"));
   try {

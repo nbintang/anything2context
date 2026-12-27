@@ -149,7 +149,6 @@ export function AgentSources({
   const [source, setSource] = useState("");
   const [agent, setAgent] = useState("");
   const [status, setStatus] = useState("");
-  const [validation, setValidation] = useState("");
   const [sort, setSort] = useState("name");
   const [layout, setLayout] = useState("list");
   const [selected, setSelected] = useState<string[]>([]);
@@ -220,7 +219,6 @@ export function AgentSources({
         (!agent || row.agentIds.includes(agent)) &&
         (!source || row.sourceId === source) &&
         (!status || row.importStatus === status) &&
-        (!validation || row.validation === validation) &&
         [
           row.name,
           row.description,
@@ -487,20 +485,12 @@ export function AgentSources({
                   options={available.map((row) => [row.id, row.name])}
                 />
               </ButtonGroup>
-              <ButtonGroup aria-label="Skill status filters">
-                <Filter
-                  label="Import statuses"
-                  value={status}
-                  set={setStatus}
-                  options={lookup(packages.map((row) => row.importStatus))}
-                />
-                <Filter
-                  label="Validation statuses"
-                  value={validation}
-                  set={setValidation}
-                  options={lookup(packages.map((row) => row.validation))}
-                />
-              </ButtonGroup>
+              <Filter
+                label="Import statuses"
+                value={status}
+                set={setStatus}
+                options={lookup(packages.map((row) => row.importStatus))}
+              />
               <ButtonGroup aria-label="Detected skill display options">
                 <SkillFilterSelect
                   label="Sort detected skills"
@@ -570,7 +560,6 @@ export function AgentSources({
                   source,
                   agent,
                   status,
-                  validation,
                   sort,
                 ])}
                 skills={visible}
@@ -603,10 +592,7 @@ export function AgentSources({
                             {item.name}
                           </CardTitle>
                         </div>
-                        <div className="flex flex-wrap gap-1">
-                          <Badge variant="outline">{item.validation}</Badge>
-                          <Badge variant="secondary">{item.importStatus}</Badge>
-                        </div>
+                        <Badge variant="secondary">{item.importStatus}</Badge>
                       </div>
                       {item.description && (
                         <CardDescription className="break-words">
@@ -633,11 +619,6 @@ export function AgentSources({
                           .join(" · ")}
                       </p>
                       <code className="break-all">{item.path}</code>
-                      {item.diagnostics.length > 0 && (
-                        <p className="break-words text-destructive">
-                          {item.diagnostics[0]?.message}
-                        </p>
-                      )}
                     </CardContent>
                     <CardFooter>
                       <ButtonGroup aria-label={item.name + " actions"}>

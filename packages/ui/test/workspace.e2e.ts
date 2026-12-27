@@ -102,10 +102,21 @@ test("workspace shell manages two isolated projects and preserves the active pro
     }).toBe(true);
   }
   async function add(path: string, name: string, browse = false) {
-    const addProject = nav.getByRole("button", { name: "Add Project", exact: true });
-    await addProject.click();
-    await expectMenuBelow(addProject);
-    await openMenu.getByRole("menuitem", { name: "Add local project" }).click();
+    if (browse) {
+      await content
+        .getByRole("button", { name: "Add project", exact: true })
+        .click();
+    } else {
+      const addProject = nav.getByRole("button", {
+        name: "Add Project",
+        exact: true,
+      });
+      await addProject.click();
+      await expectMenuBelow(addProject);
+      await openMenu
+        .getByRole("menuitem", { name: "Add local project" })
+        .click();
+    }
     const dialog = page.getByRole("dialog", { name: "Add Project" });
     await expect(dialog).toBeVisible();
     if (browse) {
@@ -171,7 +182,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(header).toHaveCSS("border-bottom-width", "0px");
     await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(
-      content.getByRole("heading", { name: "Add your first project" }),
+      content.getByRole("heading", { name: "No projects registered" }),
     ).toBeVisible({ timeout: 15_000 });
     await capture("01-empty-overview");
     await add(first, "Service API", true);
@@ -301,9 +312,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await header
       .getByRole("link", { name: "Workspace", exact: true })
       .click();
-    await expect(content.getByLabel("Workspace statistics")).toContainText(
-      "Registered projects",
-    );
+    await expect(
+      content.getByRole("group", { name: "Workspace statistics" }).getByText("Projects", { exact: true }),
+    ).toBeVisible();
     await expect(content.getByRole("article")).toHaveCount(2);
     await capture("04-workspace-overview");
     await openContextEditor("Web Client");
@@ -954,7 +965,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(properties.getByRole("button", { name: "Rename", exact: true })).toBeEnabled();
     await expect(properties.getByLabel("Description")).toHaveValue("Draft API guides");
     await expect(properties.locator("dl dt")).toHaveText(["Scope", "Source", "Modified"]);
-    await expect(properties.getByText("Validation: no issues found", { exact: true })).toBeVisible();
+    await expect(properties.getByText("Validation", { exact: true })).toHaveCount(0);
     const modes = skillEditor.getByRole("group", { name: "Skill editor mode" });
     await modes.getByRole("button", { name: "Markdown", exact: true }).click();
     await skillEditor.getByLabel("Skill Markdown").fill("---\nname: api-guide\ndescription: Draft API guides\ncustom: keep\n---\n\n# API guides\n");
@@ -1148,15 +1159,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await header
       .getByRole("button", { name: "Toggle workspace sidebar" })
       .click();
-    const addMenu = nav.getByRole("button", {
-      name: "Add a project",
-      exact: true,
-    });
-    await addMenu.focus();
+    const importZip = nav.getByRole("button", { name: "Import ZIP", exact: true });
+    await importZip.focus();
     await page.keyboard.press("Enter");
-    const importZip = openMenu.getByRole("menuitem", { name: "Import ZIP" });
-    await expect(importZip.locator("svg.lucide-upload")).toBeVisible();
-    await importZip.click();
     const importer = page.getByRole("dialog", { name: "Import Project" });
     await importer.getByLabel("Project ZIP").setInputFiles({
       name: "service-api-context.zip",

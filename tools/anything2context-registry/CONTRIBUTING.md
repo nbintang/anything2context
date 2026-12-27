@@ -1,14 +1,10 @@
 # Contributing sources
 
-Add public GitHub owner/repository references to the community list in
-sources/sources.json. Include the upstream project link and explain why its
-skill metadata may be included. Verified public lists may be added with an
-attribution URL and reviewed repository references. The crawler reads the
-reviewed references from disk and never contacts the list URL.
+Propose public GitHub sources in a pull request with the repository, exact
+commit, and reason to index its skills. Once approved, update
+`sources/sources.json` and the reviewed baseline together. Run the curated
+generator and review the catalog diff. Use `exclusions` to disable a repository.
 
-Open an issue for corrections, licensing questions, or takedowns. Include
-the source URL, the affected package paths, and the change requested.
-Maintainers can add repositories to exclusions and republish. For removal
-from historical snapshots or Git history, contact the repository maintainers.
-License fields identify upstream declarations. Consult the upstream package
-for the applicable terms before reusing its contents.
+For corrections, license questions, or takedowns, open an issue with the
+repository URL, affected package paths, and requested change. Consult the
+upstream package for its applicable license terms.

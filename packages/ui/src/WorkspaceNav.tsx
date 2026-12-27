@@ -80,8 +80,13 @@ export function ProjectMenu({
       align={sidebar ? "start" : undefined}
       trigger={sidebar ? <SidebarMenuAction className="opacity-0 group-hover/resource:opacity-100 group-focus-within/resource:opacity-100 group-data-selected/resource:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100" /> : undefined}
       handlers={{
-        overview: { run: () => navigate({ id: record.id, page: "overview" }) },
-        settings: { run: () => navigate({ id: record.id, page: "settings" }), disabled: !record.available },
+        overview: sidebar
+          ? { run: () => navigate({ id: record.id, page: "overview" }) }
+          : undefined,
+        settings: {
+          run: () => navigate({ id: record.id, page: "settings" }),
+          disabled: !record.available,
+        },
         rename: { run: () => action(record, "rename") },
         copyPath: { run: copyResourcePath(record.path, (title, error) => toast.add({ title, type: error ? "error" : "success" })) },
         exportProject: { run: () => navigate({ id: record.id, page: "settings", settingsTab: "backup" }), disabled: !record.available },
@@ -121,6 +126,7 @@ export function WorkspaceNav(
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = !isMobile && state === "collapsed";
   const { location, records } = props;
+  const globalOverview = !location.id && location.page === "overview";
   function open(next: Location) {
     setOpenMobile(false);
     props.navigate(next);
@@ -128,6 +134,10 @@ export function WorkspaceNav(
   function add() {
     setOpenMobile(false);
     props.add();
+  }
+  function importProject() {
+    setOpenMobile(false);
+    props.importProject();
   }
   function projectOptions(compact: boolean) {
     return (
@@ -150,12 +160,7 @@ export function WorkspaceNav(
             <DropdownMenuItem onClick={add}>
               <FolderOpen /> Add local project
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                setOpenMobile(false);
-                props.importProject();
-              }}
-            >
+            <DropdownMenuItem onClick={importProject}>
               <Upload aria-hidden="true" /> Import ZIP
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -238,7 +243,7 @@ export function WorkspaceNav(
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel>Projects</SidebarGroupLabel>
-            {projectOptions(true)}
+            {!globalOverview && projectOptions(true)}
             <SidebarGroupContent>
               {!collapsed && records.length >= 6 && (
                 <Input
@@ -339,7 +344,19 @@ export function WorkspaceNav(
                     </SidebarMenuItem>
                   );
                 })}
-                <SidebarMenuItem>{projectOptions(false)}</SidebarMenuItem>
+                <SidebarMenuItem>
+                  {globalOverview ? (
+                    <SidebarMenuButton
+                      tooltip="Import ZIP"
+                      onClick={importProject}
+                    >
+                      <Upload aria-hidden="true" />
+                      <span>Import ZIP</span>
+                    </SidebarMenuButton>
+                  ) : (
+                    projectOptions(false)
+                  )}
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

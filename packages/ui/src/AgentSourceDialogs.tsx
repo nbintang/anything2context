@@ -323,7 +323,6 @@ export function AgentPackagePreview({
     files: string[];
     directories: string[];
     bytes?: number;
-    issues: string[];
   }>(managedApi("/agent-sources/package", { id: item.id, file }), 0, true);
   const data = preview.data;
   const [raw, setRaw] = useState(false);
@@ -346,7 +345,6 @@ export function AgentPackagePreview({
           <TabsList aria-label="Package preview">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="files">Files</TabsTrigger>
-            <TabsTrigger value="validation">Validation</TabsTrigger>
             <TabsTrigger value="source">Source</TabsTrigger>
           </TabsList>
           <TabsContent value="overview">
@@ -408,20 +406,6 @@ export function AgentPackagePreview({
             ) : (
               <p role="status" className="flex items-center gap-2 pt-3 text-sm">
                 <Spinner aria-hidden="true" /> Loading package…
-              </p>
-            )}
-          </TabsContent>
-          <TabsContent value="validation">
-            <ul className="flex flex-col gap-2 pt-3 text-sm">
-              {(
-                data?.issues ?? item.diagnostics.map((issue) => issue.message)
-              ).map((message, index) => (
-                <li key={index}>{message}</li>
-              ))}
-            </ul>
-            {!(data?.issues ?? item.diagnostics).length && (
-              <p className="pt-3 text-sm">
-                {data ? "No validation issues found." : item.validation}
               </p>
             )}
           </TabsContent>

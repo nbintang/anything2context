@@ -85,12 +85,14 @@ available after its agent has been removed.
 
 ## Discover
 
-The standalone registry crawler stores public source observations and emits a
-versioned manifest and content-addressed JSON snapshot. Core owns the shared
+The manual GitHub Actions workflow verifies approved pinned sources and publishes
+a versioned manifest and content-addressed JSON snapshot to GitHub Pages. Core owns the shared
 schema, path rules, and skill parser. The local dashboard validates catalog
 metadata, size, and checksum before replacing `cache/discover.snapshot`
 atomically. Storage builds a MiniSearch index once per loaded catalog version.
-Search and relationship checks use the local catalog and managed inventory.
+Manifest ETags are scoped to the configured source. Failed updates retain the
+validated catalog for offline search. Relationship checks use managed inventory.
+Reviewed imports record the catalog version in managed provenance.
 
 Discover uses the managed skills API under the existing dashboard access
 controls. A catalog ID and commit identify the package to retrieve. Storage

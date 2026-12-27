@@ -16,7 +16,7 @@ it("imports the exact catalog revision through existing authenticated review and
   const home = join(root, "home");
   const directory = join(root, "registry");
   const skill = fixtureSkill();
-  await writeRegistryFixture(directory, [skill]);
+  const initial = await writeRegistryFixture(directory, [skill]);
   vi.stubEnv("A2C_DEV_REGISTRY_DIR", directory);
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));
@@ -53,6 +53,16 @@ it("imports the exact catalog revision through existing authenticated review and
       relationship: "Not imported",
       name: skill.name,
     });
+    expect(
+      (
+        await browse(
+          "q=react&category=Design&repository=owner&tag=frontend&license=MIT&imported=Not+imported",
+        )
+      ).total,
+    ).toBe(1);
+    expect(
+      (await browse("q=react&category=Development&tag=frontend")).total,
+    ).toBe(0);
     expect(fetcher).not.toHaveBeenCalled();
     const selection = { id: skill.id, commit: fixtureCommit };
     const details = (input: Record<string, string> = {}) =>
@@ -77,6 +87,7 @@ it("imports the exact catalog revision through existing authenticated review and
     expect(review.rows[0].origin).toMatchObject({
       commit: fixtureCommit,
       sourceId: skill.id,
+      catalogVersion: initial.manifest.catalogVersion,
       packageLicense: "MIT",
     });
     expect(review.rows[0].validation).not.toHaveProperty("skill");
@@ -93,6 +104,8 @@ it("imports the exact catalog revision through existing authenticated review and
     const fresh = await (
       await request("/import", { type: "registry", ...selection })
     ).json();
+    await writeRegistryFixture(directory, [skill, fixtureSkill(1)]);
+    expect((await request("/discover/sync", {})).status).toBe(200);
     expect(
       await (
         await request(
@@ -112,6 +125,12 @@ it("imports the exact catalog revision through existing authenticated review and
       relationship: "Imported",
       managedName: skill.name,
     });
+    expect(
+      await readFile(
+        join(home, "managed-skill-metadata", skill.name + ".yaml"),
+        "utf8",
+      ),
+    ).toContain(initial.manifest.catalogVersion);
     const duplicate = await (
       await request("/import", { type: "registry", ...selection })
     ).json();

@@ -78,6 +78,26 @@ it("rejects unrecognized commands", () => {
   expect(result.stderr + result.stdout).toMatch(/tidak dikenal/);
 });
 
+it("records project initialization and successful validation from the CLI", () => {
+  const dir = join(userHome, "project");
+  mkdirSync(dir);
+  expect(runCli(["init"], dir).status).toBe(0);
+  expect(runCli(["init"], dir).status).toBe(0);
+  expect(runCli(["lint"], dir).status).toBe(0);
+  writeFileSync(join(dir, ".a2c", "project.md"), "---\n");
+  expect(runCli(["lint"], dir).status).toBe(1);
+  const history = JSON.parse(
+    readFileSync(
+      join(userHome, ".a2c", "private", "workspace-activity.json"),
+      "utf8",
+    ),
+  );
+  expect(history.entries).toMatchObject([
+    { kind: "validation-completed", project: { name: "project" } },
+    { kind: "project-initialized", project: { name: "project" } },
+  ]);
+});
+
 it("setup uses the user home from any cwd without changing the project", () => {
   const dir = mkdtempSync(join(tmpdir(), "anything2context-init-"));
   writeFileSync(join(dir, ".gitignore"), "keep\n");

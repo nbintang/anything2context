@@ -23,6 +23,7 @@ import {
   registryIndexVersion,
 } from "./registry-search.js";
 
+const publicRegistry = "https://nbintang.github.io/anything2context/registry/";
 const defaultFreshnessMs = 24 * 60 * 60_000;
 const failureBackoffMs = 60_000;
 const cacheHeaderBytes = maxRegistryManifestBytes + 1024;
@@ -31,19 +32,21 @@ type RegistrySource = { directory: string } | { base: URL };
 type Cache = {
   manifest: NonNullable<RegistryStatus["manifest"]>;
   lastSynchronized: string;
+  validator?: { source: string; etag: string };
   search: ReturnType<typeof buildRegistrySearch>;
 };
 
-// Set this to the verified static publication base when registry hosting is provisioned.
-function publishedRegistry(): URL | undefined {
-  return undefined;
-}
-
-function registrySource(env = process.env): RegistrySource | undefined {
-  const newer = env.A2C_DEV_REGISTRY_DIR !== undefined || env.A2C_DEV_REGISTRY_URL !== undefined;
-  const directory = newer ? env.A2C_DEV_REGISTRY_DIR : contextEnvironment("DEV_REGISTRY_DIR", env);
+function registrySource(env = process.env): RegistrySource {
+  const newer =
+    env.A2C_DEV_REGISTRY_DIR !== undefined ||
+    env.A2C_DEV_REGISTRY_URL !== undefined;
+  const directory = newer
+    ? env.A2C_DEV_REGISTRY_DIR
+    : contextEnvironment("DEV_REGISTRY_DIR", env);
   if (directory) return { directory };
-  const url = newer ? env.A2C_DEV_REGISTRY_URL : contextEnvironment("DEV_REGISTRY_URL", env);
+  const url = newer
+    ? env.A2C_DEV_REGISTRY_URL
+    : contextEnvironment("DEV_REGISTRY_URL", env);
   if (url) {
     const base = new URL(url);
     if (
@@ -60,8 +63,15 @@ function registrySource(env = process.env): RegistrySource | undefined {
       );
     return { base };
   }
-  const base = publishedRegistry();
-  return base ? { base } : undefined;
+  return { base: new URL(publicRegistry) };
+}
+
+function validEtag(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 256 &&
+    /^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(value)
+  );
 }
 
 async function readFileBounded(path: string, limit: number) {
@@ -146,6 +156,7 @@ export function discoverRegistry(
   let loaded: Promise<void> | undefined;
   let job: Promise<void> | undefined;
   let nextCheck = 0;
+  let alreadyCurrent = false;
   let rateLimitedUntil = 0;
 
   function load() {
@@ -179,6 +190,13 @@ export function discoverRegistry(
         cache = {
           manifest,
           lastSynchronized,
+          validator:
+            validEtag(header.validator?.etag) &&
+            source &&
+            "base" in source &&
+            header.validator.source === source.base.href
+              ? { source: source.base.href, etag: header.validator.etag }
+              : undefined,
           search: buildRegistrySearch(skills),
         };
         state = "Local index ready";
@@ -196,6 +214,52 @@ export function discoverRegistry(
           "The local catalog could not be loaded. Sync to rebuild it.";
       }
     })());
+  }
+
+  async function fetchRemote(
+    base: URL,
+    path: string,
+    signal: AbortSignal,
+    etag?: string,
+  ) {
+    const url = new URL(path, base);
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname))
+      throw new Error("Invalid registry artifact URL.");
+    let response: Response;
+    try {
+      response = await fetcher(url, {
+        signal,
+        redirect: "manual",
+        credentials: "omit",
+        cache: "no-store",
+        headers: etag ? { "If-None-Match": etag } : undefined,
+      });
+    } catch {
+      throw new RegistrySyncError("Offline", "Could not reach the registry.");
+    }
+    if (response.status === 304 && etag) return response;
+    if (!response.ok) {
+      await response.body?.cancel();
+      const retry = response.headers.get("retry-after");
+      const retryAt = retry
+        ? /^\d+$/.test(retry)
+          ? Date.now() + Number(retry) * 1000
+          : Date.parse(retry)
+        : undefined;
+      if (response.status === 429)
+        throw new RegistrySyncError(
+          "Synchronization failed",
+          "The registry rate-limited this request.",
+          Number.isFinite(retryAt) ? retryAt : Date.now() + failureBackoffMs,
+        );
+      if (response.status >= 300 && response.status < 400)
+        throw new Error("Registry redirects are unsupported.");
+      throw new RegistrySyncError(
+        "Registry unavailable",
+        "Registry HTTP " + response.status + ".",
+      );
+    }
+    return response;
   }
 
   async function fetchArtifact(
@@ -228,81 +292,96 @@ export function discoverRegistry(
         throw error;
       }
     }
-    const url = new URL(path, source.base);
-    if (
-      url.origin !== source.base.origin ||
-      !url.pathname.startsWith(source.base.pathname)
-    )
-      throw new Error("Invalid registry artifact URL.");
-    let response: Response;
-    try {
-      response = await fetcher(url, {
-        signal,
-        redirect: "manual",
-        credentials: "omit",
-        cache: "no-store",
-      });
-    } catch {
-      throw new RegistrySyncError("Offline", "Could not reach the registry.");
-    }
-    if (!response.ok) {
-      await response.body?.cancel();
-      const retry = response.headers.get("retry-after");
-      const retryAt = retry
-        ? /^\d+$/.test(retry)
-          ? Date.now() + Number(retry) * 1000
-          : Date.parse(retry)
-        : undefined;
-      if (response.status === 429)
-        throw new RegistrySyncError(
-          "Synchronization failed",
-          "The registry rate-limited this request.",
-          Number.isFinite(retryAt) ? retryAt : Date.now() + failureBackoffMs,
-        );
-      if (response.status >= 300 && response.status < 400)
-        throw new Error("Registry redirects are unsupported.");
-      throw new RegistrySyncError(
-        "Registry unavailable",
-        "Registry HTTP " + response.status + ".",
-      );
-    }
     return readBoundedBody(
-      response,
+      await fetchRemote(source.base, path, signal),
       limit,
       "Registry artifact exceeds size limits.",
     );
   }
 
+  async function cachedBytes(path: string, prior: Cache) {
+    const bytes = await readFileBounded(
+      path,
+      maxCatalogBytes + cacheHeaderBytes,
+    ).catch(() => undefined);
+    if (!bytes) return;
+    const split = bytes.indexOf(10);
+    if (split < 0 || split > cacheHeaderBytes) return;
+    try {
+      const header = JSON.parse(bytes.subarray(0, split).toString("utf8"));
+      if (
+        JSON.stringify(registryManifestSchema.parse(header.manifest)) !==
+          JSON.stringify(prior.manifest) ||
+        header.lastSynchronized !== prior.lastSynchronized
+      )
+        return;
+    } catch {
+      return;
+    }
+    const catalog = bytes.subarray(split + 1);
+    const artifact = prior.manifest.artifacts[0];
+    if (
+      catalog.byteLength === artifact.size &&
+      managedDigest(catalog) === artifact.sha256
+    )
+      return catalog;
+  }
+
   async function startSync() {
     if (!source) {
       if (!cache) state = "Registry unavailable";
-      diagnostic ??= "The public registry endpoint is awaiting publication.";
       return;
     }
     if (job) return job;
     if (Date.now() < rateLimitedUntil) return;
     state = "Synchronizing";
+    alreadyCurrent = false;
     diagnostic = undefined;
     job = (async () => {
       try {
         const signal = AbortSignal.timeout(30_000);
-        const manifest = parseManifest(
-          await fetchArtifact(
-            "manifest.json",
-            maxRegistryManifestBytes,
-            signal,
-          ),
-        );
-        const lastSynchronized = new Date().toISOString();
+        const path = await cachePath();
+        const prior = cache;
+        const saved = prior ? await cachedBytes(path, prior) : undefined;
+        const response =
+          "base" in source
+            ? await fetchRemote(
+                source.base,
+                "manifest.json",
+                signal,
+                saved ? prior?.validator?.etag : undefined,
+              )
+            : undefined;
+        const manifest =
+          response?.status === 304
+            ? prior!.manifest
+            : parseManifest(
+                response
+                  ? await readBoundedBody(
+                      response,
+                      maxRegistryManifestBytes,
+                      "Registry manifest exceeds size limits.",
+                    )
+                  : await fetchArtifact(
+                      "manifest.json",
+                      maxRegistryManifestBytes,
+                      signal,
+                    ),
+              );
+        const etag = response?.headers.get("etag");
+        const validator =
+          response?.status === 304
+            ? prior?.validator
+            : "base" in source && validEtag(etag)
+              ? { source: source.base.href, etag }
+              : undefined;
         const unchanged =
-          cache?.manifest.catalogVersion === manifest.catalogVersion;
-        if (cache && !unchanged) state = "Update available";
-        if (cache?.manifest.statistics.skills && !manifest.statistics.skills)
+          prior?.manifest.catalogVersion === manifest.catalogVersion;
+        if (prior && !unchanged) state = "Update available";
+        if (prior?.manifest.statistics.skills && !manifest.statistics.skills)
           throw new Error(
             "Cannot replace the cached catalog with an empty catalog.",
           );
-        const path = await cachePath();
-        const prior = cache;
         if (unchanged && prior) {
           // The content version identifies both the artifact bytes and its validated statistics.
           if (
@@ -314,24 +393,25 @@ export function discoverRegistry(
             throw new Error(
               "Registry manifest conflicts with the cached catalog version.",
             );
-          const bytes = await readFileBounded(
-            path,
-            maxCatalogBytes + cacheHeaderBytes,
-          ).catch(() => undefined);
-          const saved = bytes?.subarray(bytes.indexOf(10) + 1);
           const artifact = manifest.artifacts[0];
           const catalog =
-            saved?.byteLength === artifact.size &&
-            managedDigest(saved) === artifact.sha256
-              ? saved
-              : await fetchArtifact(artifact.path, artifact.size, signal);
+            saved ??
+            (await fetchArtifact(artifact.path, artifact.size, signal));
           if (
             catalog.byteLength !== artifact.size ||
             managedDigest(catalog) !== artifact.sha256
           )
             throw new Error("Invalid catalog checksum or size.");
-          await save(path, manifest, lastSynchronized, catalog);
-          cache = { manifest, lastSynchronized, search: prior.search };
+          cache = await save(
+            path,
+            {
+              manifest,
+              lastSynchronized: new Date().toISOString(),
+              validator,
+              search: prior.search,
+            },
+            catalog,
+          );
         } else {
           const artifact = manifest.artifacts[0];
           const bytes = await fetchArtifact(
@@ -345,10 +425,19 @@ export function discoverRegistry(
             managedDigest(bytes),
           );
           const search = buildRegistrySearch(skills);
-          await save(path, manifest, lastSynchronized, bytes);
-          cache = { manifest, lastSynchronized, search };
+          cache = await save(
+            path,
+            {
+              manifest,
+              lastSynchronized: new Date().toISOString(),
+              validator,
+              search,
+            },
+            bytes,
+          );
         }
         state = "Local index ready";
+        alreadyCurrent = unchanged;
         rateLimitedUntil = 0;
         nextCheck = Date.now() + freshnessMs;
       } catch (error) {
@@ -383,21 +472,19 @@ export function discoverRegistry(
     return job;
   }
 
-  async function save(
-    path: string,
-    manifest: Cache["manifest"],
-    lastSynchronized: string,
-    catalog: Uint8Array,
-  ) {
+  async function save(path: string, next: Cache, catalog: Uint8Array) {
+    const { manifest, lastSynchronized, validator } = next;
     const header = Buffer.from(
-      JSON.stringify({ manifest, lastSynchronized }) + "\n",
+      JSON.stringify({ manifest, lastSynchronized, validator }) + "\n",
     );
     await writeFileAtomic(path, Buffer.concat([header, catalog]), 0o600);
+    return next;
   }
 
   function status(): RegistryStatus {
     return {
       state,
+      alreadyCurrent,
       diagnostic,
       sourceConfigured,
       indexVersion: registryIndexVersion,
@@ -433,12 +520,12 @@ export function discoverRegistry(
       )
         throw new ContextStoreError(400, "Invalid catalog package reference.");
       const entry = cache?.search.get(id);
-      if (!entry || entry.source.commit !== commit)
+      if (!cache || !entry || entry.source.commit !== commit)
         throw new ContextStoreError(
           412,
           "The catalog entry changed. Refresh Discover and select it again.",
         );
-      return entry;
+      return { entry, catalogVersion: cache.manifest.catalogVersion };
     },
   };
 }

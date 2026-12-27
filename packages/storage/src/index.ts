@@ -32,3 +32,5 @@ export { agentSourceLibrary } from "./agent-sources.js";
 export { discoverRegistry } from "./discover-registry.js";
 export { registryPackagePreview } from "./registry-package.js";
 export { migrateContextDirectory } from "./storage-migration.js";
+
+export * from "./workspace-activity.js";

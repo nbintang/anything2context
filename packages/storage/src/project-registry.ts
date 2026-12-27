@@ -1,12 +1,15 @@
 import { contextDirectory, legacyContextDirectory, localEntryExists, projectContextHome } from "./context-home.js";
-import { mkdir, lstat, readFile, writeFile, unlink, copyFile, constants, readdir, realpath } from "node:fs/promises";
+import { lstat, readFile, copyFile, constants, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, join, isAbsolute, resolve, relative, sep, parse } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import { parseYaml, serializeYaml, object, parseConfiguration, scanSecrets } from "@anything2context/core";
 import { safePath, exists, initialize, discoverProject } from "./workspace.js";
 import { canonicalLocalPath, writeFileAtomic } from "./files.js";
 import { ContextStoreError } from "./context-store.js";
+import { recordWorkspaceActivity } from "./workspace-activity.js";
+import { withProjectRegistryLock } from "./project-registry-lock.js";
+
+export { withProjectRegistryLock };
 
 export interface ProjectRecord { id: string; name: string; path: string }
 export interface ProjectRegistration { path: string; name: string; initialize?: boolean; inheritGlobal?: boolean; template?: string }
@@ -45,40 +48,6 @@ export async function readProjectRegistry(home:string) {
  return {version:data.schema_version, projects};
 }
 
-export async function withProjectRegistryLock<T>(home:string, run:()=>Promise<T>, recoverInterrupted = false) {
- await safePath(home); await mkdir(home,{recursive:true});
- const path=await safePath(home,join(home,"projects.yaml")), lock=await safePath(home,path+".lock");
- for(let attempt=0;;attempt++) {
-   try {await writeFile(lock,JSON.stringify({pid:process.pid}),{flag:"wx",mode:0o600});break;}
-   catch(error){
-     if(!(error instanceof Error && "code" in error && error.code==="EEXIST")) throw error;
-     if (recoverInterrupted) {
-       const original = await readFile(await safePath(home, lock), "utf8").catch(() => "");
-       const owner = /^\{"pid":([1-9]\d{0,9})\}$/.exec(original);
-       if (owner) {
-         let exited = false;
-         try { process.kill(Number(owner[1]), 0); }
-         catch (failure) { exited = failure instanceof Error && "code" in failure && failure.code === "ESRCH"; }
-         if (exited) {
-           const recovery = await safePath(home, lock + ".recover");
-           await writeFile(recovery, "", { flag: "wx", mode: 0o600 });
-           try {
-             if (await readFile(await safePath(home, lock), "utf8") !== original)
-               invalid("Project registry lock changed. Try recovery again.");
-             const result = await run();
-             await unlink(lock);
-             return result;
-           } finally { await unlink(recovery); }
-         }
-       }
-     }
-     if(attempt>=80) invalid("Project registry is busy. Retry once the other operation finishes.");
-     await delay(25);
-   }
- }
- try { return await run(); }
- finally {await unlink(lock);}
-}
 async function editRegistry<T>(home:string, change:(rows:ProjectRecord[])=>Promise<T>) {
  return withProjectRegistryLock(home, async () => {
    const path=await safePath(home,join(home,"projects.yaml"));
@@ -155,14 +124,23 @@ export async function addProject(home:string,options:ProjectRegistration, idempo
  const body=!inspected.initialized && options.template ? await readProjectTemplate(home,options.template):undefined;
  if(body && scanSecrets(body).length) invalid("The template contains a possible secret. Review it before initializing a shared project.");
  await initialize(home,"global");
- return editRegistry(home,async rows=>{
+ let initialized = false;
+ const record = await editRegistry(home,async rows=>{
    const duplicate=rows.find(row=>key(row.path)===key(inspected.path));
    if(duplicate){if(!idempotent)invalid("This project is already registered.");return {...duplicate,available:true};}
    const folder=projectContextHome(inspected.path);
-   if(!inspected.initialized){ if(await exists(folder))invalid("Project changed. Inspect the directory again."); await initialize(folder,"project",{inheritGlobal:options.inheritGlobal,body});}
-   else if(await discoverProject(inspected.path,home)!==inspected.path) invalid("Project moved. Inspect the directory again.");
+   if (!inspected.initialized) {
+     if (await exists(folder)) invalid("Project changed. Inspect the directory again.");
+     await initialize(folder, "project", { inheritGlobal: options.inheritGlobal, body });
+     initialized = true;
+   } else if (await discoverProject(inspected.path, home) !== inspected.path) {
+     invalid("Project moved. Inspect the directory again.");
+   }
    const project={id:randomUUID(),name,path:inspected.path}; rows.push(project); return {...project,available:true};
  });
+ if (initialized)
+   await recordWorkspaceActivity(home, "project-initialized", record);
+ return record;
 }
 export async function registerProject(home:string,project:string){
  const root=resolve(project);

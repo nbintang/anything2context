@@ -90,15 +90,17 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 
 - **Skills Library → Discover** mencari katalog publik melalui indeks lokal.
   Katalog yang sudah disinkronkan tetap dapat dicari saat offline. Pratinjau
-  paket dan impor yang ditinjau mengambil revisi GitHub yang tercatat. Endpoint
-  publik menunggu publikasi registry.
+  paket dan impor yang ditinjau mengambil revisi GitHub yang tercatat.
+  Discover menyinkronkan katalog GitHub Pages tanpa token. Tombol **Sync**
+  memeriksa pembaruan. **Unreviewed** menunjukkan status tinjauan keamanan.
 
 - Toolbar Skills proyek menyatukan pencarian dengan filter status, serta pilihan sumber dengan pengurutan. Workspace Skills juga menyediakan pengaturan sumber dan tautan langsung ke editor paket.
 - Editor menyimpan Markdown asli melalui tinjauan diff dan pemeriksaan revisi. Frontmatter dan aktivasi dikelola terpisah.
 - Panel **Properties** pada detail Project Skill menampilkan status aktivasi Anything2Context, aksi Rename, deskripsi yang bisa diedit, scope, sumber, waktu perubahan, dan hasil validasi.
+  Pada layout tiga kolom, Properties dan Explorer tetap terlihat di bawah header editor saat halaman digulir.
 - Paket lengkap dapat disalin, diimpor, atau diunduh sebagai ZIP. Operasi rename dan pemindahan ke trash menampilkan preview berkas.
 - Daftar Skills proyek menampilkan kalimat pertama deskripsi serta badge sumber agent dan status. Pilih **Add Skills** untuk membuat skill atau mengimpor ZIP lewat dialog. Area impor ZIP juga tersedia langsung saat daftar kosong.
-- Filter **Valid manifest** dan **Invalid manifest** memeriksa `SKILL.md` di root paket. File pendukung, termasuk `SKILL.md` di subfolder, dapat dibuka sebagai file biasa. Pemeriksaan keamanan paket tetap berlaku saat aktivasi, impor, dan ekspor.
+- Daftar skill proyek dapat difilter berdasarkan aktivasi. File pendukung, termasuk `SKILL.md` di subfolder, dapat dibuka sebagai file biasa. Dashboard menampilkan pesan kesalahan format saat operasi gagal. Aktivasi, impor, dan ekspor tetap menjalankan pemeriksaan keamanan.
 - Explorer editor Skills menampilkan pohon paket, termasuk subfolder dan berkas pendukung. Gunakan toolbar ikon, klik kanan, atau menu tiga titik untuk melihat tindakan yang tersedia. Tombol panah menavigasi pohon, Enter membuka berkas atau folder, dan F2 mengganti nama jika diizinkan. Refresh memperbarui isi pohon dan mempertahankan draf. Di proyek, subfolder dapat dibuat, diganti nama, dipindah, atau dikirim ke Trash privat setelah review. Trash menyimpan isi folder dan path asalnya untuk pemulihan manual. My Skills juga mendukung pengelolaan berkas pendukung. Header editor proyek tetap terlihat saat digulir, dengan pilihan **Visual**, **Markdown**, dan **Preview** dalam satu grup.
 - Jika ada nama skill yang sudah terdeteksi atau folder tujuan yang sudah terisi, satu modal meninjau semua konflik ZIP sebelum paket apa pun ditulis. Timpa menampilkan diff `SKILL.md` dan perubahan berkas pendukung, serta menyimpan paket lama di `.agents/private/skill-backups/`. Timpa memerlukan satu target yang dapat ditulis dan versi yang sesuai dengan pin aktif. Tambah Duplikat memakai nama unik dan membiarkan salinan nonaktif. Jika paket berubah saat ditinjau, pilih ulang ZIP untuk memperbarui review.
 
@@ -188,7 +190,8 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 - **MCP Server:** stdio untuk lokal, HTTP + token untuk remote agar agent menarik konteks secara dinamis (*on-demand*).
 - **CLI (`anything2context` dengan alias `a2c`):** `init | pull | push | export | lint | test | profile | handoff`.
 - **Web UI Lokal:** dapat di-host sendiri dengan struktur navigasi terpadu:
-  - **General:** Overview, Skills Library, Templates & Reusable Blocks.
+  - **General:** Overview, Skills Library, Templates & Reusable Blocks. Overview menampilkan jumlah proyek terdaftar, dokumen konteks proyek, dan skill unik, serta tautan ke setiap proyek. Gunakan **Add project** di header untuk mendaftarkan proyek.
+  - **Recent activity** di Overview menampilkan hingga lima operasi terakhir yang tercatat, termasuk perubahan dokumen, impor dan aktivasi skill, inisialisasi proyek, serta validasi dari `a2c lint`. Riwayat disimpan secara lokal.
   - **Projects:** daftar proyek lokal (submenu proyek tampil saat proyek dibuka: Overview, Context, Skills, Settings). Di pohon Context, tombol buka/tutup hanya muncul pada folder yang berisi dokumen Markdown, termasuk di subfoldernya.
   - Menu tiga titik pada Markdown dan subfolder Context menyediakan **Rename** dan **Delete**. Rename mempertahankan isi file. Delete memindahkan item ke Trash lokal setelah konfirmasi.
   - **Intelligence:** Enhance Context, Context Playground, Context Health, Enhancement History.

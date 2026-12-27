@@ -212,8 +212,6 @@ const skillStatuses = [
   { value: "all", label: "All skills" },
   { value: "active", label: "Active" },
   { value: "inactive", label: "Inactive" },
-  { value: "valid", label: "Valid manifest" },
-  { value: "invalid", label: "Invalid manifest" },
 ];
 
 const skillSortOrders = [
@@ -290,9 +288,7 @@ export function ProjectSkills({
           )) &&
         (filter === "all" ||
           (filter === "active" && row.active) ||
-          (filter === "inactive" && !row.active) ||
-          (filter === "valid" && !row.issues.length) ||
-          (filter === "invalid" && row.issues.length > 0)),
+          (filter === "inactive" && !row.active)),
     )
     .sort(
       (a, b) =>
@@ -304,9 +300,6 @@ export function ProjectSkills({
         a.name.localeCompare(b.name) ||
         a.path.localeCompare(b.path),
     );
-  const issues =
-    rows.filter((row) => row.issues.length).length +
-    (data?.sources.filter((source) => source.error).length ?? 0);
   const strategy = data?.policy?.mode;
   const activeSource =
     strategy === "skip"
@@ -385,11 +378,6 @@ export function ProjectSkills({
               <span>
                 <strong>{data.sources.length}</strong> sources
               </span>
-              {issues > 0 && (
-                <span className="text-destructive">
-                  <strong>{issues}</strong> with issues
-                </span>
-              )}
             </>
           )}
         </div>
@@ -550,7 +538,7 @@ export function ProjectSkills({
                 </InputGroupAddon>
               </InputGroup>
               <SkillFilterSelect
-                label="Status"
+                label="Activation filter"
                 items={skillStatuses}
                 value={filter}
                 onChange={setFilter}
@@ -607,13 +595,6 @@ export function ProjectSkills({
                         reload();
                       }),
                     },
-                    validate: {
-                      disabled: busy,
-                      run: () => void run(async () => {
-                        const result = await contextRequest<{ issues: string[] }>(api("projects/skill", id, { path: row.path }));
-                        setNotice(result.issues.length ? result.issues.join(" ") : `${row.name}: valid manifest.`);
-                      }),
-                    },
                     [selected.includes(row.path) ? "deselect" : "select"]: {
                       run: () => setSelected((current) => current.includes(row.path)
                         ? current.filter((path) => path !== row.path) : [...current, row.path]),
@@ -654,9 +635,6 @@ export function ProjectSkills({
                         <Badge variant={row.active ? "secondary" : "outline"}>
                           {row.active ? "Active" : "Inactive"}
                         </Badge>
-                        {!!row.issues.length && (
-                          <Badge variant="destructive">Invalid manifest</Badge>
-                        )}
                         {!!row.diagnostics?.length && (
                           <Badge variant="outline" title={row.diagnostics.join(" ")}>Source or activation warning</Badge>
                         )}

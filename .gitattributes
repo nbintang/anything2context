@@ -5,3 +5,6 @@
 /packages/storage/src/storage-migration.ts text eol=lf
 /packages/storage/test/storage-migration.test.ts text eol=lf
 /docs/*.md text eol=lf
+
+# Preserve the byte-exact first registry catalog on every checkout.
+/tools/anything2context-registry/sources/initial-catalog.json text eol=lf

@@ -80,7 +80,10 @@ export function Discover({
   const [refresh, setRefresh] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState("");
-  const [opened, setOpened] = useState<RegistrySearchRow>();
+  const [opened, setOpened] = useState<{
+    entry: RegistrySearchRow;
+    version?: string;
+  }>();
   const [importing, setImporting] = useState<RegistrySearchRow>();
 
   useEffect(() => {
@@ -115,7 +118,10 @@ export function Discover({
     return () => window.clearTimeout(timer);
   }, [active, updating, refresh]);
 
-  const data = useResource<{ results?: RegistryResults }>(
+  const data = useResource<{
+    results?: RegistryResults;
+    status: RegistryStatus;
+  }>(
     active && manifest
       ? managedApi("/discover", {
           ...terms,
@@ -168,10 +174,14 @@ export function Discover({
               Anything2Context Open Registry
             </CardTitle>
             <CardDescription role="status">
-              {status?.state ?? "Checking local index…"}
+              {status?.alreadyCurrent
+                ? "Catalog is current"
+                : status?.state === "Synchronizing" && !manifest
+                  ? "Downloading the catalog…"
+                  : (status?.state ?? "Checking local index…")}
               {manifest &&
                 status?.state !== "Local index ready" &&
-                " · Cached catalog ready"}
+                " · Searching cached catalog"}
             </CardDescription>
           </div>
           <Button
@@ -185,7 +195,9 @@ export function Discover({
             ) : (
               <RefreshCw data-icon="inline-start" />
             )}
-            Sync
+            {status?.diagnostic && !manifest && status.sourceConfigured
+              ? "Retry Sync"
+              : "Sync"}
           </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -212,7 +224,7 @@ export function Discover({
             <p className="text-xs text-muted-foreground">
               Last synchronized{" "}
               {new Date(status.lastSynchronized).toLocaleString()}
-              {" · Catalog "}
+              {" Â· Catalog "}
               <code>{manifest.catalogVersion.slice(0, 12)}</code>
             </p>
           )}
@@ -220,38 +232,12 @@ export function Discover({
             <Alert>
               <AlertDescription>
                 {error || state.error || status?.diagnostic}
+                {!manifest &&
+                  status?.sourceConfigured &&
+                  !updating &&
+                  " Check your connection, then retry to download the catalog."}
               </AlertDescription>
             </Alert>
-          )}
-          {status && !status.sourceConfigured && !manifest && (
-            <details className="text-sm">
-              <summary className="cursor-pointer font-medium">
-                Use a local catalog
-              </summary>
-              <div className="flex min-w-0 flex-col gap-2 pt-2 text-muted-foreground">
-                <p>
-                  Discover needs a catalog before it can search. To use a
-                  catalog generated from the Anything2Context source checkout, run
-                  these PowerShell commands from the checkout root.
-                </p>
-                <p>Generate the catalog first if it does not exist.</p>
-                <pre className="overflow-x-auto rounded-md border p-3 text-xs">
-                  {
-                    "pnpm --filter @anything2context/registry build\npnpm --filter @anything2context/registry registry run"
-                  }
-                </pre>
-                <p>
-                  Start a new dashboard with the catalog directory. The
-                  dashboard reads this setting at startup.
-                </p>
-                <pre className="overflow-x-auto rounded-md border p-3 text-xs">
-                  {
-                    "$env:A2C_DEV_REGISTRY_DIR = (Resolve-Path 'tools/anything2context-registry/.registry-data/registry').Path\npnpm ui"
-                  }
-                </pre>
-                <p>Open Discover in the new dashboard to sync the catalog.</p>
-              </div>
-            </details>
           )}
         </CardContent>
       </Card>
@@ -331,8 +317,8 @@ export function Discover({
                 onChange={filters(setSort)}
                 items={[
                   { value: "relevance", label: "Relevance" },
-                  { value: "name", label: "Name A–Z" },
-                  { value: "name-desc", label: "Name Z–A" },
+                  { value: "name", label: "Name Aâ€“Z" },
+                  { value: "name-desc", label: "Name Zâ€“A" },
                   { value: "indexed", label: "Recently indexed" },
                   ...(hasStars
                     ? [{ value: "stars", label: "Repository stars" }]
@@ -420,7 +406,7 @@ export function Discover({
                                 "Unknown license"}
                             </span>
                             <span>
-                              · {entry.fileCount}{" "}
+                              Â· {entry.fileCount}{" "}
                               {entry.fileCount === 1 ? "file" : "files"}
                             </span>
                             {entry.tags.slice(0, 4).map((value) => (
@@ -438,7 +424,13 @@ export function Discover({
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => setOpened(entry)}
+                              onClick={() =>
+                                setOpened({
+                                  entry,
+                                  version:
+                                    data.data?.status.manifest?.catalogVersion,
+                                })
+                              }
                             >
                               Preview
                             </Button>
@@ -510,7 +502,7 @@ export function Discover({
               role="status"
               className="flex items-center gap-2 text-muted-foreground"
             >
-              <Spinner /> Loading skills…
+              <Spinner /> Loading skillsâ€¦
             </p>
           )}
         </>
@@ -518,12 +510,13 @@ export function Discover({
 
       {active && opened && (
         <DiscoverPackage
-          entry={opened}
+          entry={opened.entry}
+          catalogVersion={opened.version}
           close={() => setOpened(undefined)}
           view={view}
           review={() => {
             setOpened(undefined);
-            setImporting(opened);
+            setImporting(opened.entry);
           }}
         />
       )}

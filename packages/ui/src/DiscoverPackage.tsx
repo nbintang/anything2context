@@ -18,11 +18,13 @@ import { managedApi, useResource } from "./workspace";
 
 export function DiscoverPackage({
   entry,
+  catalogVersion,
   close,
   review,
   view,
 }: {
   entry: RegistrySearchRow;
+  catalogVersion?: string;
   close: () => void;
   review: () => void;
   view: (name: string) => void;
@@ -36,7 +38,6 @@ export function DiscoverPackage({
     directories: string[];
     text?: string;
     bytes?: number;
-    issues: string[];
   }>(
     loadFiles
       ? managedApi("/discover/package", {
@@ -96,8 +97,8 @@ export function DiscoverPackage({
               </dd>
               <dt>Indexed</dt>
               <dd>{new Date(entry.indexedAt).toLocaleString()}</dd>
-              <dt>Classification</dt>
-              <dd>{entry.categorySource}</dd>
+              <dt>Security review</dt>
+              <dd>Unreviewed</dd>
             </dl>
             <p className="text-xs text-muted-foreground">
               Check the upstream terms before using or redistributing the
@@ -150,18 +151,6 @@ export function DiscoverPackage({
                           " bytes")}
                   </pre>
                 </div>
-                <p className="font-medium">Validation</p>
-                {data.issues.length ? (
-                  <ul className="flex flex-col gap-1">
-                    {data.issues.map((issue, index) => (
-                      <li key={index}>{issue}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-muted-foreground">
-                    No validation issues found.
-                  </p>
-                )}
               </>
             ) : (
               <p role="status" className="flex items-center gap-2">
@@ -204,6 +193,18 @@ export function DiscoverPackage({
               <dd className="break-all font-mono">{source.manifestPath}</dd>
               <dt>Commit</dt>
               <dd className="break-all font-mono">{source.commit}</dd>
+              <dt>Manifest SHA-256</dt>
+              <dd className="break-all font-mono">{entry.manifestDigest}</dd>
+              {catalogVersion && (
+                <>
+                  <dt>Catalog version</dt>
+                  <dd className="break-all font-mono">{catalogVersion}</dd>
+                </>
+              )}
+              <dt>SKILL.md license</dt>
+              <dd>{entry.packageLicense ?? "Unknown"}</dd>
+              <dt>GitHub repository license</dt>
+              <dd>{entry.repositoryLicense ?? "Unknown"}</dd>
             </dl>
           </TabsContent>
         </Tabs>

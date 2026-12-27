@@ -208,6 +208,48 @@ export function globalSkillManifests(folder: string) {
   return findMarkdownFiles(folder, /^SKILL\.md$/);
 }
 
+async function loadWorkspaceSkills(
+  home: string,
+  project: string | undefined,
+  activation: ContextLayer["config"]["skills"],
+) {
+  const skillSources = project ? await projectSkills(project) : [];
+  if (!project) {
+    const folder = await globalSkillDirectory(home);
+    for (const path of folder ? await globalSkillManifests(folder) : [])
+      skillSources.push(
+        parseSkill(
+          await readFile(await safePath(folder!, path), "utf8"),
+          path,
+          "global",
+        ),
+      );
+  }
+  return resolveSkills(
+    skillSources,
+    Object.fromEntries(
+      Object.entries(activation).filter(([name]) =>
+        skillSources.some((skill) => skill.name === name),
+      ),
+    ),
+  );
+}
+
+export async function loadWorkspaceSummary(home: string, project?: string) {
+  const scope = project ? "project" : "global";
+  const layer = await loadLayer(
+    project ? projectContextHome(project) : home,
+    scope,
+  );
+  const skills = await loadWorkspaceSkills(home, project, layer.config.skills);
+  return {
+    documents: layer.entries.length,
+    skills: skills
+      .filter((skill) => skill.scope === scope)
+      .map((skill) => skill.name),
+  };
+}
+
 export async function loadWorkspace(
   options: {
     home?: string;
@@ -254,26 +296,10 @@ export async function loadWorkspace(
   );
   const blocks = await expandBlocks(home, layers, profile);
   const resolution = resolveContext(layers, profile);
-  const skillSources = project ? await projectSkills(project) : [];
-  if (!project) {
-    const folder = await globalSkillDirectory(home);
-    for (const path of folder ? await globalSkillManifests(folder) : [])
-      skillSources.push(
-          parseSkill(
-            await readFile(await safePath(folder!, path), "utf8"),
-            path,
-            "global",
-          ),
-        );
-  }
-  const activation = (project ? local : global)?.config.skills ?? {};
-  const skills = resolveSkills(
-    skillSources,
-    Object.fromEntries(
-      Object.entries(activation).filter(([name]) =>
-        skillSources.some((skill) => skill.name === name),
-      ),
-    ),
+  const skills = await loadWorkspaceSkills(
+    home,
+    project,
+    (project ? local : global)?.config.skills ?? {},
   );
   return {
     home,

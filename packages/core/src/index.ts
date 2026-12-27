@@ -39,3 +39,5 @@ export * from "./dashboard-auth.js";
 export * from "./backup.js";
 export * from "./registry.js";
 export * from "./skill-paths.js";
+
+export * from "./workspace-activity.js";

@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
-test("manages project skill folders and keeps the editor header visible", async ({
+test("manages project skill folders and keeps the editor header and desktop sidebars visible", async ({
   page,
 }) => {
   const root = await mkdtemp(join(tmpdir(), "anything2context-project-skills-"));
@@ -69,6 +69,10 @@ test("manages project skill folders and keeps the editor header visible", async 
     expect(usedLegacyResponse).toBe(true);
     if (await showError.isVisible()) await showError.click();
     await expect(inventoryCrash).not.toBeVisible();
+    await page.getByRole("combobox", { name: "Activation filter" }).press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Inactive", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: /valid manifest/i })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await openSkill.click();
     const skillEditor = page.getByRole("region", { name: "Skill editor" });
     const skillHeader = skillEditor.locator("[data-project-skill-header]");
@@ -85,6 +89,7 @@ test("manages project skill folders and keeps the editor header visible", async 
     const properties = skillEditor.locator("details").filter({
       has: page.getByRole("group", { name: "Properties", exact: true }),
     });
+    await expect(properties.getByText("Validation", { exact: true })).toHaveCount(0);
     const expectExplorerBackground = async () => {
       await expect(explorer).toHaveCSS(
         "background-color",
@@ -325,6 +330,20 @@ test("manages project skill folders and keeps the editor header visible", async 
         header.boundingBox(),
         toolbar.boundingBox(),
       ]);
+      if (width === 1280) {
+        await expect(
+          explorer.getByRole("heading", { name: "Explorer" }),
+        ).toBeInViewport();
+        const summary = properties.locator("summary");
+        await expect(summary).toBeInViewport();
+        for (const panel of [explorer, properties]) {
+          const box = (await panel.boundingBox())!;
+          expect(
+            Math.abs(box.y - headerBox!.y - headerBox!.height),
+          ).toBeLessThan(2);
+          expect(box.y + box.height).toBeLessThanOrEqual(720);
+        }
+      }
       expect(
         Math.abs(toolbarBox!.y - headerBox!.y - headerBox!.height),
       ).toBeLessThan(2);

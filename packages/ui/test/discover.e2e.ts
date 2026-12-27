@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import {
   fixtureArchive,
@@ -19,17 +19,30 @@ test("browses the registry and imports reviewed files through Skills Library", a
   const root = await mkdtemp(join(tmpdir(), "anything2context-discover-ui-"));
   const registry = join(root, "registry");
   const home = join(root, "home");
-  await writeRegistryFixture(
+  const snapshot = await writeRegistryFixture(
     registry,
     Array.from({ length: 27 }, (_, i) => fixtureSkill(i)),
   );
   const cli = fileURLToPath(
     new URL("../../anything2context/dist/cli.js", import.meta.url),
   );
+  const offlineFlag = join(root, "offline");
+  const preloadPath = join(root, "upstream.mjs");
   const preload = [
+    'import { existsSync } from "node:fs";',
+    "const offline = " + JSON.stringify(offlineFlag) + ";",
     "const upstream = globalThis.fetch;",
     "globalThis.fetch = (input, options) => {",
     "  const url = new URL(String(input));",
+    "  if (url.hostname.endsWith('.github.io') && existsSync(offline)) return Promise.reject(new Error('Offline'));",
+    "  if (url.href === 'https://nbintang.github.io/anything2context/registry/manifest.json') return Promise.resolve(Response.json(" +
+      JSON.stringify(snapshot.manifest) +
+      "));",
+    "  if (url.href === 'https://nbintang.github.io/anything2context/registry/" +
+      snapshot.manifest.artifacts[0].path +
+      "') return Promise.resolve(new Response(" +
+      JSON.stringify(snapshot.catalog) +
+      "));",
     '  if (url.origin !== "https://api.github.com") return upstream(input, options);',
     "  if (url.pathname === '/repos/owner/skills/commits/" +
       fixtureCommit +
@@ -44,11 +57,12 @@ test("browses the registry and imports reviewed files through Skills Library", a
     '  throw new Error("Unexpected upstream request");',
     "};",
   ].join("\n");
+  await writeFile(preloadPath, preload);
   const child = spawn(
     process.execPath,
     [
       "--import",
-      "data:text/javascript," + encodeURIComponent(preload),
+      pathToFileURL(preloadPath).href,
       cli,
       "ui",
       "--home",
@@ -58,7 +72,11 @@ test("browses the registry and imports reviewed files through Skills Library", a
     ],
     {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, A2C_DEV_REGISTRY_DIR: registry },
+      env: {
+        ...process.env,
+        A2C_DEV_REGISTRY_DIR: "",
+        A2C_DEV_REGISTRY_URL: "",
+      },
     },
   );
   try {
@@ -75,21 +93,18 @@ test("browses the registry and imports reviewed files through Skills Library", a
       route.fulfill({
         json: {
           state: "Registry unavailable",
-          sourceConfigured: false,
+          sourceConfigured: true,
           indexVersion: 1,
-          diagnostic: "The public registry endpoint is awaiting publication.",
+          diagnostic: "Registry HTTP 503.",
         },
       }),
     );
     await page.goto(url + "/skills");
     await page.getByRole("tab", { name: "Discover" }).click();
-    await page.getByText("Use a local catalog", { exact: true }).click();
+    await expect(page.getByText(/Check your connection/)).toBeVisible();
     await expect(
-      page.getByText(/\$env:A2C_DEV_REGISTRY_DIR/),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Sync", exact: true }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: "Retry Sync" }),
+    ).toBeEnabled();
     await page.unroute(statusRequest);
     await page.goto(url + "/skills");
     await page.getByRole("tab", { name: "Discover" }).click();
@@ -111,9 +126,26 @@ test("browses the registry and imports reviewed files through Skills Library", a
     await expect(
       page.getByRole("status").filter({ hasText: "1 skill" }),
     ).toBeVisible();
+    await writeFile(offlineFlag, "");
+    await page.getByRole("button", { name: "Sync", exact: true }).click();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Offline · Searching cached catalog" }),
+    ).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "Search registry skills" })
+      .fill("frontend");
+    await expect(
+      page.getByRole("status").filter({ hasText: "1 skill" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Preview", exact: true }).click();
     const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Unreviewed", { exact: true })).toBeVisible();
     await dialog.getByRole("tab", { name: "Source", exact: true }).click();
+    await expect(
+      dialog.getByText(snapshot.manifest.catalogVersion, { exact: true }),
+    ).toBeVisible();
     await expect(
       dialog.getByRole("link", { name: "Package at indexed revision" }),
     ).toHaveAttribute(
@@ -127,6 +159,7 @@ test("browses the registry and imports reviewed files through Skills Library", a
     await expect(dialog.getByLabel("SKILL.md contents")).toContainText(
       "<script>window.fixtureExecuted",
     );
+    await expect(dialog.getByText("Package validation", { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => "fixtureExecuted" in window)).toBe(false);
     await dialog
       .getByRole("button", { name: "references", exact: true })
