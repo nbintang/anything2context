@@ -13,18 +13,18 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
 import { toast } from "@/components/ui/toast";
-import { ResourceMenu } from "../ResourceMenu";
-import { copyResourcePath, type ResourceHandlers } from "../resource-actions";
-import { downloadResourceZip } from "../resource-download";
-import { resourceParent } from "../skill-resource-path";
+import { ResourceMenu } from "@/ResourceMenu";
+import { copyResourcePath, type ResourceHandlers } from "@/resource-actions";
+import { downloadResourceZip } from "@/resource-download";
+import { resourceParent } from "@/skill-resource-path";
 import {
   api,
   defaultContextFile,
   json,
   useResource,
   type ContextFilesData,
-} from "../workspace";
-import { workspaceLink } from "../routes";
+} from "@/workspace";
+import { workspaceLink } from "@/routes";
 type CreateItem = (kind: "document" | "folder", folder?: string) => void;
 type ChangeItem = (
   action: "rename" | "delete" | "move",

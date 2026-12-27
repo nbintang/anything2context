@@ -26,15 +26,20 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b",
     "build": "tsup",
     "prepack": "pnpm --filter anything2context... run build && node copy-licenses.mjs"
   },
   "devDependencies": {
     "@anything2context/core": "workspace:*",
+    "@anything2context/mcp": "workspace:*",
     "@anything2context/server": "workspace:*",
     "@anything2context/storage": "workspace:*",
-    "@anything2context/ui": "workspace:*"
+    "@anything2context/ui": "workspace:*",
+    "@clack/prompts": "^1.9.0",
+    "commander": "^15.1.0",
+    "ora": "^10.0.0",
+    "picocolors": "^1.1.1"
   },
   "homepage": "https://github.com/nbintang/anything2context#readme",
   "bugs": {

@@ -1,8 +1,8 @@
 import * as React from "react";
 
-import { useTooltip } from "./tooltip";
-import type { TooltipSide } from "./tooltip";
-import { cn } from "./utils";
+import { useTooltip } from "@/components/extensions/ui/tooltip";
+import type { TooltipSide } from "@/components/extensions/ui/tooltip";
+import { cn } from "@/components/extensions/ui/utils";
 
 export type ButtonSize = "default" | "icon" | "icon-sm";
 

@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react";
 
-import { Button, ButtonGroup, Icon } from "../ui";
-import { useEditorState, shallowEqual } from "./utils";
+import { Button, ButtonGroup, Icon } from "@/components/editor/ui/index";
+import { useEditorState, shallowEqual } from "@/components/editor/bubble-menu/utils";
 
 const Svg = ({
   children,

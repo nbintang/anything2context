@@ -9,8 +9,8 @@ import {
   DeleteEmbedIcon,
   EditUrlIcon,
   OpenInYouTubeIcon,
-} from "../icons/icons";
-import { cn } from "../ui/utils";
+} from "@/components/editor/icons/icons";
+import { cn } from "@/components/editor/ui/utils";
 
 const SELECTOR_BUTTON =
   "rte-embed-selector-btn inline-flex h-8 min-w-8 rounded-sm border-none bg-transparent px-2 text-[0.75rem] font-medium text-popover-foreground [transition:background-color_150ms_ease-out,color_150ms_ease-out,scale_100ms_ease-out] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring/50 focus-visible:-outline-offset-2 active:scale-96 cursor-pointer items-center justify-center";

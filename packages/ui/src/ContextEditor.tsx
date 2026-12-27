@@ -12,16 +12,16 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/components/ui/toast";
-import { api, type DraftContinuation, type DraftHandle } from "./workspace";
+import { api, type DraftContinuation, type DraftHandle } from "@/workspace";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FullEditor } from "@/components/templates/full-editor";
-import { contextRequest, type ContextSource } from "./context-api";
+import { contextRequest, type ContextSource } from "@/context-api";
 
-import { EnhanceDocument } from "./EnhanceDocument";
+import { EnhanceDocument } from "@/EnhanceDocument";
 
 export function ContextEditor({
   path,

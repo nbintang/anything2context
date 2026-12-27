@@ -1,5 +1,5 @@
-import { gitCommit, githubRepository } from "./registry.js";
-import { isUnsafeArchiveSegment } from "./skill-paths.js";
+import { gitCommit, githubRepository } from "@/skills/registry/repository";
+import { isUnsafeArchiveSegment } from "@/skills/archive/path-policy";
 
 export class DownloadError extends Error {
   constructor(

@@ -31,8 +31,8 @@ import {
   Table2,
   Workflow,
 } from "lucide-react";
-import type { EditorCommand } from "./toolbar-actions";
-import { EditorMenu } from "./toolbar-controls";
+import type { EditorCommand } from "@/components/templates/full-editor/toolbar-actions";
+import { EditorMenu } from "@/components/templates/full-editor/toolbar-controls";
 
 export type InsertDialogKind = "file" | "table" | "youtube" | "twitter";
 export const tableSizeLimit = 10;

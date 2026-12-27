@@ -1,10 +1,10 @@
 import type { Editor } from "@tiptap/react";
 import { createContext, useContext } from "react";
 
-import type { RichTextEditorIcons } from "../icons/icon-types";
-import type { TooltipHandle } from "../primitives/tooltip";
-import type { RichTextEditorLabels } from "./labels";
-import type { RichTextEditorPreset, RichTextEditorVariant } from "./types";
+import type { RichTextEditorIcons } from "@/components/editor/icons/icon-types";
+import type { TooltipHandle } from "@/components/editor/primitives/tooltip";
+import type { RichTextEditorLabels } from "@/components/editor/core/labels";
+import type { RichTextEditorPreset, RichTextEditorVariant } from "@/components/editor/core/types";
 
 interface RichTextEditorContextValue {
   editor: Editor | null;

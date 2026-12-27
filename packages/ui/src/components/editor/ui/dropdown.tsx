@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useCallback, useRef, useState } from "react";
 
-import { cn } from "./utils";
+import { cn } from "@/components/editor/ui/utils";
 
 export interface DropdownProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "default" | "language" | "color";

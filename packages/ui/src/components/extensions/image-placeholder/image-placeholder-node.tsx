@@ -6,14 +6,14 @@ import { ImageIcon, Link, Upload } from "lucide-react";
 import type { DragEvent, FormEvent } from "react";
 import { useCallback, useId, useState } from "react";
 
-import { isValidUrl } from "../core/commands";
-import { useToolbar } from "../core/context";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { Popover } from "../ui/popover";
-import { PopoverContent } from "../ui/popover-content";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { cn } from "../ui/utils";
+import { isValidUrl } from "@/components/extensions/core/commands";
+import { useToolbar } from "@/components/extensions/core/context";
+import { Button } from "@/components/extensions/ui/button";
+import { Input } from "@/components/extensions/ui/input";
+import { Popover } from "@/components/extensions/ui/popover";
+import { PopoverContent } from "@/components/extensions/ui/popover-content";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/extensions/ui/tabs";
+import { cn } from "@/components/extensions/ui/utils";
 
 const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
   e.preventDefault();

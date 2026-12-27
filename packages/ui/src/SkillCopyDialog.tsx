@@ -11,8 +11,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { contextRequest } from "./context-api";
-import { api, json } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { api, json } from "@/workspace";
 
 export function SkillCopyDialog({
   id,

@@ -20,8 +20,8 @@ import {
   ZipError,
 } from "@anything2context/core/skill-zip";
 import { DownloadError } from "@anything2context/core/github-zip";
-import { digest } from "./catalog.ts";
-import { CrawlBudgetError, GitHubError, type Limits } from "./github.ts";
+import { digest } from "@/catalog";
+import { CrawlBudgetError, GitHubError, type Limits } from "@/github";
 
 const repositoryName = z
   .string()
@@ -120,7 +120,7 @@ const queries = [
   "agent skills in:name,description",
   '"SKILL.md" in:readme',
 ];
-type GitHub = ReturnType<typeof import("./github.ts").github>;
+type GitHub = ReturnType<typeof import("@/github").github>;
 type Repository = ReturnType<GitHub["repository"]>;
 
 export async function discover(

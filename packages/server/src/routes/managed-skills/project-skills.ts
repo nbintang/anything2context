@@ -1,0 +1,34 @@
+import { Hono } from "hono";
+import {
+  inventoryConfiguredSkills,
+  previewConfiguredSkill,
+} from "@anything2context/storage";
+import type { SkillInventory } from "@/services/skill-inventory";
+export function registerProjectInventory(
+  api: Hono,
+  home: string,
+  inventory: SkillInventory,
+) {
+  api.get("/project-inventory", async (c) => {
+    const { rows, unavailable, projectPackages } =
+      await inventory.projectInventory(c.req.query("projectId"));
+    let configuredError: string | undefined;
+    const configured = await inventoryConfiguredSkills(
+      home,
+      projectPackages,
+    ).catch(() => {
+      configuredError = "Could not read the configured global skills source.";
+      return [];
+    });
+    const results = [...rows, ...configured];
+    return c.json({
+      rows:
+        c.req.query("view") === "index" ? inventory.index(results) : results,
+      unavailable,
+      configuredError,
+    });
+  });
+  api.get("/configured-preview", async (c) =>
+    c.json(await previewConfiguredSkill(home, c.req.query("id") ?? "")),
+  );
+}

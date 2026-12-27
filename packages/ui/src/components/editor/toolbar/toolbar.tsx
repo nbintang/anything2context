@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { useRichTextEditorContext } from "../core/context";
-import type { RichTextEditorToolbarProps } from "../core/types";
-import { cn } from "../ui/utils";
+import { useRichTextEditorContext } from "@/components/editor/core/context";
+import type { RichTextEditorToolbarProps } from "@/components/editor/core/types";
+import { cn } from "@/components/editor/ui/utils";
 
 // Groups draw their separator before themselves, so when the toolbar wraps,
 // the first group on each new row would start with a stray separator. CSS

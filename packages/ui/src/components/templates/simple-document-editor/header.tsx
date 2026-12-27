@@ -25,8 +25,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { DocumentCollaborator } from "./types";
-import { initials } from "./utils";
+import type { DocumentCollaborator } from "@/components/templates/simple-document-editor/types";
+import { initials } from "@/components/templates/simple-document-editor/utils";
 
 export const Collaborators = ({
   people,

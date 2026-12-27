@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useContext, useState } from "react";
 
-import { cn } from "./utils";
+import { cn } from "@/components/extensions/ui/utils";
 
 interface TabsState {
   setValue: (value: string) => void;

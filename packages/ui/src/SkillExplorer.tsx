@@ -29,13 +29,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ResourceMenu } from "./ResourceMenu";
+import { ResourceMenu } from "@/ResourceMenu";
 import {
   copyResourcePath,
   resourceActions,
   resourceMenuItemClass,
   type ResourceHandlers,
-} from "./resource-actions";
+} from "@/resource-actions";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -43,7 +43,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { resourceParent } from "./skill-resource-path";
+import { resourceParent } from "@/skill-resource-path";
 export type SkillResourceAction =
   | { operation: "file" | "folder"; parent: string }
   | {

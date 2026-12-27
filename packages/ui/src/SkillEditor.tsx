@@ -55,20 +55,20 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import { FullEditor } from "@/components/templates/full-editor";
-import { ContextRequestError, contextRequest } from "./context-api";
+import { ContextRequestError, contextRequest } from "@/context-api";
 import {
   api,
   json,
   managedApi,
   type DraftContinuation,
   type DraftHandle,
-} from "./workspace";
-import { ManagedActionDialog } from "./ManagedSkillDialogs";
-import { SkillCopyDialog } from "./SkillCopyDialog";
-import { downloadResourceZip } from "./resource-download";
-import { SkillPackageDialog } from "./SkillPackageDialog";
-import { SkillExplorer, type SkillResourceAction } from "./SkillExplorer";
-import { resourceParent } from "./skill-resource-path";
+} from "@/workspace";
+import { ManagedActionDialog } from "@/ManagedSkillDialogs";
+import { SkillCopyDialog } from "@/SkillCopyDialog";
+import { downloadResourceZip } from "@/resource-download";
+import { SkillPackageDialog } from "@/SkillPackageDialog";
+import { SkillExplorer, type SkillResourceAction } from "@/SkillExplorer";
+import { resourceParent } from "@/skill-resource-path";
 
 interface SkillFile {
   name: string;

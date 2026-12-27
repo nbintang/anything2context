@@ -4,13 +4,13 @@ import type { ReactNodeViewProps } from "@tiptap/react";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import { useState } from "react";
 
-import { useToolbar } from "../core/context";
-import { useEditable } from "../core/editor-state";
-import { Button } from "../ui/button";
-import { DropdownMenu } from "../ui/dropdown-menu";
-import { CalloutIcon, CalloutMenu } from "./menu";
-import { toCalloutVariant, unwrapCallout } from "./utils";
-import type { CalloutVariant } from "./utils";
+import { useToolbar } from "@/components/extensions/core/context";
+import { useEditable } from "@/components/extensions/core/editor-state";
+import { Button } from "@/components/extensions/ui/button";
+import { DropdownMenu } from "@/components/extensions/ui/dropdown-menu";
+import { CalloutIcon, CalloutMenu } from "@/components/extensions/callout/menu";
+import { toCalloutVariant, unwrapCallout } from "@/components/extensions/callout/utils";
+import type { CalloutVariant } from "@/components/extensions/callout/utils";
 
 export const CalloutView = ({
   editor,

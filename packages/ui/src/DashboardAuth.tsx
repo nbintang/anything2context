@@ -29,12 +29,12 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { ContextRequestError, contextRequest } from "./context-api";
+import { ContextRequestError, contextRequest } from "@/context-api";
 import {
   DashboardAuthContext,
   dashboardAuthAction,
   useDashboardAuth,
-} from "./dashboard-auth-client";
+} from "@/dashboard-auth-client";
 
 function afterSignIn() {
   if (window.location.pathname !== "/login") {

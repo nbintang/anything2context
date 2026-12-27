@@ -8,6 +8,8 @@ Aturan kerja harian untuk manusia dan agent.
 - Fungsi murni di `core`. I/O (disk, jaringan) hanya lewat antarmuka storage.
 - Ekspor lewat `index.ts` tiap package. Jangan mengimpor file internal package lain.
 - Impor antar package memakai nama workspace (`@anything2context/core`), bukan path relatif.
+- Impor dan ekspor ulang modul di dalam package memakai `@/` dari direktori `src` package itu, tanpa ekstensi TypeScript atau JavaScript. Pertahankan ekstensi aset seperti CSS dan JSON.
+- `pnpm typecheck` memakai TypeScript project references untuk memeriksa batas package. Deklarasi internal tersimpan di `node_modules/.a2c-types`. Vite, Vitest, dan tsup membaca alias dari konfigurasi package. Jalankan CLI dan registry dengan berkas hasil build.
 - Satu file satu tanggung jawab. Pecah file yang terlalu panjang.
 - Komentar menjelaskan _kenapa_, bukan _apa_.
 

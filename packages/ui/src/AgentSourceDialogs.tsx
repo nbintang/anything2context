@@ -1,4 +1,4 @@
-import { SkillFolderBrowser } from "./SkillFolderBrowser";
+import { SkillFolderBrowser } from "@/SkillFolderBrowser";
 import { useState } from "react";
 import { splitSkillMarkdown } from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,17 +22,17 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FullEditor } from "@/components/templates/full-editor";
-import { contextRequest } from "./context-api";
-import { SkillFiles } from "./SkillEditor";
-import { api, json, managedApi, useResource } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { SkillFiles } from "@/SkillEditor";
+import { api, json, managedApi, useResource } from "@/workspace";
 import type {
   AgentInventory,
   DetectedPackage,
   LocalSource,
-} from "./AgentSources";
+} from "@/AgentSources";
 
 export function ManageAgentSources({
   inventory,

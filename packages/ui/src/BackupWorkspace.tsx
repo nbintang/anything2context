@@ -30,8 +30,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { contextRequest } from "./context-api";
-import { json, useResource, type ProjectRecord } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { json, useResource, type ProjectRecord } from "@/workspace";
 
 interface BackupReview {
   manifest: BackupManifest;

@@ -1,10 +1,10 @@
 import type { CommandProps, Editor } from "@tiptap/core";
 import { mergeAttributes, Node, ReactNodeViewRenderer } from "@tiptap/react";
 
-import { ImagePlaceholderNode } from "./image-placeholder-node";
+import { ImagePlaceholderNode } from "@/components/extensions/image-placeholder/image-placeholder-node";
 
-export { ResizableImage } from "./image";
-export { imagePlaceholderSlashCommandItem } from "./slash-command-item";
+export { ResizableImage } from "@/components/extensions/image-placeholder/image";
+export { imagePlaceholderSlashCommandItem } from "@/components/extensions/image-placeholder/slash-command-item";
 
 export interface ImagePlaceholderOptions {
   HTMLAttributes: Record<string, unknown>;

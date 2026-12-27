@@ -3,19 +3,19 @@
 import { MessageSquareWarning } from "lucide-react";
 import { useState } from "react";
 
-import { useToolbar, useToolbarEditor } from "../core/context";
-import { extensionPresent } from "../core/detection";
+import { useToolbar, useToolbarEditor } from "@/components/extensions/core/context";
+import { extensionPresent } from "@/components/extensions/core/detection";
 import {
   shallowEqual,
   useEditable,
   useEditorState,
-} from "../core/editor-state";
-import type { ToolbarComponentProps } from "../core/types";
-import { Button } from "../ui/button";
-import { Popover } from "../ui/popover";
-import { CalloutMenu } from "./menu";
-import { toCalloutVariant } from "./utils";
-import type { CalloutVariant } from "./utils";
+} from "@/components/extensions/core/editor-state";
+import type { ToolbarComponentProps } from "@/components/extensions/core/types";
+import { Button } from "@/components/extensions/ui/button";
+import { Popover } from "@/components/extensions/ui/popover";
+import { CalloutMenu } from "@/components/extensions/callout/menu";
+import { toCalloutVariant } from "@/components/extensions/callout/utils";
+import type { CalloutVariant } from "@/components/extensions/callout/utils";
 
 export const CalloutToolbar = ({
   className,

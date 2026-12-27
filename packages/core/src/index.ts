@@ -1,29 +1,28 @@
-export * from "./profiles.js";
-export type { ContextDocument } from "./document/context-document.js";
+export * from "@/context/profiles";
+export type { ContextDocument } from "@/context/document/context-document";
 export {
   contextFolder,
   contextSegment,
   formatContextName,
-} from "./document/context-name.js";
-export * from "./config.js";
-export * from "./skills.js";
-export * from "./layering/resolve-context.js";
-export { parseContext, readContextSource } from "./document/parse-context.js";
-export { isPrivateMarkdown } from "./document/markdown-visibility.js";
+} from "@/context/document/context-name";
+export * from "@/context/resolution/resolve-context";
+export {
+  parseContext,
+  readContextSource,
+} from "@/context/document/parse-context";
+export { isPrivateMarkdown } from "@/context/document/markdown-visibility";
 export {
   renderDiff,
   textChanges,
   applyTextChanges,
   type TextChange,
-} from "./diff/render-diff.js";
+} from "@/context/diff/render-diff";
 export {
   resolveProjectContext,
   resolveGlobalContext,
   type ResolvedContext,
-} from "./layering/resolve-project-context.js";
-export { renderContextMarkdown } from "./render/render-context.js";
-export { scanSecrets, type SecretFinding } from "./secrets/scan-secrets.js";
-export { resolveAiSettings } from "./ai-settings.js";
+} from "@/context/resolution/resolve-project-context";
+export { renderContextMarkdown } from "@/context/render-context";
 export {
   prepareMarkdownEnhancement,
   enhancementOutput,
@@ -31,13 +30,27 @@ export {
   type EnhancementOutput,
   assembleEnhancedSections,
   reviewMarkdownEnhancement,
-} from "./markdown-enhancement.js";
-export * from "./settings-form.js";
+} from "@/context/markdown-enhancement";
 
-export { classifySkills, selectSkillSources, type SkillSourceSelection } from "./skills.js";
-export * from "./dashboard-auth.js";
-export * from "./backup.js";
-export * from "./registry.js";
-export * from "./skill-paths.js";
+export * from "@/configuration/configuration";
+export * from "@/configuration/yaml";
+export * from "@/configuration/settings-form";
+export { resolveAiSettings } from "@/configuration/ai-settings";
 
-export * from "./workspace-activity.js";
+export * from "@/skills/skill-document";
+export * from "@/skills/skill-metadata";
+export * from "@/skills/skill-resolution";
+export type {
+  SkillImportConflict,
+  SkillImportResolution,
+  SkillImportResult,
+} from "@/skills/skill-import";
+export * from "@/skills/archive/path-policy";
+export * from "@/skills/registry/registry-schema";
+export * from "@/skills/registry/repository";
+export * from "@/skills/registry/catalog";
+
+export * from "@/security/dashboard-auth";
+export { scanSecrets, type SecretFinding } from "@/security/scan-secrets";
+export * from "@/backup/backup-schema";
+export * from "@/workspace/activity";

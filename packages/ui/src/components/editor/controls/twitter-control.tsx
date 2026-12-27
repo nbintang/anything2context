@@ -10,8 +10,8 @@ import { ReactNodeViewRenderer, useEditorState } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
 import { useState, useCallback, useEffect, useRef } from "react";
 
-import { useRichTextEditorContext } from "../core/context";
-import { ResizableNodeView } from "../extensions/resizable-node-view";
+import { useRichTextEditorContext } from "@/components/editor/core/context";
+import { ResizableNodeView } from "@/components/editor/extensions/resizable-node-view";
 import {
   Dialog,
   DialogClose,
@@ -21,9 +21,9 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "../primitives/dialog";
-import { Input } from "../primitives/input";
-import { RichTextEditorControl } from "./control";
+} from "@/components/editor/primitives/dialog";
+import { Input } from "@/components/editor/primitives/input";
+import { RichTextEditorControl } from "@/components/editor/controls/control";
 
 const WIDGET_SCRIPT_URL = "https://platform.twitter.com/widgets.js";
 const SCRIPT_LOAD_TIMEOUT_MS = 8000;

@@ -1,6 +1,6 @@
 import React from "react";
-import type { RichTextEditorIcons } from "./icon-types";
-import { DEFAULT_LANGUAGE_ICONS } from "./language-icons";
+import type { RichTextEditorIcons } from "@/components/editor/icons/icon-types";
+import { DEFAULT_LANGUAGE_ICONS } from "@/components/editor/icons/language-icons";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, TextQuote, Bold, List, RemoveFormatting, SquareCode, Code, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6, Highlighter, Minus, Italic, Link, ListOrdered, Redo2, Strikethrough, Subscript, Superscript, Underline, Undo2, Link2Off } from "lucide-react";
 
 // ---------------------------------------------------------------------------

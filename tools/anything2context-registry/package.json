@@ -10,7 +10,7 @@
     "build": "tsup src/cli.ts",
     "registry": "node dist/cli.cjs",
     "test": "tsup test/registry.node.ts --out-dir dist/test && node --test dist/test/registry.node.cjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@anything2context/core": "workspace:*",

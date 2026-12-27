@@ -44,7 +44,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { FullEditorToolbar } from "./toolbar";
+import { FullEditorToolbar } from "@/components/templates/full-editor/toolbar";
 
 import "@/components/editor/style.css";
 import "@/components/extensions/callout/style.css";
@@ -52,7 +52,7 @@ import "@/components/extensions/code-block/style.css";
 import "@/components/extensions/image-placeholder/style.css";
 import "@/components/extensions/mention/style.css";
 import "@/components/extensions/table/style.css";
-import "./toolbar.css";
+import "@/components/templates/full-editor/toolbar.css";
 
 export interface FullEditorProps {
   className?: string;

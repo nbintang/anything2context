@@ -5,13 +5,13 @@ import React, { cloneElement, forwardRef, useContext } from "react";
 import {
   RichTextEditorContext,
   useRichTextEditorContext,
-} from "../core/context";
-import type { RichTextEditorLabels } from "../core/labels";
-import type { RichTextEditorControlProps } from "../core/types";
-import type { RichTextEditorIcons } from "../icons/icon-types";
-import { Toggle } from "../primitives/toggle";
-import { TooltipTrigger } from "../primitives/tooltip";
-import { cn } from "../ui/utils";
+} from "@/components/editor/core/context";
+import type { RichTextEditorLabels } from "@/components/editor/core/labels";
+import type { RichTextEditorControlProps } from "@/components/editor/core/types";
+import type { RichTextEditorIcons } from "@/components/editor/icons/icon-types";
+import { Toggle } from "@/components/editor/primitives/toggle";
+import { TooltipTrigger } from "@/components/editor/primitives/tooltip";
+import { cn } from "@/components/editor/ui/utils";
 
 type IsActiveConfig =
   | { name: string; attributes?: Record<string, unknown> | string }

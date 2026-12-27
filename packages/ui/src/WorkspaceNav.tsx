@@ -42,10 +42,10 @@ import {
 import { cn } from "@/lib/utils";
 import { ContextFiles } from "@/components/app-sidebar";
 import { toast } from "@/components/ui/toast";
-import { ResourceMenu } from "./ResourceMenu";
-import { copyResourcePath } from "./resource-actions";
-import { isContextPage, workspaceLink } from "./routes";
-import type { ContextFilesData, Location, Page, ProjectAction, ProjectRecord } from "./workspace";
+import { ResourceMenu } from "@/ResourceMenu";
+import { copyResourcePath } from "@/resource-actions";
+import { isContextPage, workspaceLink } from "@/routes";
+import type { ContextFilesData, Location, Page, ProjectAction, ProjectRecord } from "@/workspace";
 
 const general = [
   ["overview", "Overview", LayoutDashboard],

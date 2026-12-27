@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useRichTextEditorContext } from "./core/context";
-import type { RichTextEditorFooterProps } from "./core/types";
-import { cn } from "./ui/utils";
+import { useRichTextEditorContext } from "@/components/editor/core/context";
+import type { RichTextEditorFooterProps } from "@/components/editor/core/types";
+import { cn } from "@/components/editor/ui/utils";
 
 export const Footer = ({
   children,

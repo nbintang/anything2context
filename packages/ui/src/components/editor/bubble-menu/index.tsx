@@ -4,9 +4,9 @@ import { BubbleMenu as TiptapBubbleMenu } from "@tiptap/react/menus";
 import { useCallback } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Separator } from "../ui";
-import { ColorSelector } from "./color-selector";
-import { TextButtons, getTextItems } from "./text-buttons";
+import { Separator } from "@/components/editor/ui/index";
+import { ColorSelector } from "@/components/editor/bubble-menu/color-selector";
+import { TextButtons, getTextItems } from "@/components/editor/bubble-menu/text-buttons";
 
 export interface BubbleMenuProps {
   editor: Editor | null;

@@ -1,4 +1,4 @@
-import { SkillFolderBrowser } from "./SkillFolderBrowser";
+import { SkillFolderBrowser } from "@/SkillFolderBrowser";
 import type { RegistrySelection } from "@anything2context/core";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -32,10 +32,10 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { contextRequest } from "./context-api";
-import { api, json, managedApi } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { api, json, managedApi } from "@/workspace";
 
 interface ImportRow {
   id: string;

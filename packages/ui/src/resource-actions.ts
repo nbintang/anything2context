@@ -1,4 +1,4 @@
-import { resourceParent } from "./skill-resource-path";
+import { resourceParent } from "@/skill-resource-path";
 import {
   Archive,
   ArrowDownAZ,

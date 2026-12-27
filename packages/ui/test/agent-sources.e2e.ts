@@ -10,14 +10,23 @@ import { expect, test } from "@playwright/test";
 test("discovers, previews, and imports selected agent packages with a reviewed write", async ({
   page,
 }) => {
-  const root = await mkdtemp(join(tmpdir(), "anything2context-agent-sources-ui-"));
+  test.setTimeout(60_000);
+  const root = await mkdtemp(
+    join(tmpdir(), "anything2context-agent-sources-ui-"),
+  );
   const userHome = join(root, "user");
   const home = join(root, "anything2context");
   const source = join(userHome, ".codex", "skills");
   const review = join(source, "review");
+  const audit = join(userHome, ".agents", "skills", "audit");
   const custom = join(root, "custom");
   await mkdir(join(review, "references"), { recursive: true });
   await mkdir(custom);
+  await mkdir(audit, { recursive: true });
+  await writeFile(
+    join(audit, "SKILL.md"),
+    "---\nname: audit\ndescription: Audit workspace changes\n---\n\n# Audit notes\n",
+  );
   const manifest =
     "---\nname: review\ndescription: Review code changes\n---\n\n# Review notes\n";
   await writeFile(join(review, "SKILL.md"), manifest);
@@ -52,6 +61,8 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
     lines.close();
     const url = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0];
     expect(url).toBeTruthy();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(url + "/skills");
     await page.getByRole("tab", { name: "Agent Sources" }).click();
     await expect(
@@ -63,8 +74,8 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       name: "Agent Sources toolbar",
     });
     await expect(
-      sourceToolbar.getByRole("group", { name: "Agent and source filters" }),
-    ).toHaveAttribute("data-slot", "button-group");
+      sourceToolbar.getByRole("combobox", { name: "Agents" }),
+    ).toBeVisible();
     await expect(
       sourceToolbar.getByRole("combobox", { name: "Import statuses" }),
     ).toBeVisible();
@@ -75,21 +86,103 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       sourceToolbar.getByRole("combobox", { name: "Sort detected skills" }),
     ).toBeVisible();
     await expect(
-      sourceToolbar.getByRole("button", { name: "Grid", exact: true }),
+      sourceToolbar.getByRole("button", { name: "Grid view", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Review code changes")).toBeVisible();
-    await page.getByRole("button", { name: "Grid", exact: true }).click();
+    await page.getByRole("button", { name: "View evidence" }).click();
+    await expect(
+      page.getByText("Not detected", { exact: true }).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "View evidence" }).click();
+    const sourceNav = page.getByRole("navigation", { name: "Skill sources" });
+    const list = page.getByRole("list", { name: "Detected skills inventory" });
+    const details = page.getByRole("complementary", { name: "Skill details" });
+    await expect(details.getByText("Select a skill")).toBeVisible();
+    await list.getByRole("button", { name: "audit", exact: true }).click();
+    await expect(details.getByRole("heading", { name: "audit" })).toBeVisible();
+    await list.getByRole("button", { name: "review", exact: true }).click();
+    await expect(
+      details.getByRole("heading", { name: "review" }),
+    ).toBeVisible();
+    await expect(details.getByText(review, { exact: true })).toBeVisible();
+    await list
+      .getByRole("checkbox", { name: "Select audit from Shared Agent Skills" })
+      .check();
+    await list
+      .getByRole("checkbox", { name: "Select review from Codex CLI skills" })
+      .check();
+    await expect(
+      page.getByRole("button", { name: "Import Selected (2)" }),
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    await sourceNav.getByRole("button", { name: /^Codex CLI/ }).click();
+    await expect(
+      list.getByRole("button", { name: "audit", exact: true }),
+    ).toHaveCount(0);
+    await sourceToolbar.getByRole("combobox", { name: "Agents" }).click();
+    await page.getByRole("option", { name: "Codex CLI", exact: true }).click();
+    await sourceToolbar
+      .getByRole("combobox", { name: "Import statuses" })
+      .click();
+    await page
+      .getByRole("option", { name: "Not imported", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Grid view", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Search detected skills" })
       .fill("missing");
     await expect(page.getByText("No matching skills")).toBeVisible();
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(
+      list.getByRole("button", { name: "review", exact: true }),
+    ).toBeVisible();
+    await sourceToolbar
+      .getByRole("combobox", { name: "Import statuses" })
+      .click();
+    await page
+      .getByRole("option", { name: "All import statuses", exact: true })
+      .click();
+    await expect(
       page.getByRole("combobox", { name: "Validation statuses" }),
     ).toHaveCount(0);
-    await page.getByRole("button", { name: "Preview", exact: true }).click();
-    const preview = page.getByRole("dialog");
-    await expect(preview.getByRole("tab", { name: "Validation" })).toHaveCount(0);
+    await details
+      .getByRole("button", { name: "Review Import", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await page.setViewportSize({ width: 900, height: 850 });
+    await expect(
+      sourceNav.getByRole("button", { name: /^Codex CLI/ }),
+    ).toBeVisible();
+    await expect(details).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(
+      sourceNav.getByRole("combobox", { name: "Sources" }),
+    ).toBeVisible();
+    await sourceNav.getByRole("combobox", { name: "Sources" }).click();
+    await page.getByRole("option", { name: /^Shared/ }).click();
+    await expect(
+      list.getByRole("button", { name: "audit", exact: true }),
+    ).toBeVisible();
+    await sourceNav.getByRole("combobox", { name: "Sources" }).click();
+    await page.getByRole("option", { name: /^Codex CLI/ }).click();
+    await list.getByRole("button", { name: "review", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "review", exact: true });
+    await expect(drawer.getByText(review, { exact: true })).toBeVisible();
+    expect(
+      await page
+        .locator('[data-slot="workspace-content"]')
+        .evaluate((element) => element.scrollWidth),
+    ).toBeLessThanOrEqual(390);
+    await drawer.getByRole("button", { name: "Preview", exact: true }).click();
+    const preview = page
+      .getByRole("dialog")
+      .filter({ has: page.getByRole("tab", { name: "Files", exact: true }) });
+    await expect(preview.getByRole("tab", { name: "Validation" })).toHaveCount(
+      0,
+    );
     await expect(
       preview.getByRole("heading", { name: "Review notes" }),
     ).toBeVisible();
@@ -101,7 +194,10 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       .getByRole("button", { name: "Close", exact: true })
       .last()
       .click();
-    await page.getByRole("button", { name: "Select all visible" }).click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: "Close", exact: true }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("checkbox", { name: "Select all visible" }).check();
     await page
       .getByRole("button", { name: "Import Selected (1)", exact: true })
       .click();
@@ -147,6 +243,16 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
         "utf8",
       ),
     ).toBe("Review the complete diff.");
+    const added = join(source, "rescan-check");
+    await mkdir(added);
+    await writeFile(
+      join(added, "SKILL.md"),
+      "---\nname: rescan-check\ndescription: Appears after rescan\n---\n\n# Scan notes\n",
+    );
+    await page.getByRole("button", { name: "Rescan", exact: true }).click();
+    await expect(
+      list.getByRole("button", { name: "rescan-check", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Manage Sources" }).click();
     await page.getByRole("button", { name: "Add Local Source" }).click();
     await page.getByLabel("Source name").fill("Fixture source");
@@ -292,7 +398,7 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
     await page.reload();
     await checkScrolling("My Skills inventory");
     await page.getByRole("tab", { name: "Agent Sources" }).click();
-    await page.getByRole("button", { name: "Grid", exact: true }).click();
+    await page.getByRole("button", { name: "Grid view", exact: true }).click();
     await checkScrolling("Detected skills inventory");
   } finally {
     if (child.exitCode === null && child.signalCode === null) {

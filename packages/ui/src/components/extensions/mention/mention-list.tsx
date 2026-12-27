@@ -16,9 +16,9 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import { DropdownMenuContent } from "../ui/dropdown-content";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import type { MentionItem } from "./index";
+import { DropdownMenuContent } from "@/components/extensions/ui/dropdown-content";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import type { MentionItem } from "@/components/extensions/mention/index";
 
 interface MentionListOptions {
   heading?: string;

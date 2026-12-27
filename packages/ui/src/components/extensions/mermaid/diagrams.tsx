@@ -3,9 +3,9 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { cn } from "../ui/utils";
-import { renderCached, useMermaidTheme } from "./render";
-import type { MermaidTheme } from "./render";
+import { cn } from "@/components/extensions/ui/utils";
+import { renderCached, useMermaidTheme } from "@/components/extensions/mermaid/render";
+import type { MermaidTheme } from "@/components/extensions/mermaid/render";
 
 const SOURCE_SELECTOR = 'div[data-type="mermaid"] > pre > code';
 

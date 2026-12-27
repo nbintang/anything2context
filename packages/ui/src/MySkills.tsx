@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { VirtualSkillList } from "./VirtualSkillList";
+import { VirtualSkillList } from "@/VirtualSkillList";
 import { useState } from "react";
 import {
   Download,
@@ -17,9 +17,9 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ResourceMenu } from "./ResourceMenu";
-import { copyResourcePath, type ResourceHandlers } from "./resource-actions";
-import { downloadResourceZip } from "./resource-download";
+import { ResourceMenu } from "@/ResourceMenu";
+import { copyResourcePath, type ResourceHandlers } from "@/resource-actions";
+import { downloadResourceZip } from "@/resource-download";
 import {
   Dialog,
   DialogContent,
@@ -40,27 +40,27 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Item, ItemContent } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { contextRequest } from "./context-api";
+import { contextRequest } from "@/context-api";
 import {
   ManagedActionDialog,
   ManagedDetailsDialog,
   type ManagedOperation,
-} from "./ManagedSkillDialogs";
-import { ManagedSkillImport } from "./ManagedSkillImport";
+} from "@/ManagedSkillDialogs";
+import { ManagedSkillImport } from "@/ManagedSkillImport";
 import {
   json,
   managedApi,
   preference,
   savePreference,
   useResource,
-} from "./workspace";
+} from "@/workspace";
 
 interface SkillRow {
   id: string;

@@ -1,4 +1,4 @@
-import { createControl } from "./control";
+import { createControl } from "@/components/editor/controls/control";
 
 interface HistoryCanCommands {
   redo: () => boolean;

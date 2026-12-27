@@ -17,6 +17,8 @@ TanStack Router drives the static React SPA through browser history. Hono serves
 - `storage/ai-provider.ts`: Anything2Context-owned provider interface backed by the Vercel AI SDK OpenAI-compatible adapter. Model listing stays a bounded direct `/models` request. The adapter uses the configured endpoint and refuses redirects.
 - `server`: scoped APIs, preview authorization and local HTTP boundary.
 
+The dashboard server composes authentication, domain routes, and the static SPA in `app.ts`. Routes handle HTTP input and output. Application services coordinate project, Context, AI, and skill operations through storage and core. The workspace export `@anything2context/server/services` exposes those operations to trusted adapters. Each adapter owns its access and visibility policy. See the [server module and endpoint map](19-server-architecture.md).
+
 ## Pipeline
 
 The shared Backup & Restore pipeline validates manifests in `core`. Storage collects portable files, inspects ZIPs, resolves destinations, and applies reviewed plans with snapshots. The CLI and dashboard use the same storage entry points. Backup routes run behind dashboard authentication and origin checks. See the [backup and migration guide](14-backup-restore.md).
@@ -41,7 +43,7 @@ The server binds AI pre-flight approval to the project, source revision, endpoin
 
 ## Existing and future integrations
 
-The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. No bidirectional sync or MCP implementation existed to preserve. Future MCP callers can use `loadWorkspace` with explicit project identity and consume the same source-aware resolution and skills. Versioned skill dependency installation, Git integration and remaining scope layers are not implemented. Agent directories are discovery candidates. Distribution writes the shared package convention without assuming native support in any given agent version.
+The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. The bundled [MCP server](18-mcp.md) verifies registered project IDs and uses `loadWorkspace` for source-aware context and skills. Its read-only STDIO interface filters private documents and detects possible secrets. Agent directories are discovery candidates. Distribution writes the shared package convention.
 
 ## My Skills
 

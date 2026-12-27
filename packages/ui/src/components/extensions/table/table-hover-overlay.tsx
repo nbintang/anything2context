@@ -4,16 +4,16 @@ import type { Editor } from "@tiptap/core";
 import { MoreHorizontal, MoreVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useToolbar, useToolbarEditor } from "../core/context";
-import { extensionPresent } from "../core/detection";
-import type { ExtensionLabels } from "../core/labels";
-import type { ToolbarComponentProps } from "../core/types";
-import { Button } from "../ui/button";
-import { DropdownMenuContent } from "../ui/dropdown-content";
-import { DropdownMenu } from "../ui/dropdown-menu";
-import { cn } from "../ui/utils";
-import { COLUMN_ACTIONS, ROW_ACTIONS, TableActionItems } from "./actions";
-import type { TableAction, TableCommand } from "./actions";
+import { useToolbar, useToolbarEditor } from "@/components/extensions/core/context";
+import { extensionPresent } from "@/components/extensions/core/detection";
+import type { ExtensionLabels } from "@/components/extensions/core/labels";
+import type { ToolbarComponentProps } from "@/components/extensions/core/types";
+import { Button } from "@/components/extensions/ui/button";
+import { DropdownMenuContent } from "@/components/extensions/ui/dropdown-content";
+import { DropdownMenu } from "@/components/extensions/ui/dropdown-menu";
+import { cn } from "@/components/extensions/ui/utils";
+import { COLUMN_ACTIONS, ROW_ACTIONS, TableActionItems } from "@/components/extensions/table/actions";
+import type { TableAction, TableCommand } from "@/components/extensions/table/actions";
 
 interface Box {
   bottom: number;

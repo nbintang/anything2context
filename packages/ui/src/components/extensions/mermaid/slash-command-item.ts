@@ -1,4 +1,4 @@
-import type { SlashCommandItem } from "../core/types";
+import type { SlashCommandItem } from "@/components/extensions/core/types";
 
 /** Slash command item for the `@editorcn/block-editor` menu. */
 export const mermaidSlashCommandItem: SlashCommandItem = {

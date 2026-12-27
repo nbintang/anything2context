@@ -15,12 +15,12 @@ import {
 import { useEffect, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
-import { useToolbar } from "../core/context";
-import { useEditable } from "../core/editor-state";
-import type { ExtensionLabelKey } from "../core/labels";
-import { Button } from "../ui/button";
-import { cn } from "../ui/utils";
-import { MermaidPreview } from "./preview";
+import { useToolbar } from "@/components/extensions/core/context";
+import { useEditable } from "@/components/extensions/core/editor-state";
+import type { ExtensionLabelKey } from "@/components/extensions/core/labels";
+import { Button } from "@/components/extensions/ui/button";
+import { cn } from "@/components/extensions/ui/utils";
+import { MermaidPreview } from "@/components/extensions/mermaid/preview";
 
 type Layout = "code" | "split" | "preview";
 

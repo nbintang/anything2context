@@ -25,7 +25,7 @@ import {
   resourceMenuItemClass,
   type ResourceHandlers,
   type ResourceMenuKind,
-} from "./resource-actions";
+} from "@/resource-actions";
 
 export function ResourceMenu({
   kind,

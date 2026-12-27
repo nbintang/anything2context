@@ -4,8 +4,8 @@ import type { MarkdownExtensionOptions as TiptapMarkdownOptions } from "@tiptap/
 import type { Mark, Schema } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
-export { copyMarkdown, downloadMarkdown, importMarkdownFile } from "./files";
-export { getMarkdownSlashCommandItems } from "./slash-command-items";
+export { copyMarkdown, downloadMarkdown, importMarkdownFile } from "@/components/extensions/markdown/files";
+export { getMarkdownSlashCommandItems } from "@/components/extensions/markdown/slash-command-items";
 
 export interface MarkdownOptions extends TiptapMarkdownOptions {
   pasteMarkdown: boolean;

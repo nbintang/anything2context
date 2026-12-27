@@ -8,11 +8,11 @@ import {
   DropdownSeparator,
   Icon,
   Overlay,
-} from "../ui";
-import { useEditorState, shallowEqual } from "./utils";
+} from "@/components/editor/ui/index";
+import { useEditorState, shallowEqual } from "@/components/editor/bubble-menu/utils";
 
-import { HIGHLIGHT_COLORS, readRecentColors, rememberColor, TEXT_COLORS } from "./palette";
-import type { RecentColor, SwatchType } from "./palette";
+import { HIGHLIGHT_COLORS, readRecentColors, rememberColor, TEXT_COLORS } from "@/components/editor/bubble-menu/palette";
+import type { RecentColor, SwatchType } from "@/components/editor/bubble-menu/palette";
 
 interface ColorChain {
   run(): boolean;

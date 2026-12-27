@@ -13,8 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SkillFiles } from "./SkillEditor";
-import { managedApi, useResource } from "./workspace";
+import { SkillFiles } from "@/SkillEditor";
+import { managedApi, useResource } from "@/workspace";
 
 export function DiscoverPackage({
   entry,

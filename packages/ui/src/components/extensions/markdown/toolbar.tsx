@@ -4,14 +4,18 @@ import type { Editor } from "@tiptap/core";
 import { Copy, FileDown, FileText, FileUp } from "lucide-react";
 import { useState } from "react";
 
-import { copyMarkdown, downloadMarkdown, importMarkdownFile } from ".";
-import { useToolbar, useToolbarEditor } from "../core/context";
-import { useEditorState } from "../core/editor-state";
-import type { ToolbarComponentProps } from "../core/types";
-import { Button } from "../ui/button";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import { Popover } from "../ui/popover";
-import { PopoverContent } from "../ui/popover-content";
+import {
+  copyMarkdown,
+  downloadMarkdown,
+  importMarkdownFile,
+} from "@/components/extensions/markdown";
+import { useToolbar, useToolbarEditor } from "@/components/extensions/core/context";
+import { useEditorState } from "@/components/extensions/core/editor-state";
+import type { ToolbarComponentProps } from "@/components/extensions/core/types";
+import { Button } from "@/components/extensions/ui/button";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import { Popover } from "@/components/extensions/ui/popover";
+import { PopoverContent } from "@/components/extensions/ui/popover-content";
 
 export interface MarkdownToolbarProps extends ToolbarComponentProps {
   filename?: string;

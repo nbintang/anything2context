@@ -1,38 +1,23 @@
-import type { RefObject } from "react";
-import { VirtualSkillList } from "./VirtualSkillList";
-import { useCallback, useEffect, useState } from "react";
 import {
-  FolderSearch,
-  LibraryBig,
-  RefreshCw,
-  Search,
-  X,
-  ChevronDown,
-} from "lucide-react";
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { ChevronDown, Grid2X2, List, RefreshCw, Search, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Spinner } from "@/components/ui/spinner";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
@@ -41,12 +26,18 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { AgentPackagePreview, ManageAgentSources } from "./AgentSourceDialogs";
-import { ManagedSkillImport } from "./ManagedSkillImport";
-import { contextRequest } from "./context-api";
-import { json, managedApi } from "./workspace";
+import { cn } from "@/lib/utils";
+import { AgentPackagePreview, ManageAgentSources } from "@/AgentSourceDialogs";
+import { AgentSkillDetails } from "@/AgentSkillDetails";
+import { ManagedSkillImport } from "@/ManagedSkillImport";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
+import { VirtualSkillList } from "@/VirtualSkillList";
+import { contextRequest } from "@/context-api";
+import { json, managedApi } from "@/workspace";
 
 export type LocalSource = {
   id: string;
@@ -73,13 +64,9 @@ export type DetectedPackage = {
   fileCount?: number;
   bytes?: number;
   modified?: string;
-  diagnostics: LocalSource["diagnostics"];
   managedName?: string;
 };
-type DetectedSkillIndexRow = Omit<
-  DetectedPackage,
-  "diagnostics" | "managedName"
-> & { snapshot: string };
+type DetectedSkillIndexRow = DetectedPackage & { snapshot: string };
 
 export type AgentInventory = {
   agents: {
@@ -95,6 +82,28 @@ export type AgentInventory = {
   scannedAt: string;
   diagnostics: string[];
 };
+
+const sourceLabels = new Map([
+  ["Shared Agent Skills", "Shared"],
+  ["GitHub Copilot CLI skills", "Copilot CLI"],
+]);
+const preferredSources = [
+  "Shared",
+  "Codex CLI",
+  "Claude Code",
+  "Cursor",
+  "Gemini CLI",
+  "Copilot CLI",
+];
+
+function sourceRank(label: string) {
+  const index = preferredSources.indexOf(label);
+  return index === -1 ? preferredSources.length : index;
+}
+
+function hasManagedSkill(item: DetectedPackage) {
+  return ["Imported", "Already managed"].includes(item.importStatus);
+}
 
 function canReview(item: Pick<DetectedPackage, "validation" | "importStatus">) {
   return (
@@ -152,6 +161,23 @@ export function AgentSources({
   const [sort, setSort] = useState("name");
   const [layout, setLayout] = useState("list");
   const [selected, setSelected] = useState<string[]>([]);
+  const [currentId, setCurrentId] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [wide, setWide] = useState(false);
+  const explorer = useRef<HTMLElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = explorer.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      // Sidebar, inventory, and details need room for their own controls.
+      const fits = entry.contentRect.width >= 920;
+      setWide(fits);
+      if (fits) setDetailsOpen(false);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const requestScan = useCallback(
     (sourceId?: string, signal?: AbortSignal) =>
       contextRequest<AgentInventory>(
@@ -165,6 +191,10 @@ export function AgentSources({
   );
   function acceptScan(data: AgentInventory) {
     setInventory(data);
+    setSource((id) => (data.sources.some((row) => row.id === id) ? id : ""));
+    setCurrentId((id) =>
+      data.packages.some((item) => item.id === id) ? id : "",
+    );
     setSelected((prior) =>
       prior.filter((id) =>
         data.packages.some((item) => item.id === id && canReview(item)),
@@ -201,12 +231,30 @@ export function AgentSources({
     return () => controller.abort();
   }, [requestScan]);
 
-  const available =
-    inventory?.sources.filter(
-      (row) => row.status !== "Missing" || row.method === "custom",
-    ) ?? [];
   const packages = inventory?.packages ?? [];
   const agents = inventory?.agents ?? [];
+  const sources = inventory?.sources ?? [];
+  const sourceOptions = [
+    { id: "", label: "All sources", count: packages.length },
+    ...sources
+      .map((row) => ({
+        id: row.id,
+        label:
+          row.method === "custom"
+            ? row.name
+            : (sourceLabels.get(row.name) ?? row.name.replace(/ skills$/, "")),
+        count: row.count,
+      }))
+      .sort(
+        (a, b) =>
+          sourceRank(a.label) - sourceRank(b.label) ||
+          a.label.localeCompare(b.label),
+      ),
+  ];
+  const activeSources = sources.filter(
+    (row) => row.enabled && row.status === "Available",
+  ).length;
+  const installed = agents.filter((row) => row.status === "Installed").length;
   const agentNames = (ids: string[]) =>
     ids
       .filter((id) => id !== "shared")
@@ -259,43 +307,116 @@ export function AgentSources({
     setPreview(undefined);
     setReview(ids);
   }
+  const current = visible.find((item) => item.id === currentId);
+  const allSelected =
+    eligible.length > 0 && eligible.every((id) => selected.includes(id));
+  const details = current && (
+    <AgentSkillDetails
+      item={current}
+      agents={agentNames(current.agentIds)}
+      review={
+        canReview(current) ? () => reviewPackages([current.id]) : undefined
+      }
+      reviewDisabled={busy || !!error}
+      preview={() => setPreview(current)}
+      view={hasManagedSkill(current) ? () => viewPackage(current) : undefined}
+    />
+  );
   return (
     <section
-      className="flex min-w-0 flex-col gap-6"
-      aria-labelledby="agent-sources-heading"
+      ref={explorer}
+      className="@container flex min-w-0 flex-col gap-4"
+      aria-label="Agent Sources explorer"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="agent-sources-heading" className="text-lg font-semibold">
-            Agent Sources
-          </h2>
-          {inventory && (
-            <p className="text-xs text-muted-foreground">
-              Last successful scan ·{" "}
-              {new Date(inventory.scannedAt).toLocaleString()}
-            </p>
-          )}
-        </div>
-        <ButtonGroup aria-label="Source controls">
-          <Button variant="outline" disabled={busy} onClick={rescan}>
-            <RefreshCw data-icon="inline-start" />
-            Rescan
-          </Button>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => setManage(true)}
+      <Collapsible>
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            {inventory && (
+              <>
+                <p>
+                  <strong className="font-medium text-foreground">
+                    {packages.length}
+                  </strong>{" "}
+                  {packages.length === 1 ? "skill" : "skills"} from{" "}
+                  {activeSources} {activeSources === 1 ? "source" : "sources"} ·{" "}
+                  {installed} {installed === 1 ? "agent" : "agents"} installed
+                </p>
+                <span aria-hidden="true">·</span>
+                <CollapsibleTrigger
+                  render={<Button size="xs" variant="link" className="px-0" />}
+                >
+                  View evidence <ChevronDown data-icon="inline-end" />
+                </CollapsibleTrigger>
+              </>
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label="Source controls"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2"
           >
-            Manage Sources
-          </Button>
-        </ButtonGroup>
-      </div>
+            {inventory && (
+              <p className="text-xs text-muted-foreground">
+                Last scan{" "}
+                <time dateTime={inventory.scannedAt}>
+                  {new Date(inventory.scannedAt).toLocaleString()}
+                </time>
+              </p>
+            )}
+            <Button disabled={busy} onClick={rescan}>
+              {busy ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <RefreshCw data-icon="inline-start" />
+              )}
+              Rescan
+            </Button>
+            {!inventory && !busy && (
+              <Button variant="outline" onClick={() => setManage(true)}>
+                Manage Sources
+              </Button>
+            )}
+          </div>
+        </div>
+        {inventory && (
+          <CollapsibleContent>
+            <ul className="mt-3 divide-y rounded-lg border bg-card px-3">
+              {agents
+                .filter(({ id }) => id !== "shared")
+                .map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-pressed={agent === row.id}
+                        onClick={() => {
+                          setAgent(agent === row.id ? "" : row.id);
+                          setSource("");
+                        }}
+                      >
+                        {row.name}
+                      </Button>
+                      {(row.executable || row.diagnostic) && (
+                        <p className="break-all font-mono text-muted-foreground">
+                          {row.executable ?? row.diagnostic}
+                          {row.method && " · " + row.method}
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-muted-foreground">{row.status}</span>
+                  </li>
+                ))}
+            </ul>
+          </CollapsibleContent>
+        )}
+      </Collapsible>
       {busy && (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Spinner aria-hidden="true" /> Scanning local skills directories…
+        <p role="status" className="sr-only">
+          Scanning local skills directories…
         </p>
       )}
       {error && (
@@ -309,167 +430,136 @@ export function AgentSources({
         </Alert>
       ))}
       {inventory && (
-        <>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(
-              [
-                [
-                  "Installed agents",
-                  agents.filter((row) => row.status === "Installed").length,
-                ],
-                [
-                  "Active sources",
-                  available.filter(
-                    (row) => row.enabled && row.status === "Available",
-                  ).length,
-                ],
-                ["Detected skills", packages.length],
-              ] as const
-            ).map(([label, value]) => (
-              <Card size="sm" key={label}>
-                <CardHeader>
-                  <CardTitle className="text-muted-foreground">
-                    {label}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <span className="font-mono text-3xl tabular-nums">
-                    {value}
-                  </span>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          <Collapsible>
-            <CollapsibleTrigger render={<Button variant="outline" />}>
-              Agent installation evidence <ChevronDown data-icon="inline-end" />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul className="mt-2 flex flex-col divide-y">
-                {agents
-                  .filter((row) => row.id !== "shared")
-                  .map((row) => (
-                    <li
-                      key={row.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-pressed={agent === row.id}
-                          onClick={() => {
-                            setAgent(agent === row.id ? "" : row.id);
-                            setSource("");
-                          }}
-                        >
-                          {row.name}
-                        </Button>
-                        {(row.executable || row.diagnostic) && (
-                          <p className="break-all font-mono text-xs text-muted-foreground">
-                            {row.executable ?? row.diagnostic}
-                            {row.method && " · " + row.method}
-                          </p>
-                        )}
-                      </div>
-                      <Badge variant="outline">{row.status}</Badge>
-                    </li>
-                  ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
-          <div className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold">Detected Sources</h3>
-            {available.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {available.map((row) => (
-                  <Card size="sm" className="min-w-0" key={row.id}>
-                    <CardHeader>
-                      <CardTitle>{row.name}</CardTitle>
-                      <CardDescription className="break-all font-mono text-xs">
-                        {row.path}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Badge variant="outline">
-                          {!row.enabled ? "Disabled" : row.status}
-                        </Badge>
-                        <span>{row.count} skills</span>
-                        {row.scannedAt && (
-                          <span className="text-muted-foreground">
-                            {new Date(row.scannedAt).toLocaleTimeString()}
-                          </span>
-                        )}
-                      </div>
-                      {row.diagnostics.length > 0 && (
-                        <p className="break-words text-xs text-destructive">
-                          {row.diagnostics[0]?.message}
-                        </p>
-                      )}
-                    </CardContent>
-                    <CardFooter>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-pressed={source === row.id}
-                        onClick={() => {
-                          setSource(source === row.id ? "" : row.id);
-                          setAgent("");
-                        }}
-                      >
-                        Filter by source
-                      </Button>
-                    </CardFooter>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No local sources found. Add a dedicated skills directory in
-                Manage Sources.
-              </p>
-            )}
-          </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Detected Skills</h3>
+        <div
+          className={cn(
+            "grid min-w-0 items-start gap-3 @min-[36rem]:grid-cols-[10rem_minmax(0,1fr)]",
+            wide && "@min-[36rem]:grid-cols-[14rem_minmax(0,1fr)_19rem]",
+          )}
+        >
+          <nav
+            aria-label="Skill sources"
+            className="min-w-0 rounded-lg border bg-card p-2 @min-[36rem]:sticky @min-[36rem]:top-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 @min-[36rem]:hidden">
+              <SkillFilterSelect
+                label="Sources"
+                className="min-w-0 flex-1"
+                value={source}
+                onChange={setSource}
+                items={sourceOptions.map(({ id, label, count }) => ({
+                  value: id,
+                  label: `${label} (${count})`,
+                }))}
+              />
               <Button
-                disabled={busy || !!error || !selected.length}
-                onClick={() => reviewPackages(selected)}
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setManage(true)}
               >
-                <LibraryBig data-icon="inline-start" />
-                Import Selected{selected.length ? ` (${selected.length})` : ""}
+                Manage Sources
               </Button>
             </div>
+            <div className="hidden flex-col gap-2 @min-[36rem]:flex">
+              <h2 className="px-2 pt-2 text-xs font-semibold text-muted-foreground">
+                Sources
+              </h2>
+              <ul className="flex flex-col gap-1">
+                {sourceOptions.map(({ id, label, count }) => (
+                  <li key={id}>
+                    <Button
+                      variant="ghost"
+                      aria-pressed={source === id}
+                      className="w-full min-w-0 justify-between px-2 aria-pressed:bg-primary/10"
+                      onClick={() => setSource(id)}
+                    >
+                      <span className="truncate" title={label}>
+                        {label}
+                      </span>
+                      <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                        {count}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <Separator />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="justify-start"
+                disabled={busy}
+                onClick={() => setManage(true)}
+              >
+                Manage Sources
+              </Button>
+            </div>
+          </nav>
+          <section
+            aria-labelledby="detected-skills-heading"
+            className="min-w-0 rounded-lg border bg-background"
+          >
             <div
               role="group"
               aria-label="Agent Sources toolbar"
-              className="flex w-full flex-wrap items-center gap-2"
+              className="flex flex-col gap-3 px-3 pt-3 pb-2"
             >
-              <InputGroup className="min-w-40 flex-1">
-                <InputGroupInput
-                  aria-label="Search detected skills"
-                  placeholder="Search detected skills"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-                <InputGroupAddon>
-                  <Search aria-hidden="true" />
-                </InputGroupAddon>
-                {search && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-xs"
-                      aria-label="Clear search"
-                      onClick={() => setSearch("")}
-                    >
-                      <X aria-hidden="true" />
-                    </InputGroupButton>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="detected-skills-heading"
+                  className="text-sm font-semibold"
+                >
+                  Detected Skills
+                </h2>
+                <ToggleGroup
+                  aria-label="Detected skill layout"
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  value={[layout]}
+                  onValueChange={([value]) => {
+                    if (value) setLayout(value);
+                  }}
+                >
+                  <ToggleGroupItem
+                    value="list"
+                    aria-label="List view"
+                    title="List view"
+                  >
+                    <List aria-hidden="true" />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="grid"
+                    aria-label="Grid view"
+                    title="Grid view"
+                  >
+                    <Grid2X2 aria-hidden="true" />
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <InputGroup className="min-w-36 flex-1">
+                  <InputGroupInput
+                    aria-label="Search detected skills"
+                    placeholder="Search skills"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                  <InputGroupAddon>
+                    <Search aria-hidden="true" />
                   </InputGroupAddon>
-                )}
-              </InputGroup>
-              <ButtonGroup aria-label="Agent and source filters">
+                  {search && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label="Clear search"
+                        onClick={() => setSearch("")}
+                      >
+                        <X aria-hidden="true" />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
                 <Filter
                   label="Agents"
                   value={agent}
@@ -479,19 +569,17 @@ export function AgentSources({
                     .map((row) => [row.id, row.name])}
                 />
                 <Filter
-                  label="Sources"
-                  value={source}
-                  set={setSource}
-                  options={available.map((row) => [row.id, row.name])}
+                  label="Import statuses"
+                  value={status}
+                  set={setStatus}
+                  options={lookup(packages.map((row) => row.importStatus))}
                 />
-              </ButtonGroup>
-              <Filter
-                label="Import statuses"
-                value={status}
-                set={setStatus}
-                options={lookup(packages.map((row) => row.importStatus))}
-              />
-              <ButtonGroup aria-label="Detected skill display options">
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p aria-live="polite" className="text-xs text-muted-foreground">
+                  {visible.length} {visible.length === 1 ? "skill" : "skills"}
+                  {selected.length > 0 && ` · ${selected.length} selected`}
+                </p>
                 <SkillFilterSelect
                   label="Sort detected skills"
                   value={sort}
@@ -504,163 +592,139 @@ export function AgentSources({
                     { value: "status", label: "Import status" },
                   ]}
                 />
-                <ToggleGroup
-                  aria-label="Detected skill layout"
-                  variant="outline"
-                  spacing={0}
-                  value={[layout]}
-                  onValueChange={([value]) => {
-                    if (value) setLayout(value);
-                  }}
-                >
-                  <ToggleGroupItem
-                    value="list"
-                    className="rounded-l-none! border-l-0!"
-                  >
-                    List
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="grid">Grid</ToggleGroupItem>
-                </ToggleGroup>
-              </ButtonGroup>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <ButtonGroup aria-label="Detected skill selection">
-                <Button
-                  size="sm"
-                  variant="ghost"
+            <Separator />
+            <div
+              role="group"
+              aria-label="Detected skill selection"
+              className="flex flex-wrap items-center gap-2 px-3 py-2"
+            >
+              <label className="flex min-h-7 items-center gap-2 text-xs">
+                <Checkbox
+                  aria-label="Select all visible"
+                  checked={allSelected}
+                  indeterminate={
+                    !allSelected && eligible.some((id) => selected.includes(id))
+                  }
                   disabled={
                     !eligible.length || busy || !!error || eligible.length > 256
                   }
-                  onClick={() => select(eligible)}
-                >
-                  Select all visible
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!selected.length}
-                  onClick={() => setSelected([])}
-                >
-                  Clear selection
-                </Button>
-              </ButtonGroup>
+                  onCheckedChange={(checked) =>
+                    select(
+                      checked
+                        ? eligible
+                        : selected.filter((id) => !eligible.includes(id)),
+                    )
+                  }
+                />
+                Select all visible
+              </label>
+              {selected.length > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSelected([])}
+                  >
+                    Clear selection
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto"
+                    disabled={busy || !!error}
+                    onClick={() => reviewPackages(selected)}
+                  >
+                    Import Selected ({selected.length})
+                  </Button>
+                </>
+              )}
               {eligible.length > 256 && (
-                <span className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Filter to 256 packages or fewer to select all.
-                </span>
+                </p>
               )}
             </div>
+            <Separator />
             {visible.length ? (
-              <VirtualSkillList<DetectedPackage>
-                refreshInventory={rescan}
-                scrollRef={scrollRef}
-                key={JSON.stringify([
-                  packages[0]?.snapshot,
-                  search,
-                  source,
-                  agent,
-                  status,
-                  sort,
-                ])}
-                skills={visible}
-                grid={layout === "grid"}
-                label="Detected skills inventory"
-                renderSkill={(item) => (
-                  <Card size="sm" className="min-w-0">
-                    <CardHeader>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Checkbox
-                            aria-label={`Select ${item.name} from ${item.sourceName}`}
-                            disabled={
-                              !canReview(item) ||
-                              busy ||
-                              !!error ||
-                              (selected.length === 256 &&
-                                !selected.includes(item.id))
-                            }
-                            checked={selected.includes(item.id)}
-                            onCheckedChange={(checked) =>
-                              select(
-                                checked
-                                  ? [...selected, item.id]
-                                  : selected.filter((id) => id !== item.id),
-                              )
-                            }
-                          />
-                          <CardTitle className="break-all">
-                            {item.name}
-                          </CardTitle>
-                        </div>
-                        <Badge variant="secondary">{item.importStatus}</Badge>
-                      </div>
-                      {item.description && (
-                        <CardDescription className="break-words">
-                          {item.description}
-                        </CardDescription>
+              <div className="px-2 pt-2 pb-1">
+                <VirtualSkillList<DetectedPackage>
+                  compact
+                  refreshInventory={rescan}
+                  scrollRef={scrollRef}
+                  key={JSON.stringify([
+                    packages[0]?.snapshot,
+                    search,
+                    source,
+                    agent,
+                    status,
+                    sort,
+                  ])}
+                  skills={visible}
+                  grid={layout === "grid"}
+                  label="Detected skills inventory"
+                  renderSkill={(item) => (
+                    <div
+                      className={cn(
+                        "flex h-13 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-muted/50",
+                        layout === "grid" && "border",
+                        current?.id === item.id &&
+                          "bg-primary/10 hover:bg-primary/10",
                       )}
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
-                      <p>
-                        {[
-                          item.sourceName,
-                          agentNames(item.agentIds),
-                          item.fileCount === undefined
-                            ? ""
-                            : `${item.fileCount} files`,
-                          item.bytes === undefined
-                            ? ""
-                            : `${item.bytes.toLocaleString()} bytes`,
-                          item.modified
-                            ? new Date(item.modified).toLocaleDateString()
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                      <code className="break-all">{item.path}</code>
-                    </CardContent>
-                    <CardFooter>
-                      <ButtonGroup aria-label={item.name + " actions"}>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setPreview(item)}
+                    >
+                      <Checkbox
+                        aria-label={`Select ${item.name} from ${item.sourceName}`}
+                        disabled={
+                          !canReview(item) ||
+                          busy ||
+                          !!error ||
+                          (selected.length === 256 &&
+                            !selected.includes(item.id))
+                        }
+                        checked={selected.includes(item.id)}
+                        onCheckedChange={(checked) =>
+                          select(
+                            checked
+                              ? [...selected, item.id]
+                              : selected.filter((id) => id !== item.id),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        aria-label={item.name}
+                        aria-description={item.sourceName}
+                        aria-current={
+                          current?.id === item.id ? "true" : undefined
+                        }
+                        aria-haspopup={wide ? undefined : "dialog"}
+                        className="flex h-full min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        onClick={(event) => {
+                          setCurrentId(item.id);
+                          if (!wide) {
+                            detailTrigger.current = event.currentTarget;
+                            setDetailsOpen(true);
+                          }
+                        }}
+                      >
+                        <span
+                          className="truncate text-sm font-medium"
+                          title={item.name}
                         >
-                          Preview
-                        </Button>
-                        {canReview(item) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy || !!error}
-                            onClick={() => reviewPackages([item.id])}
-                          >
-                            Review Import
-                          </Button>
-                        )}
-                        {["Imported", "Already managed"].includes(
-                          item.importStatus,
-                        ) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => viewPackage(item)}
-                          >
-                            View in My Skills
-                          </Button>
-                        )}
-                      </ButtonGroup>
-                    </CardFooter>
-                  </Card>
-                )}
-              />
+                          {item.name}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {item.description || "No description available"}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                />
+              </div>
             ) : (
-              <Empty>
+              <Empty className="min-h-48">
                 <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <FolderSearch />
-                  </EmptyMedia>
                   <EmptyTitle>
                     {packages.length
                       ? "No matching skills"
@@ -669,13 +733,45 @@ export function AgentSources({
                   <EmptyDescription>
                     {packages.length
                       ? "Change your search or filters."
-                      : "Check source diagnostics or add another local skills directory."}
+                      : "Check source diagnostics or add a local skills directory in Manage Sources."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             )}
-          </div>
-        </>
+          </section>
+          {wide ? (
+            <aside
+              aria-label="Skill details"
+              className="sticky top-4 max-h-[calc(100svh-6rem)] min-w-0 overflow-auto rounded-lg border bg-card"
+            >
+              {details ?? (
+                <Empty className="min-h-48">
+                  <EmptyHeader>
+                    <EmptyTitle>Select a skill</EmptyTitle>
+                    <EmptyDescription>
+                      Choose a skill to see its details and import options.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </aside>
+          ) : (
+            <Sheet
+              open={detailsOpen && !!details}
+              onOpenChange={setDetailsOpen}
+            >
+              <SheetContent
+                className="w-[min(100%,24rem)] overflow-auto pt-8"
+                finalFocus={detailTrigger}
+              >
+                <SheetTitle className="sr-only">
+                  {current?.name ?? "Skill details"}
+                </SheetTitle>
+                {details}
+              </SheetContent>
+            </Sheet>
+          )}
+        </div>
       )}
       {manage && (
         <ManageAgentSources
@@ -689,14 +785,12 @@ export function AgentSources({
           item={preview}
           close={() => setPreview(undefined)}
           review={
-            canReview(preview) && !error
+            canReview(preview) && !busy && !error
               ? () => reviewPackages([preview.id])
               : undefined
           }
           view={
-            ["Imported", "Already managed"].includes(preview.importStatus)
-              ? () => viewPackage(preview)
-              : undefined
+            hasManagedSkill(preview) ? () => viewPackage(preview) : undefined
           }
         />
       )}

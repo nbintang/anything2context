@@ -1,13 +1,13 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
-import { MermaidView } from "./view";
+import { MermaidView } from "@/components/extensions/mermaid/view";
 
-export { MermaidDiagrams } from "./diagrams";
-export type { MermaidDiagramsProps } from "./diagrams";
-export { MermaidPreview } from "./preview";
-export type { MermaidPreviewProps } from "./preview";
-export { mermaidSlashCommandItem } from "./slash-command-item";
+export { MermaidDiagrams } from "@/components/extensions/mermaid/diagrams";
+export type { MermaidDiagramsProps } from "@/components/extensions/mermaid/diagrams";
+export { MermaidPreview } from "@/components/extensions/mermaid/preview";
+export type { MermaidPreviewProps } from "@/components/extensions/mermaid/preview";
+export { mermaidSlashCommandItem } from "@/components/extensions/mermaid/slash-command-item";
 
 export interface MermaidAttributes {
   value: string | null;

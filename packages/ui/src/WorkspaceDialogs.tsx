@@ -30,10 +30,10 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { resourceDestinations } from "./resource-actions";
-import { DestinationFolderSelect } from "./DestinationFolderSelect";
-import { contextRequest } from "./context-api";
-import { api, json, type ContextFilesData, type ProjectAction, type ProjectRecord } from "./workspace";
+import { resourceDestinations } from "@/resource-actions";
+import { DestinationFolderSelect } from "@/DestinationFolderSelect";
+import { contextRequest } from "@/context-api";
+import { api, json, type ContextFilesData, type ProjectAction, type ProjectRecord } from "@/workspace";
 
 export function InlineError({ children }: { children: ReactNode }) {
   return (

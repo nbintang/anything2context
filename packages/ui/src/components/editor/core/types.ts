@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react";
 
-import type { RichTextEditorIcons } from "../icons/icon-types";
-import type { RichTextEditorLabels } from "./labels";
+import type { RichTextEditorIcons } from "@/components/editor/icons/icon-types";
+import type { RichTextEditorLabels } from "@/components/editor/core/labels";
 
 export type RichTextEditorVariant = "default" | "subtle" | "compact";
 

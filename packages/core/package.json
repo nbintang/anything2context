@@ -5,14 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./context-name": "./src/document/context-name.ts",
-    "./diff": "./src/diff/render-diff.ts",
-    "./skills": "./src/skills.ts",
-    "./skill-zip": "./src/skill-zip.ts",
+    "./context-name": "./src/context/document/context-name.ts",
+    "./diff": "./src/context/diff/render-diff.ts",
+    "./skills": "./src/skills/index.ts",
+    "./skill-zip": "./src/skills/archive/skill-zip.ts",
     "./github-zip": "./src/github-zip.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "fflate": "^0.8.4",

@@ -9,9 +9,9 @@ import {
   isCalloutVariant,
   toCalloutVariant,
   unwrapCallout,
-} from "./utils";
-import type { CalloutAttributes } from "./utils";
-import { CalloutView } from "./view";
+} from "@/components/extensions/callout/utils";
+import type { CalloutAttributes } from "@/components/extensions/callout/utils";
+import { CalloutView } from "@/components/extensions/callout/view";
 
 export {
   CALLOUT_VARIANTS,
@@ -20,9 +20,9 @@ export {
   alertToVariant,
   findCallout,
   unwrapCallout,
-} from "./utils";
-export type { CalloutAttributes, CalloutVariant } from "./utils";
-export { calloutSlashCommandItem } from "./slash-command-item";
+} from "@/components/extensions/callout/utils";
+export type { CalloutAttributes, CalloutVariant } from "@/components/extensions/callout/utils";
+export { calloutSlashCommandItem } from "@/components/extensions/callout/slash-command-item";
 
 export interface CalloutOptions {
   HTMLAttributes: Record<string, unknown>;

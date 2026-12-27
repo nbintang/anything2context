@@ -12,8 +12,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { ContextRequestError, contextRequest } from "./context-api";
-import { managedApi } from "./workspace";
+import { ContextRequestError, contextRequest } from "@/context-api";
+import { managedApi } from "@/workspace";
 
 const pageSize = 24;
 
@@ -24,6 +24,7 @@ export function VirtualSkillList<T extends { id: string }>({
   scrollRef,
   refreshInventory,
   renderSkill,
+  compact = false,
 }: {
   skills: { id: string; snapshot: string }[];
   grid: boolean;
@@ -31,6 +32,7 @@ export function VirtualSkillList<T extends { id: string }>({
   scrollRef: RefObject<HTMLDivElement | null>;
   refreshInventory: () => void;
   renderSkill: (skill: T) => ReactNode;
+  compact?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState({ width: 0, offset: 0 });
@@ -66,7 +68,8 @@ export function VirtualSkillList<T extends { id: string }>({
       });
     return () => controller.abort();
   }, [requestBody, attempt]);
-  const columns = !grid || width < 600 ? 1 : width < 1000 ? 2 : 3;
+  const columns =
+    !grid || width < (compact ? 360 : 600) ? 1 : width < 1000 ? 2 : 3;
   const getItemKey = useCallback(
     (index: number) =>
       columns +
@@ -83,7 +86,7 @@ export function VirtualSkillList<T extends { id: string }>({
     getScrollElement: () => scrollRef.current,
     scrollMargin: offset,
     getItemKey,
-    estimateSize: () => (grid ? 230 : 160),
+    estimateSize: () => (compact ? 57 : grid ? 230 : 160),
     overscan: 4,
   });
 
@@ -140,7 +143,8 @@ export function VirtualSkillList<T extends { id: string }>({
               data-index={row.index}
               role="presentation"
               className={cn(
-                "absolute inset-x-0 top-0 grid gap-3 pb-3",
+                "absolute inset-x-0 top-0 grid",
+                compact ? "gap-2 pb-1" : "gap-3 pb-3",
                 columns === 2 && "grid-cols-2",
                 columns === 3 && "grid-cols-3",
               )}

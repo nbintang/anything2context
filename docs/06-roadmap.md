@@ -13,7 +13,7 @@ Fase aktif: **v0.3**. MVP dan v0.2 sudah tersedia. Setiap baris berikut adalah t
 | v0.5 | Builder Wizard, template Memory Bank, drift deterministik dan handoff dasar | Fixture scanner lintas stack, lima status drift, review sebelum tulis dan handoff offline. |
 | v0.6 | Lima layer, Import Assistant, Git/snapshot lokal, history, branching dan rollback | Provenance, isolasi worktree, import terklasifikasi dan pemulihan per blok teruji. |
 | v0.7 | Selective sync, push/pull tiga arah, lockfile serta JSON/JSONL dan SQLite | Baseline sinkron menghasilkan proposal per blok. Uji round-trip dan recovery apply parsial. |
-| v0.8 | MCP stdio dan HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, hanya shared/public untuk remote, paritas resolver dan penolakan akses lintas proyek. |
+| v0.8 | MCP HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, hanya shared/public untuk remote, paritas resolver dan penolakan akses lintas proyek. |
 | v0.9 | Registry skills komunitas, dependensi, pin commit/versi/checksum | Uji replay lockfile, konflik, siklus dan instalasi terputus. |
 | v0.10 | Context tests, Playground, budget, Health Dashboard, Review Center dan alat produktivitas bagian H | Uji paritas CLI/UI, prioritas required, expiry, watcher, bulk edit dan recovery. |
 | v1.0 | Stabilitas, kompatibilitas, paket siap instal, backup terenkripsi age dan restore | Lulus upgrade rumah data lama, rollback, restore, isolasi proyek, privasi AI dan matriks platform. |
@@ -21,6 +21,8 @@ Fase aktif: **v0.3**. MVP dan v0.2 sudah tersedia. Setiap baris berikut adalah t
 Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki gerbang mandiri. Model Routing opsional. Verifikasi kemampuan tiap provider dengan fixture protokol dan smoke test endpoint sebelum mencantumkan dukungan.
 
 ### Status dan batas keamanan
+
+- MVP [MCP STDIO lokal](18-mcp.md) dimajukan dari v0.8. Klien lokal dapat membaca konten yang memenuhi syarat dari semua proyek terdaftar.
 
 - Backup ZIP proyek dan aplikasi tersedia dengan pratinjau restore, pemetaan ulang directory dan snapshot lokal. Lihat [panduan backup](14-backup-restore.md). Enkripsi tetap direncanakan untuk rilis berikutnya.
 
@@ -80,7 +82,7 @@ Refaktor ini dikerjakan atas instruksi eksplisit pengguna setelah implementasi g
 - [x] Private opt-in, preserved authored Markdown, path/link guards dan migration preview/copy
 - [ ] Workspace, Folder dan Task layers
 - [ ] Versioning Git dan sinkronisasi dua arah
-- [ ] MCP server
+- [x] MCP STDIO baca saja
 - [ ] Registry networking dan dependency installation untuk skills
 - [ ] UI khusus templates/registry dan visualisasi inheritance berbentuk graf
 - [ ] Deteksi kontradiksi bahasa alami lengkap

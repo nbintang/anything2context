@@ -2,10 +2,10 @@
 
 import { ImageIcon } from "lucide-react";
 
-import { useToolbar, useToolbarEditor } from "../core/context";
-import { useEditorState } from "../core/editor-state";
-import type { ToolbarComponentProps } from "../core/types";
-import { Button } from "../ui/button";
+import { useToolbar, useToolbarEditor } from "@/components/extensions/core/context";
+import { useEditorState } from "@/components/extensions/core/editor-state";
+import type { ToolbarComponentProps } from "@/components/extensions/core/types";
+import { Button } from "@/components/extensions/ui/button";
 
 export const ImagePlaceholderToolbar = ({
   className,

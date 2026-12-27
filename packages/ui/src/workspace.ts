@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { contextRequest } from "./context-api";
+import { contextRequest } from "@/context-api";
 
 export interface ProjectRecord {
   id: string;

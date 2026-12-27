@@ -5,6 +5,10 @@ export default defineConfig({
   entry: { cli: "src/cli/index.ts", "legacy-cli": "src/cli/legacy-cli.ts" },
   format: ["esm"],
   clean: true,
+  esbuildOptions(options) {
+    // Resolve each workspace package with its own tsconfig.
+    delete options.tsconfig;
+  },
   async onSuccess() {
     await cp("../ui/dist", "dist/ui", { recursive: true });
   },

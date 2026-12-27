@@ -42,8 +42,8 @@ import {
   SCROLL_SHADOWS,
   TEXT_COLORS,
   TEXT_STYLES,
-} from "./constants";
-import type { EditorSnapshot } from "./utils";
+} from "@/components/templates/simple-document-editor/constants";
+import type { EditorSnapshot } from "@/components/templates/simple-document-editor/utils";
 
 const TextStyleMenu = ({
   editor,

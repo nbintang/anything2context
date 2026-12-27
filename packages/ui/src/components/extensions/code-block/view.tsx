@@ -24,20 +24,20 @@ import {
 } from "react";
 import type { InputHTMLAttributes, KeyboardEvent, ReactNode } from "react";
 
-import { useToolbar } from "../core/context";
-import { useEditorState } from "../core/editor-state";
-import { Button } from "../ui/button";
-import { DropdownMenuContent } from "../ui/dropdown-content";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import { DropdownMenu } from "../ui/dropdown-menu";
-import { Input } from "../ui/input";
-import { Popover } from "../ui/popover";
+import { useToolbar } from "@/components/extensions/core/context";
+import { useEditorState } from "@/components/extensions/core/editor-state";
+import { Button } from "@/components/extensions/ui/button";
+import { DropdownMenuContent } from "@/components/extensions/ui/dropdown-content";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import { DropdownMenu } from "@/components/extensions/ui/dropdown-menu";
+import { Input } from "@/components/extensions/ui/input";
+import { Popover } from "@/components/extensions/ui/popover";
 import {
   CODE_BLOCK_LANGUAGES,
   canFormat,
   formatCode,
   getLanguageLabel,
-} from "./languages";
+} from "@/components/extensions/code-block/languages";
 
 type Menu = "actions" | "language" | null;
 

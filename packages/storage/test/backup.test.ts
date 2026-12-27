@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { unzipSync, zipSync } from "fflate";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { writeFileAtomic } from "../src/files.js";
+import { writeFileAtomic } from "../src/filesystem/file-operations.js";
 import {
   applyRestore,
   collectBackup,
@@ -30,7 +30,7 @@ let home: string;
 let source: string;
 let destination: string;
 let projectId: string;
-vi.mock(import("../src/files.js"), async (original) => {
+vi.mock(import("../src/filesystem/file-operations.js"), async (original) => {
   const files = await original();
   return { ...files, writeFileAtomic: vi.fn(files.writeFileAtomic) };
 });

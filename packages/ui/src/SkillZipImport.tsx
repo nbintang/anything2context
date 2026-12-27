@@ -26,8 +26,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { useFileUpload } from "@/hooks/use-file-upload";
-import { ContextRequestError, contextRequest } from "./context-api";
-import { api } from "./workspace";
+import { ContextRequestError, contextRequest } from "@/context-api";
+import { api } from "@/workspace";
 
 const maxZipSize = 72 * 1024 * 1024;
 type PendingImport = Extract<SkillImportResult, { conflicts: unknown }> & {

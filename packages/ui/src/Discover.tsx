@@ -40,16 +40,16 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { contextRequest } from "./context-api";
-import { DiscoverPackage } from "./DiscoverPackage";
-import { ManagedSkillImport } from "./ManagedSkillImport";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { contextRequest } from "@/context-api";
+import { DiscoverPackage } from "@/DiscoverPackage";
+import { ManagedSkillImport } from "@/ManagedSkillImport";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 import {
   managedApi,
   preference,
   savePreference,
   useResource,
-} from "./workspace";
+} from "@/workspace";
 
 const options = (all: string, values: string[]) => [
   { value: "", label: all },

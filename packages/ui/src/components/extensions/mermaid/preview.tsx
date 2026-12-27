@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { useToolbar } from "../core/context";
-import { cn } from "../ui/utils";
-import { cache, renderCached, useMermaidTheme } from "./render";
+import { useToolbar } from "@/components/extensions/core/context";
+import { cn } from "@/components/extensions/ui/utils";
+import { cache, renderCached, useMermaidTheme } from "@/components/extensions/mermaid/render";
 
 const RENDER_DELAY = 300;
 

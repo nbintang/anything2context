@@ -923,10 +923,14 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await content.getByLabel("Search skills").fill("missing");
     await expect(content.getByText("No matching skills")).toBeVisible();
     await content.getByLabel("Search skills").fill("drop-fixture");
-    const status = content.getByRole("combobox", { name: "Status" });
-    await status.press("Enter");
-    await page.getByRole("option", { name: "Valid manifest", exact: true }).click();
-    await expect(status.locator('[data-slot="select-value"]')).toHaveText("Valid manifest");
+    const activation = content.getByRole("combobox", {
+      name: "Activation filter",
+    });
+    await activation.press("Enter");
+    await page.getByRole("option", { name: "Inactive", exact: true }).click();
+    await expect(activation.locator('[data-slot="select-value"]')).toHaveText(
+      "Inactive",
+    );
     await expect(
       content.getByRole("button", { name: "Open Drop Fixture", exact: true }),
     ).toBeVisible();
@@ -970,7 +974,12 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await modes.getByRole("button", { name: "Markdown", exact: true }).click();
     await skillEditor.getByLabel("Skill Markdown").fill("---\nname: api-guide\ndescription: Draft API guides\ncustom: keep\n---\n\n# API guides\n");
     await properties.getByLabel("Description").fill("Review API guides");
-    await expect(properties.getByText("Checks run before save.")).toBeVisible();
+    await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(
+      /description: Review API guides/,
+    );
+    await expect(
+      properties.getByRole("button", { name: "Activate", exact: true }),
+    ).toBeDisabled();
     await skillEditor.getByText("Visual", { exact: true }).click();
     await expect(skillEditor.getByRole("heading", { name: "API guides", exact: true })).toBeVisible();
     await skillEditor.getByRole("textbox", { name: "Visual skill Markdown" }).click();
@@ -997,11 +1006,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
 
     await projectPage("Web Client", "Overview");
     const webRoute = new URL(page.url()).pathname;
+    const getActiveProject = async () =>
+      (await page.request.get(server.url + "/api/active-project")).json();
+    const selectionBeforeRestart = await getActiveProject();
+    expect(selectionBeforeRestart.projectId).toBeTruthy();
     await stop(server);
     server = await start();
     await page.goto(server.url);
     await expect(content.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-    await expect(content.getByText("Last opened", { exact: true })).toBeVisible();
+    expect(await getActiveProject()).toEqual(selectionBeforeRestart);
     await page.goto(server.url + webRoute);
     await expect(
       content.getByRole("heading", { name: "Web Client", exact: true }),
@@ -1159,6 +1172,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await header
       .getByRole("button", { name: "Toggle workspace sidebar" })
       .click();
+    await nav.getByRole("link", { name: "Overview", exact: true }).click();
     const importZip = nav.getByRole("button", { name: "Import ZIP", exact: true });
     await importZip.focus();
     await page.keyboard.press("Enter");

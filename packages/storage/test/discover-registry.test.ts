@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, it } from "vitest";
-import { discoverRegistry } from "../src/discover-registry.js";
-import { buildRegistrySearch } from "../src/registry-search.js";
+import { discoverRegistry } from "../src/skills/registry/discover.js";
+import { buildRegistrySearch } from "../src/skills/registry/search.js";
 import {
   digest,
   snapshot,

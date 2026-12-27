@@ -19,13 +19,13 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { useToolbar } from "../core/context";
-import { Button } from "../ui/button";
-import { DropdownMenuContent } from "../ui/dropdown-content";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import { DropdownMenu } from "../ui/dropdown-menu";
-import { DropdownMenuSeparator } from "../ui/dropdown-separator";
-import { Separator } from "../ui/separator";
+import { useToolbar } from "@/components/extensions/core/context";
+import { Button } from "@/components/extensions/ui/button";
+import { DropdownMenuContent } from "@/components/extensions/ui/dropdown-content";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import { DropdownMenu } from "@/components/extensions/ui/dropdown-menu";
+import { DropdownMenuSeparator } from "@/components/extensions/ui/dropdown-separator";
+import { Separator } from "@/components/extensions/ui/separator";
 
 const RESIZE_CLASS =
   "ext-image-resize absolute inset-y-0 z-20 flex w-4 cursor-col-resize touch-none items-center";

@@ -8,10 +8,10 @@ import {
   catalogSkillSchema,
   registryManifestSchema,
 } from "@anything2context/core";
-import { snapshot, validateSnapshot } from "./catalog.ts";
-import { crawl, discover, sourcesSchema, stateSchema } from "./crawler.ts";
-import { curatedCatalog } from "./curated.ts";
-import { defaults, github } from "./github.ts";
+import { snapshot, validateSnapshot } from "@/catalog";
+import { crawl, discover, sourcesSchema, stateSchema } from "@/crawler";
+import { curatedCatalog } from "@/curated";
+import { defaults, github } from "@/github";
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));

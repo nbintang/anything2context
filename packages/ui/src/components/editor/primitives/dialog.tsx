@@ -3,8 +3,8 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import * as React from "react";
 
-import { cn } from "../ui/utils";
-import { Button } from "./button";
+import { cn } from "@/components/editor/ui/utils";
+import { Button } from "@/components/editor/primitives/button";
 
 const Dialog = ({ ...props }: DialogPrimitive.Root.Props) => (
   <DialogPrimitive.Root data-slot="dialog" {...props} />

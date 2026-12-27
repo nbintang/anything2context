@@ -21,7 +21,7 @@ import {
   resolveContextHome,
   verifyDashboardPassword,
 } from "../src/index.js";
-import { exists } from "../src/files.js";
+import { exists } from "../src/filesystem/paths.js";
 
 let base: string;
 beforeEach(async () => {

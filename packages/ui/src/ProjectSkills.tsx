@@ -1,6 +1,6 @@
-import { ResourceMenu } from "./ResourceMenu";
-import { copyResourcePath } from "./resource-actions";
-import { downloadResourceZip } from "./resource-download";
+import { ResourceMenu } from "@/ResourceMenu";
+import { copyResourcePath } from "@/resource-actions";
+import { downloadResourceZip } from "@/resource-download";
 import { useState } from "react";
 import {
   Download,
@@ -12,7 +12,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { renderDiff } from "@anything2context/core/diff";
-import { SkillCopyDialog } from "./SkillCopyDialog";
+import { SkillCopyDialog } from "@/SkillCopyDialog";
 import { skillNamePattern } from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { SkillFilterSelect } from "./SkillFilterSelect";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 import {
   Sheet,
   SheetContent,
@@ -54,11 +54,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { ProjectSkillSources } from "./ProjectSkillSources";
-import { SkillPackageDialog } from "./SkillPackageDialog";
-import { SkillZipImport } from "./SkillZipImport";
-import { contextRequest } from "./context-api";
-import { api, json, useResource } from "./workspace";
+import { ProjectSkillSources } from "@/ProjectSkillSources";
+import { SkillPackageDialog } from "@/SkillPackageDialog";
+import { SkillZipImport } from "@/SkillZipImport";
+import { contextRequest } from "@/context-api";
+import { api, json, useResource } from "@/workspace";
 
 const canonical = ".agents/skills";
 

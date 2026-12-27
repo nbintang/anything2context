@@ -13,10 +13,10 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { contextRequest } from "./context-api";
-import { SettingsPanel } from "./SettingsFields";
-import { InlineError } from "./WorkspaceDialogs";
-import { api, json, useResource } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { SettingsPanel } from "@/SettingsFields";
+import { InlineError } from "@/WorkspaceDialogs";
+import { api, json, useResource } from "@/workspace";
 
 interface History {
   enabled: boolean;

@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 
-import { ALIGNMENTS } from "./constants";
+import { ALIGNMENTS } from "@/components/templates/simple-document-editor/constants";
 
 export const initials = (name: string) =>
   name

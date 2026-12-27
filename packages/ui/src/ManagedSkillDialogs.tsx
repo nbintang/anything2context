@@ -10,14 +10,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { DestinationFolderSelect } from "./DestinationFolderSelect";
-import { resourceDestinations, resourcePathKey } from "./resource-actions";
-import { resourceParent } from "./skill-resource-path";
+import { DestinationFolderSelect } from "@/DestinationFolderSelect";
+import { resourceDestinations, resourcePathKey } from "@/resource-actions";
+import { resourceParent } from "@/skill-resource-path";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { contextRequest } from "./context-api";
-import { json, managedApi } from "./workspace";
-import type { SkillResourceAction } from "./SkillExplorer";
+import { contextRequest } from "@/context-api";
+import { json, managedApi } from "@/workspace";
+import type { SkillResourceAction } from "@/SkillExplorer";
 
 export type ManagedOperation =
   | "rename"

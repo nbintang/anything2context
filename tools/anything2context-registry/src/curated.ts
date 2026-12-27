@@ -1,6 +1,6 @@
 import type { CatalogSkill } from "@anything2context/core";
-import { crawl, discover, type Sources } from "./crawler.ts";
-import type { github, Limits } from "./github.ts";
+import { crawl, discover, type Sources } from "@/crawler";
+import type { github, Limits } from "@/github";
 
 export async function curatedCatalog(
   config: Sources,

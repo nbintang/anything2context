@@ -23,11 +23,11 @@ import type { Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { ChevronDown, Link2, MoreHorizontal, Plus, Unlink } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EditorDialog } from "./editor-dialog";
-import { getTarget, runEditorCommand } from "./editor-command";
-import { InsertItems } from "./insert-items";
-import type { InsertDialogKind } from "./insert-items";
-import { useSlashInsert } from "./slash-insert";
+import { EditorDialog } from "@/components/templates/full-editor/editor-dialog";
+import { getTarget, runEditorCommand } from "@/components/templates/full-editor/editor-command";
+import { InsertItems } from "@/components/templates/full-editor/insert-items";
+import type { InsertDialogKind } from "@/components/templates/full-editor/insert-items";
+import { useSlashInsert } from "@/components/templates/full-editor/slash-insert";
 import {
   bold,
   bulletList,
@@ -41,15 +41,15 @@ import {
   strike,
   underline,
   undo,
-} from "./toolbar-actions";
+} from "@/components/templates/full-editor/toolbar-actions";
 import {
   ActionButton,
   ActionItem,
   ColorItems,
   EditorMenu,
   ToolbarButton,
-} from "./toolbar-controls";
-import { moveToolbarFocus, useToolbarLayout } from "./toolbar-layout";
+} from "@/components/templates/full-editor/toolbar-controls";
+import { moveToolbarFocus, useToolbarLayout } from "@/components/templates/full-editor/toolbar-layout";
 
 const headings = [1, 2, 3, 4, 5, 6] as const;
 const bubbleKey = "fullEditorSelection";

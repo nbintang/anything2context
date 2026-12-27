@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useCallback } from "react";
 
-import { useFloating } from "./use-floating";
+import { useFloating } from "@/components/extensions/ui/use-floating";
 
 export type DropdownMenuSide = "bottom" | "right";
 

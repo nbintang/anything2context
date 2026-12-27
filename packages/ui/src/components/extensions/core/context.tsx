@@ -2,8 +2,8 @@ import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
-import type { ExtensionLabels } from "./labels";
-import { DEFAULT_EXTENSION_LABELS } from "./labels";
+import type { ExtensionLabels } from "@/components/extensions/core/labels";
+import { DEFAULT_EXTENSION_LABELS } from "@/components/extensions/core/labels";
 
 export interface ToolbarContextValue {
   editor: Editor | null;

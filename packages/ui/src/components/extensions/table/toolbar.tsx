@@ -3,17 +3,17 @@ import type { ChainedCommands, Editor } from "@tiptap/core";
 import { Grid3x3 as GridIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { useToolbar, useToolbarEditor } from "../core/context";
-import { extensionPresent } from "../core/detection";
-import { shallowEqual, useEditorState } from "../core/editor-state";
-import type { ToolbarComponentProps } from "../core/types";
-import { Button } from "../ui/button";
-import { Popover } from "../ui/popover";
-import { PopoverContent } from "../ui/popover-content";
-import { Separator } from "../ui/separator";
-import { cn } from "../ui/utils";
-import { COLUMN_ACTIONS, ROW_ACTIONS, TableActionItems } from "./actions";
-import type { TableAction } from "./actions";
+import { useToolbar, useToolbarEditor } from "@/components/extensions/core/context";
+import { extensionPresent } from "@/components/extensions/core/detection";
+import { shallowEqual, useEditorState } from "@/components/extensions/core/editor-state";
+import type { ToolbarComponentProps } from "@/components/extensions/core/types";
+import { Button } from "@/components/extensions/ui/button";
+import { Popover } from "@/components/extensions/ui/popover";
+import { PopoverContent } from "@/components/extensions/ui/popover-content";
+import { Separator } from "@/components/extensions/ui/separator";
+import { cn } from "@/components/extensions/ui/utils";
+import { COLUMN_ACTIONS, ROW_ACTIONS, TableActionItems } from "@/components/extensions/table/actions";
+import type { TableAction } from "@/components/extensions/table/actions";
 
 const GRID_INIT_SIZE = 6;
 const GRID_MAX_SIZE = 10;

@@ -8,8 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { contextRequest } from "./context-api";
-import { api, json } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { api, json } from "@/workspace";
 
 type Mode = "single" | "merge" | "skip";
 type Selection = "all" | "sources" | "packages";

@@ -4,8 +4,8 @@ import {
   createRouter,
   useMatches,
 } from "@tanstack/react-router";
-import App from "./App";
-import type { Location, Page, SettingsTab } from "./workspace";
+import App from "@/App";
+import type { Location, Page, SettingsTab } from "@/workspace";
 
 const paths = {
   overview: "/",

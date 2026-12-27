@@ -1,7 +1,7 @@
 import * as React from "react";
 
-import { useDropdownPill } from "./dropdown-pill";
-import { cn } from "./utils";
+import { useDropdownPill } from "@/components/extensions/ui/dropdown-pill";
+import { cn } from "@/components/extensions/ui/utils";
 
 export interface DropdownMenuContentProps extends React.HTMLAttributes<HTMLDivElement> {
   activeItem?: HTMLElement | null;

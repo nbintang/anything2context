@@ -33,12 +33,12 @@ import {
   SAMPLE_COLLABORATORS,
   SAMPLE_CONTENT,
   SCROLLBAR,
-} from "./constants";
-import { Collaborators, MoreMenu } from "./header";
-import { ShortcutsPopover } from "./shortcuts";
-import { Toolbar } from "./toolbar";
-import type { SimpleDocumentEditorProps } from "./types";
-import { readState } from "./utils";
+} from "@/components/templates/simple-document-editor/constants";
+import { Collaborators, MoreMenu } from "@/components/templates/simple-document-editor/header";
+import { ShortcutsPopover } from "@/components/templates/simple-document-editor/shortcuts";
+import { Toolbar } from "@/components/templates/simple-document-editor/toolbar";
+import type { SimpleDocumentEditorProps } from "@/components/templates/simple-document-editor/types";
+import { readState } from "@/components/templates/simple-document-editor/utils";
 
 import "@/components/editor/style.css";
 import "@/components/extensions/code-block/style.css";
@@ -188,4 +188,4 @@ export const SimpleDocumentEditor = (props: SimpleDocumentEditorProps) => (
   </Suspense>
 );
 
-export type { DocumentCollaborator, SimpleDocumentEditorProps } from "./types";
+export type { DocumentCollaborator, SimpleDocumentEditorProps } from "@/components/templates/simple-document-editor/types";

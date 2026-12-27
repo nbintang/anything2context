@@ -46,7 +46,7 @@
 
 ## E. UI
 
-Skills Library has a second tab for Agent Sources. It opens with installation evidence, source summaries, and detected packages. The inventory supports search, filters, sorting, list and grid layouts, and selection. Manage Sources reuses the dashboard directory picker and accepts source edits and rescans. Package preview reuses the editor's file tree and local Markdown renderer. Import review reuses Phase 1A's dialog, validation, diffs, and per-package results.
+The Agent Sources tab in Skills Library shows a source sidebar, a searchable inventory, and details for the selected skill. On narrower screens, details open in a drawer and the source list becomes a dropdown when space is limited. Expand View evidence to see executable detection results. The inventory supports filters, sorting, list and grid layouts, and bulk selection. Manage Sources reuses the dashboard directory picker and accepts source edits and rescans. Package preview reuses the editor's file tree and local Markdown renderer. Import review reuses Phase 1A's dialog, validation, diffs, and per-package results.
 
 ## F. Files and dependencies
 

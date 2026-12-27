@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/anything2context" },
+    { "path": "./packages/ui" },
+    { "path": "./tools/anything2context-registry" }
+  ]
+}

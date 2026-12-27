@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { WorkspaceActivity } from "@anything2context/core";
-import { RecentActivity } from "./RecentActivity";
+import { RecentActivity } from "@/RecentActivity";
 import {
   BookOpen,
   Boxes,
@@ -25,15 +25,15 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { InlineError } from "./WorkspaceDialogs";
+import { InlineError } from "@/WorkspaceDialogs";
 import {
   api,
   useResource,
   type Location,
   type ProjectRecord,
-} from "./workspace";
-import { ProjectMenu, type ProjectControls } from "./WorkspaceNav";
-import { workspaceLink } from "./routes";
+} from "@/workspace";
+import { ProjectMenu, type ProjectControls } from "@/WorkspaceNav";
+import { workspaceLink } from "@/routes";
 
 interface Summary {
   documents: number;

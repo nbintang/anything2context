@@ -2,16 +2,16 @@ import { useEditorState } from "@tiptap/react";
 import * as React from "react";
 import { useCallback, useState } from "react";
 
-import { useRichTextEditorContext } from "../core/context";
-import { Button } from "../primitives/button";
-import { Input } from "../primitives/input";
+import { useRichTextEditorContext } from "@/components/editor/core/context";
+import { Button } from "@/components/editor/primitives/button";
+import { Input } from "@/components/editor/primitives/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "../primitives/popover";
-import { Toggle } from "../primitives/toggle";
-import { TooltipTrigger } from "../primitives/tooltip";
+} from "@/components/editor/primitives/popover";
+import { Toggle } from "@/components/editor/primitives/toggle";
+import { TooltipTrigger } from "@/components/editor/primitives/tooltip";
 
 export const LinkControl = () => {
   const { editor, icons, labels, tooltip } = useRichTextEditorContext();

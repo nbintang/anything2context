@@ -13,12 +13,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { extractTweetId } from "@/components/editor/controls/twitter-control";
 import { getYouTubeId } from "@/components/editor/controls/youtube-control";
-import type { InsertDialogKind } from "./insert-items";
-import { tableSizeLimit } from "./insert-items";
-import type { EditorCommand } from "./toolbar-actions";
+import type { InsertDialogKind } from "@/components/templates/full-editor/insert-items";
+import { tableSizeLimit } from "@/components/templates/full-editor/insert-items";
+import type { EditorCommand } from "@/components/templates/full-editor/toolbar-actions";
 
-import { runEditorCommand } from "./editor-command";
-import type { EditorTarget } from "./editor-command";
+import { runEditorCommand } from "@/components/templates/full-editor/editor-command";
+import type { EditorTarget } from "@/components/templates/full-editor/editor-command";
 
 type DialogKind = InsertDialogKind | "link";
 

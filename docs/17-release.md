@@ -2,7 +2,7 @@
 
 The first Anything2Context release is `0.4.0-alpha.2` on npm’s `alpha` tag.
 It continues Contextant’s `0.4.0` alpha series. The public tarball bundles the
-private core, storage, server, and dashboard. Changesets can update private
+private core, storage, server, MCP server, and dashboard. Changesets can update private
 workspace versions for their changelogs. Publication targets the single
 `anything2context` tarball.
 

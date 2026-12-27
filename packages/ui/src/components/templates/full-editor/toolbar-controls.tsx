@@ -21,9 +21,9 @@ import type { ComponentProps } from "react";
 import { useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
-import { runEditorCommand } from "./editor-command";
-import type { ToolbarAction } from "./toolbar-actions";
-import { shortcutLabel } from "./toolbar-actions";
+import { runEditorCommand } from "@/components/templates/full-editor/editor-command";
+import type { ToolbarAction } from "@/components/templates/full-editor/toolbar-actions";
+import { shortcutLabel } from "@/components/templates/full-editor/toolbar-actions";
 
 export function EditorMenu(props: ComponentProps<typeof DropdownMenuContent>) {
   return <DropdownMenuContent {...props} className="full-editor-menu" />;

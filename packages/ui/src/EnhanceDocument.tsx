@@ -7,8 +7,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { Sparkles } from "lucide-react";
-import { contextRequest } from "./context-api";
-import { api } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { api } from "@/workspace";
 
 interface Preview {
   token: string;

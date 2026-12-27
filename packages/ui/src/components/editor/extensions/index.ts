@@ -1,2 +1,2 @@
-export { Link } from "./link";
-export { ResizableNodeView } from "./resizable-node-view";
+export { Link } from "@/components/editor/extensions/link";
+export { ResizableNodeView } from "@/components/editor/extensions/resizable-node-view";

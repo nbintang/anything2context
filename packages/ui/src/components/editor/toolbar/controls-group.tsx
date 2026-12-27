@@ -1,11 +1,11 @@
 import { useContext } from "react";
 
-import { RichTextEditorContext } from "../core/context";
+import { RichTextEditorContext } from "@/components/editor/core/context";
 import type {
   RichTextEditorControlsGroupProps,
   RichTextEditorVariant,
-} from "../core/types";
-import { cn } from "../ui/utils";
+} from "@/components/editor/core/types";
+import { cn } from "@/components/editor/ui/utils";
 
 const variantClasses: Record<RichTextEditorVariant, string> = {
   compact: "[.rte-controls-group+&]:before:w-px [.rte-controls-group+&]:before:shrink-0 [.rte-controls-group+&]:before:bg-border [.rte-controls-group+&]:before:content-[''] [.rte-controls-group+&]:data-line-start:before:invisible [.rte-controls-group+&]:before:mx-0.5 [.rte-controls-group+&]:before:h-3.5 [&>button]:border-none [&>button]:bg-transparent [&>button]:transition-[background-color,color] [&>button]:duration-150 [&>button]:ease-[ease-out] [&>button:focus-visible]:outline-2 [&>button:focus-visible]:outline-offset-1 [&>button:focus-visible]:outline-ring/50 [&>button:focus-visible]:outline-solid [&>button]:h-7 [&>button]:min-w-7 [&>button]:rounded-sm [&>button]:text-muted-foreground [&>button:hover]:bg-muted [&>button:hover]:text-foreground [&>button[aria-pressed=true]]:bg-muted [&>button[aria-pressed=true]]:text-foreground [&>button[data-state=on]]:bg-muted [&>button[data-state=on]]:text-foreground",

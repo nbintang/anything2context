@@ -1,6 +1,6 @@
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
 
-import type { DocumentCollaborator } from "./types";
+import type { DocumentCollaborator } from "@/components/templates/simple-document-editor/types";
 
 export const SAMPLE_CONTENT = `
 <p>We're rebuilding the first-run experience so new teams reach their first shared document in under <mark>two minutes</mark>. This page tracks scope, decisions and open questions.</p>

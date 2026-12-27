@@ -1,5 +1,5 @@
-import type { SlashCommandItem } from "../core/types";
-import { downloadMarkdown, importMarkdownFile } from "./files";
+import type { SlashCommandItem } from "@/components/extensions/core/types";
+import { downloadMarkdown, importMarkdownFile } from "@/components/extensions/markdown/files";
 
 /** Import and export slash command items for the `@editorcn/block-editor` menu. */
 export const getMarkdownSlashCommandItems = (

@@ -1,7 +1,7 @@
 import type { Editor, Range } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { SelectionBookmark } from "@tiptap/pm/state";
-import type { EditorCommand } from "./toolbar-actions";
+import type { EditorCommand } from "@/components/templates/full-editor/toolbar-actions";
 
 export interface EditorTarget {
   selection: SelectionBookmark;

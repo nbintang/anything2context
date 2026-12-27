@@ -4,7 +4,7 @@ import { TableCell } from "@tiptap/extension-table-cell";
 import { TableHeader } from "@tiptap/extension-table-header";
 import { TableRow } from "@tiptap/extension-table-row";
 
-export { tableSlashCommandItem } from "./slash-command-item";
+export { tableSlashCommandItem } from "@/components/extensions/table/slash-command-item";
 
 export interface TableConfigOptions {
   HTMLAttributes?: Record<string, unknown>;

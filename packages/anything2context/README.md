@@ -1,6 +1,6 @@
 # Anything2Context
 
-*Turn anything into context.*
+_Turn anything into context._
 
 An open-source, local-first context engineering platform for AI agents.
 
@@ -22,6 +22,8 @@ a2c ui
 ```
 
 Open the URL printed by `a2c ui`. The local server binds to `127.0.0.1` and uses port 3210 by default. Use `a2c ui --port 4000` to choose another port. Both `anything2context` and `a2c` run the same CLI.
+
+Use `a2c --help` to see available commands and `a2c backup project --help` for subcommand help. Progress indicators appear in interactive terminals. Commands that print JSON can be piped as usual.
 
 Protect the dashboard from **Settings → Privacy & Security** or with `a2c auth set-password`. Use `a2c auth reset-password` from a local terminal to recover access. See the [dashboard security guide](https://github.com/nbintang/anything2context/blob/main/docs/13-dashboard-security.md) for self-hosting and HTTPS.
 

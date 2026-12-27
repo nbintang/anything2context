@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-import { SCROLLBAR, SHORTCUTS } from "./constants";
+import { SCROLLBAR, SHORTCUTS } from "@/components/templates/simple-document-editor/constants";
 
 export const ShortcutsPopover = () => {
   const mod = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "")

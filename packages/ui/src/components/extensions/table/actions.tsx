@@ -15,9 +15,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import type { ExtensionLabelKey, ExtensionLabels } from "../core/labels";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import { DropdownMenuSeparator } from "../ui/dropdown-separator";
+import type { ExtensionLabelKey, ExtensionLabels } from "@/components/extensions/core/labels";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import { DropdownMenuSeparator } from "@/components/extensions/ui/dropdown-separator";
 
 export type TableCommand = (chain: ChainedCommands) => ChainedCommands;
 

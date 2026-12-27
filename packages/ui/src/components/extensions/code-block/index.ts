@@ -1,10 +1,10 @@
 import CodeBlockBase from "@tiptap/extension-code-block";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
-import { createHighlightPlugin } from "./highlight";
-import { CodeBlockView } from "./view";
+import { createHighlightPlugin } from "@/components/extensions/code-block/highlight";
+import { CodeBlockView } from "@/components/extensions/code-block/view";
 
-export { CODE_BLOCK_LANGUAGES } from "./languages";
+export { CODE_BLOCK_LANGUAGES } from "@/components/extensions/code-block/languages";
 
 export const CodeBlock = CodeBlockBase.extend({
   addAttributes() {

@@ -24,14 +24,14 @@ import {
 } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
-import { ContextWorkspace } from "./ContextWorkspace";
-import { MySkills } from "./MySkills";
-import { AgentSources } from "./AgentSources";
-import { Discover } from "./Discover";
-import { ProjectSkills } from "./ProjectSkills";
-import { SkillEditor } from "./SkillEditor";
-import { SettingsWorkspace } from "./SettingsWorkspace";
-import { DashboardSignOut } from "./DashboardAuth";
+import { ContextWorkspace } from "@/ContextWorkspace";
+import { MySkills } from "@/MySkills";
+import { AgentSources } from "@/AgentSources";
+import { Discover } from "@/Discover";
+import { ProjectSkills } from "@/ProjectSkills";
+import { SkillEditor } from "@/SkillEditor";
+import { SettingsWorkspace } from "@/SettingsWorkspace";
+import { DashboardSignOut } from "@/DashboardAuth";
 import {
   AddProjectDialog,
   ContextItemNameDialog,
@@ -40,8 +40,8 @@ import {
   InlineError,
   MoveContextItemDialog,
   ProjectActionDialog,
-} from "./WorkspaceDialogs";
-import { WorkspaceNav } from "./WorkspaceNav";
+} from "@/WorkspaceDialogs";
+import { WorkspaceNav } from "@/WorkspaceNav";
 import {
   EmptyPanel,
   LoadingPanel,
@@ -50,9 +50,9 @@ import {
   TemplateLibrary,
   WorkspaceOverview,
   type WorkspaceData,
-} from "./WorkspacePages";
-import { contextRequest } from "./context-api";
-import { isContextPage, useWorkspaceLocation, workspaceLink } from "./routes";
+} from "@/WorkspacePages";
+import { contextRequest } from "@/context-api";
+import { isContextPage, useWorkspaceLocation, workspaceLink } from "@/routes";
 import {
   api,
   json,
@@ -66,7 +66,7 @@ import {
   type Location,
   type ProjectAction,
   type ProjectRecord,
-} from "./workspace";
+} from "@/workspace";
 
 const overview: Location = { id: "", page: "overview" };
 

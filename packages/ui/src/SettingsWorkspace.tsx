@@ -28,18 +28,18 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
-import { contextRequest } from "./context-api";
-import { ProviderSettings } from "./ProviderSettings";
-import { BackupWorkspace } from "./BackupWorkspace";
-import { DashboardSecurity } from "./DashboardSecurity";
+import { contextRequest } from "@/context-api";
+import { ProviderSettings } from "@/ProviderSettings";
+import { BackupWorkspace } from "@/BackupWorkspace";
+import { DashboardSecurity } from "@/DashboardSecurity";
 import {
   AiSettingsFields,
   GeneralSettingsFields,
   SettingsPanel,
-} from "./SettingsFields";
-import { InlineError } from "./WorkspaceDialogs";
-import type { WorkspaceData } from "./WorkspacePages";
-import { api, json, useResource, type DraftContinuation, type DraftHandle, type SettingsTab } from "./workspace";
+} from "@/SettingsFields";
+import { InlineError } from "@/WorkspaceDialogs";
+import type { WorkspaceData } from "@/WorkspacePages";
+import { api, json, useResource, type DraftContinuation, type DraftHandle, type SettingsTab } from "@/workspace";
 
 interface Snapshot {
   path: string;

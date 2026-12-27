@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { DashboardAuthStatus } from "@anything2context/core";
-import { contextRequest } from "./context-api";
-import { json } from "./workspace";
+import { contextRequest } from "@/context-api";
+import { json } from "@/workspace";
 
 export const DashboardAuthContext = createContext<
   DashboardAuthStatus | undefined

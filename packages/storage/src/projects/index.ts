@@ -1,0 +1,25 @@
+export {
+  createProjectArchive,
+  importProjectArchive,
+  maxProjectImportBytes,
+  projectArchiveName,
+  type ResourceMode,
+} from "@/projects/archive/index";
+export {
+  addProject,
+  findRegisteredProject,
+  importedProjectsPath,
+  inspectProject,
+  listProjectTemplates,
+  projectRecords,
+  projectRoot,
+  readProjectRegistry,
+  readProjectTemplate,
+  registeredProjects,
+  registerProject,
+  unregisterProject,
+  updateProject,
+  withProjectRegistryLock,
+  type ProjectRecord,
+  type ProjectRegistration,
+} from "@/projects/registry/index";

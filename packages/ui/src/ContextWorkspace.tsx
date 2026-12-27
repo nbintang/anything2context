@@ -1,8 +1,8 @@
 import { FilePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ContextEditor } from "./ContextEditor";
-import { InlineError } from "./WorkspaceDialogs";
-import { EmptyPanel, LoadingPanel } from "./WorkspacePages";
+import { ContextEditor } from "@/ContextEditor";
+import { InlineError } from "@/WorkspaceDialogs";
+import { EmptyPanel, LoadingPanel } from "@/WorkspacePages";
 import {
   api,
   defaultContextFile,
@@ -10,7 +10,7 @@ import {
   type Location,
   type DraftHandle,
   type ContextFilesData,
-} from "./workspace";
+} from "@/workspace";
 import type { Ref } from "react";
 
 export function ContextWorkspace({

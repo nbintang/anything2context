@@ -14,12 +14,12 @@ import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import { useToolbar } from "../core/context";
-import type { ExtensionLabelKey } from "../core/labels";
-import { DropdownMenuContent } from "../ui/dropdown-content";
-import { DropdownMenuItem } from "../ui/dropdown-item";
-import { DropdownMenuSeparator } from "../ui/dropdown-separator";
-import type { CalloutVariant } from "./utils";
+import { useToolbar } from "@/components/extensions/core/context";
+import type { ExtensionLabelKey } from "@/components/extensions/core/labels";
+import { DropdownMenuContent } from "@/components/extensions/ui/dropdown-content";
+import { DropdownMenuItem } from "@/components/extensions/ui/dropdown-item";
+import { DropdownMenuSeparator } from "@/components/extensions/ui/dropdown-separator";
+import type { CalloutVariant } from "@/components/extensions/callout/utils";
 
 export const CALLOUT_ICONS: Record<CalloutVariant, LucideIcon> = {
   danger: OctagonAlert,

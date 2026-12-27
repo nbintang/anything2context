@@ -10,9 +10,9 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { DashboardPasswordField, DashboardPasswordForm } from "./DashboardAuth";
-import { dashboardAuthAction, useDashboardAuth } from "./dashboard-auth-client";
-import { SettingsPanel } from "./SettingsFields";
+import { DashboardPasswordField, DashboardPasswordForm } from "@/DashboardAuth";
+import { dashboardAuthAction, useDashboardAuth } from "@/dashboard-auth-client";
+import { SettingsPanel } from "@/SettingsFields";
 
 export function DashboardSecurity() {
   const auth = useDashboardAuth();

@@ -17,7 +17,8 @@ import {
   inventoryManagedSkills,
   previewManagedImport,
 } from "../src/index.js";
-import { agentDefinitions, detectAgents } from "../src/agent-definitions.js";
+import { agentDefinitions } from "../src/skills/agent-sources/definitions.js";
+import { detectAgents } from "../src/skills/agent-sources/detection.js";
 
 let root: string;
 let home: string;

@@ -1,28 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { BubbleMenu } from "./bubble-menu/index";
-import { Content } from "./content";
+import { BubbleMenu } from "@/components/editor/bubble-menu/index";
+import { Content } from "@/components/editor/content";
 import {
   RichTextEditorControl,
   RichTextEditorTooltip,
-} from "./controls/control";
-import * as controls from "./controls/controls";
-import { LinkControl } from "./controls/link-control";
-import { TwitterEmbedControl } from "./controls/twitter-control";
-import { YouTubeEmbedControl } from "./controls/youtube-control";
-import { RichTextEditorContext } from "./core/context";
-import { DEFAULT_LABELS } from "./core/labels";
-import type { RichTextEditorProps } from "./core/types";
-import { Footer } from "./footer";
-import { DEFAULT_ICONS } from "./icons/icons";
+} from "@/components/editor/controls/control";
+import * as controls from "@/components/editor/controls/controls";
+import { LinkControl } from "@/components/editor/controls/link-control";
+import { TwitterEmbedControl } from "@/components/editor/controls/twitter-control";
+import { YouTubeEmbedControl } from "@/components/editor/controls/youtube-control";
+import { RichTextEditorContext } from "@/components/editor/core/context";
+import { DEFAULT_LABELS } from "@/components/editor/core/labels";
+import type { RichTextEditorProps } from "@/components/editor/core/types";
+import { Footer } from "@/components/editor/footer";
+import { DEFAULT_ICONS } from "@/components/editor/icons/icons";
 import {
   createTooltipHandle,
   TooltipHost,
   TooltipProvider,
-} from "./primitives/tooltip";
-import { ControlsGroup } from "./toolbar/controls-group";
-import { Toolbar } from "./toolbar/toolbar";
-import { cn } from "./ui/utils";
+} from "@/components/editor/primitives/tooltip";
+import { ControlsGroup } from "@/components/editor/toolbar/controls-group";
+import { Toolbar } from "@/components/editor/toolbar/toolbar";
+import { cn } from "@/components/editor/ui/utils";
 
 const RichTextEditorRoot = ({
   editor,

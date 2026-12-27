@@ -3,7 +3,7 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import type { ComponentProps, ReactNode } from "react";
 
-import { cn } from "../ui/utils";
+import { cn } from "@/components/editor/ui/utils";
 
 const TooltipProvider = ({
   delay = 0,

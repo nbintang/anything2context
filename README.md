@@ -22,6 +22,7 @@ Bring your own AI. Own your context. Use any agent.
 - **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
 - **Backup & Restore** — Move one project or an entire portable A2C installation with a reviewed ZIP restore.
 - **Offline Handoff** — Generate a Markdown handoff from approved text and local Git status.
+- **MCP Server** — Give local MCP clients read access to registered projects, resolved context, and project skills. See the [MCP setup guide](docs/18-mcp.md).
 - **Privacy & Security** — Keep context local, protect credentials, and control private content.
 
 ## Getting Started

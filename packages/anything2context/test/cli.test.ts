@@ -21,8 +21,13 @@ beforeEach(() => {
   userHome = mkdtempSync(join(tmpdir(), "anything2context-home-"));
 });
 
-function runCli(args: string[], cwd?: string, input?: string) {
-  return spawnSync(process.execPath, [entry, ...args], {
+function runCli(
+  args: string[],
+  cwd?: string,
+  input?: string,
+  nodeArgs: string[] = [],
+) {
+  return spawnSync(process.execPath, [...nodeArgs, entry, ...args], {
     encoding: "utf8",
     cwd,
     input,
@@ -50,6 +55,114 @@ it("prints usage with --help", () => {
   expect(result.stdout).toMatch(/^Usage: a2c/m);
   expect(result.stdout).toMatch(/^  ui\s/m);
   expect(result.stdout).not.toMatch(/^  import\s/m);
+});
+
+it("prints nested help and accepts the legacy version flag", () => {
+  const help = runCli(["backup", "project", "--help"]);
+  expect(help.status).toBe(0);
+  expect(help.stdout).toMatch(/^Usage: a2c backup project .*\[id-or-name\]/m);
+  expect(help.stdout).toContain("--dry-run");
+  const version = runCli(["profile", "use", "-v"]);
+  expect(version.status).toBe(0);
+  expect(version.stdout.trim()).toBe(manifest.version);
+});
+
+it("validates nested operands and conflicting options", () => {
+  const missing = runCli(["backup", "inspect"]);
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toContain("missing required argument 'zip'");
+
+  const recover = runCli(["restore", "recover", "journal-id"]);
+  expect(recover.status).toBe(1);
+  expect(recover.stderr).toContain("--apply <id>");
+
+  for (const args of [
+    ["restore", "archive.zip", "--merge", "--replace"],
+    ["export", "--context-only", "--skills-only"],
+    ["status", "--global", "--project-only"],
+  ]) {
+    const conflict = runCli(args);
+    expect(conflict.status).toBe(1);
+    expect(conflict.stderr).toContain("cannot be used with");
+  }
+});
+
+it("uses a leading global option and keeps piped backup preview as JSON", () => {
+  const result = runCli(
+    ["--home", userHome, "backup", "--dry-run", "full"],
+    userHome,
+  );
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ backup_type: "full" });
+  expect(result.stderr).toBe("");
+  expect(existsSync(join(userHome, "anything2context-backup.zip"))).toBe(false);
+});
+
+it("creates, inspects and restores a backup through the bundled CLI", () => {
+  const source = join(userHome, "source");
+  const target = join(userHome, "target");
+  const zip = join(userHome, "backup.zip");
+  expect(runCli(["setup", "--home", source]).status).toBe(0);
+  expect(
+    runCli(["backup", "full", "--home", source, "--output", zip]).status,
+  ).toBe(0);
+
+  const inspection = runCli(["backup", "inspect", zip]);
+  expect(inspection.status).toBe(0);
+  expect(JSON.parse(inspection.stdout)).toMatchObject({
+    manifest: { backup_type: "full" },
+    legacy: false,
+  });
+
+  const restore = ["restore", zip, "--home", target, "--merge"];
+  const preview = runCli([...restore, "--dry-run"]);
+  expect(preview.status).toBe(0);
+  const { token, canApply } = JSON.parse(preview.stdout);
+  expect(canApply).toBe(true);
+  expect(existsSync(join(target, "config.yaml"))).toBe(false);
+
+  const applied = runCli([...restore, "--apply", token]);
+  expect(applied.status).toBe(0);
+  expect(existsSync(join(target, "config.yaml"))).toBe(true);
+});
+
+it("rejects piped and positional dashboard passwords without displaying them", () => {
+  const secret = "example password input";
+  const piped = runCli(["auth", "set-password"], userHome, secret + "\n");
+  expect(piped.status).toBe(1);
+  expect(piped.stderr).toContain(
+    "Password input requires an interactive terminal.",
+  );
+  expect(piped.stdout + piped.stderr).not.toContain(secret);
+
+  for (const extra of [secret, "--password=" + secret]) {
+    const invalid = runCli(["auth", "set-password", extra], userHome);
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toContain("Passwords are read from the terminal.");
+    expect(invalid.stdout + invalid.stderr).not.toContain(secret);
+  }
+});
+
+it("cancels a Clack password prompt on Ctrl+C without saving credentials", () => {
+  // Clack uses readline keypress events. Simulate terminal capabilities over
+  // the subprocess pipes so CI can drive the bundled prompt on all platforms.
+  const terminal = `
+    delete process.env.CI;
+    process.stdin.isTTY = true;
+    process.stdin.setRawMode = () => process.stdin;
+    process.stderr.isTTY = true;
+  `;
+  const result = runCli(["auth", "set-password"], userHome, "\u0003", [
+    "--import",
+    "data:text/javascript," + encodeURIComponent(terminal),
+  ]);
+  expect(result.status).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("Password input cancelled.");
+
+  const status = runCli(["auth", "status"], userHome);
+  expect(status.status).toBe(0);
+  expect(status.stdout).toContain("Password: unset");
 });
 
 it("rejects the retired instruction import command", () => {
@@ -104,12 +217,7 @@ it("setup uses the user home from any cwd without changing the project", () => {
   const result = runCli(["setup"], dir);
 
   expect(result.status).toBe(0);
-  const contextPath = join(
-    userHome,
-    ".a2c",
-    "context",
-    "preferences.md",
-  );
+  const contextPath = join(userHome, ".a2c", "context", "preferences.md");
   expect(existsSync(contextPath)).toBe(false);
   expect(existsSync(join(userHome, ".a2c", "projects.yaml"))).toBe(true);
   expect(existsSync(join(dir, ".a2c"))).toBe(false);
@@ -135,9 +243,7 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   const dir = mkdtempSync(join(tmpdir(), "anything2context-project-"));
   expect(runCli(["setup"], dir).status).toBe(0);
   expect(runCli(["init"], dir).status).toBe(0);
-  expect(existsSync(join(dir, ".a2c", "project.md"))).toBe(
-    true,
-  );
+  expect(existsSync(join(dir, ".a2c", "project.md"))).toBe(true);
   expect(existsSync(join(dir, ".a2c", "context"))).toBe(false);
   expect(existsSync(join(dir, ".a2c", "skills"))).toBe(false);
   const nested = join(dir, "src", "nested");
@@ -160,7 +266,9 @@ it("initializes a project, resolves nested scopes, and excludes private global c
   ).toEqual([".a2c/project.md"]);
   expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
   expect(existsSync(join(nested, "AGENTS.md"))).toBe(false);
-  expect(JSON.parse(runCli(["projects"], nested).stdout)).toContain(realpathSync.native(dir));
+  expect(JSON.parse(runCli(["projects"], nested).stdout)).toContain(
+    realpathSync.native(dir),
+  );
   expect(runCli(["export", "--global"], nested).status).toBe(1);
 });
 
@@ -269,6 +377,8 @@ it("previews and applies the legacy directory migration with a reviewed token", 
   const preview = JSON.parse(dry.stdout);
   expect(preview.status).toBe("ready");
   expect(runCli([...migration, "--apply", preview.token]).status).toBe(0);
-  expect(readFileSync(join(project, ".a2c", "project.md"), "utf8")).toBe("# Old context");
+  expect(readFileSync(join(project, ".a2c", "project.md"), "utf8")).toBe(
+    "# Old context",
+  );
   expect(existsSync(join(project, ".contextant", "project.md"))).toBe(true);
 }, 15_000);

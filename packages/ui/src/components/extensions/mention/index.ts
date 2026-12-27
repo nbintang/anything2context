@@ -6,7 +6,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import { PluginKey } from "@tiptap/pm/state";
 import type { ReactNode } from "react";
 
-import { renderMentionList } from "./mention-list";
+import { renderMentionList } from "@/components/extensions/mention/mention-list";
 
 export interface MentionItem {
   avatar?: string;
