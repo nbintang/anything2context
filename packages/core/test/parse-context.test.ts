@@ -14,8 +14,7 @@ it("reads TaskFlow metadata and preserves the Markdown body", () => {
     id: "taskflow",
     type: "context",
     scope: "project",
-    visibility: "private",
-    schema_version: 1,
+    schema_version: 2,
     updated_at: "2026-12-01",
   });
   expect(body).toContain("# Project Context — TaskFlow");
@@ -32,9 +31,16 @@ it("accepts CRLF and an unquoted ISO date", () => {
   expect(body).toContain("\r\n# Project Context — TaskFlow\r\n");
 });
 
+it.each(["private", "shared", "public"])("migrates v1 %s metadata", (visibility) => {
+  const source = fixture.replace("visibility: private", "visibility: " + visibility);
+  expect(parseContext(source)).toEqual(parseContext(
+    fixture.replace(/^visibility: private\r?\n/m, "").replace("schema_version: 1", "schema_version: 2"),
+  ));
+});
+
 it.each([
   fixture.replace(/^schema_version: 1\r?\n/m, ""),
-  fixture.replace("schema_version: 1", "schema_version: 2"),
+  fixture.replace("schema_version: 1", "schema_version: 3"),
 ])("rejects a missing or unsupported schema version", (input) => {
   expect(() => parseContext(input)).toThrow(/schema_version/);
 });
@@ -48,7 +54,7 @@ it("requires frontmatter at the beginning of the document", () => {
   );
 });
 
-it("rejects duplicate visibility keys", () => {
+it("rejects duplicate YAML keys", () => {
   const input = fixture.replace(
     "visibility: private",
     "visibility: private\nvisibility: public",

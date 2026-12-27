@@ -155,8 +155,7 @@ it("opens, resolves, and edits plain Markdown in Context without rewriting it", 
   expect(opened.metadata).toMatchObject({
     id: "planning/09-build-plan",
     scope: "project",
-    visibility: "private",
-    schema_version: 1,
+    schema_version: 2,
   });
   const workspace = await loadWorkspace({ home, dir: project });
   expect(workspace.resolution.documents).toEqual([
@@ -209,7 +208,7 @@ it("rejects traversal and linked paths", async () => {
   ).rejects.toThrow(/links/);
 });
 
-it("expands exact block pins without exposing private library content", async () => {
+it("expands exact block pins regardless of legacy block visibility", async () => {
   await initialize(home, "global");
   const local = join(project, ".a2c");
   await initialize(local, "project");
@@ -238,9 +237,7 @@ it("expands exact block pins without exposing private library content", async ()
     file,
     block.replace("visibility: shared", "visibility: private"),
   );
-  await expect(loadWorkspace({ home, dir: project })).rejects.toThrow(
-    "more private",
-  );
+  expect((await loadWorkspace({ home, dir: project })).resolution.documents.at(-1)?.body).toContain("Pinned body");
   await writeFile(
     source,
     (await readFile(source, "utf8")).replace(
@@ -249,12 +246,10 @@ it("expands exact block pins without exposing private library content", async ()
     ),
   );
   expect((await loadWorkspace({ home, dir: project })).blocks).toEqual([]);
-  await expect(
-    loadWorkspace({ home, dir: project, profile: "debugging" }),
-  ).rejects.toThrow("more private");
+  expect((await loadWorkspace({ home, dir: project, profile: "debugging" })).blocks).toHaveLength(1);
 });
 
-it("duplicates Context documents with independent IDs and preserves private metadata", async () => {
+it("duplicates Context documents with independent IDs and preserves metadata", async () => {
   const local = join(project, ".a2c");
   await mkdir(local);
   const store = createContextStore(local);
@@ -334,7 +329,7 @@ it("creates one-level folders and keeps legacy documents in the resolver", async
   expect(doc.metadata).toMatchObject({
     id: "backend/api",
     scope: "project",
-    visibility: "private",
+    schema_version: 2,
   });
   await store.write("backend/api.md", doc.revision, "# Backend API\n");
   const frontend = await store.read("frontend/api.md");

@@ -16,6 +16,9 @@ import {
   downloadMarkdown,
   importMarkdownFile,
 } from "@/components/extensions/markdown";
+import { AiBubbleButton } from "@/components/extensions/ai/menu";
+import { openEmojiPicker } from "@/components/extensions/emoji";
+import { extensionPresent } from "@/components/extensions/core/detection";
 import { isTextSelection } from "@tiptap/core";
 import type { Range } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
@@ -216,6 +219,7 @@ export function FullEditorToolbar({
     );
   const openInsertDialog = (kind: InsertDialogKind, range: Range | null) =>
     setDialog({ kind, target: getTarget(editor, range) });
+  const hasAi = extensionPresent(editor, "ai");
   const insertItems = (range: Range | null) => (
     <InsertItems
       editor={editor}
@@ -225,6 +229,17 @@ export function FullEditorToolbar({
         runEditorCommand(editor, command, getTarget(editor, range))
       }
       openDialog={(kind) => openInsertDialog(kind, range)}
+      openEmoji={() => {
+        if (
+          runEditorCommand(editor, (chain) => chain, getTarget(editor, range))
+        ) {
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed && editor.isEditable)
+              openEmojiPicker(editor);
+          });
+        }
+      }}
+      hasAi={hasAi}
     />
   );
 
@@ -511,6 +526,7 @@ export function FullEditorToolbar({
               </EditorMenu>
             </DropdownMenu>
           )}
+          {hasAi && <AiBubbleButton editor={editor} />}
           {onEnhanceSelection && (
             <button
               type="button"

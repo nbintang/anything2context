@@ -70,7 +70,7 @@ a2c export --include-skills --output project.zip
 
 In the browser, use **Project Settings → Backup & Restore** to preview, download, or restore a project backup. The Projects menu can import legacy resource ZIPs.
 
-`a2c export` without a resource flag exports project Markdown and excludes skill packages. Use `--dir <project>` to select the project and `--output <file.zip>` to name the archive. Use `--include-private` to opt in to private Markdown. Files flagged for possible secrets are skipped. An affected skill package is skipped as a whole.
+`a2c export` without a resource flag exports project Markdown and excludes skill packages. Use `--dir <project>` to select the project and `--output <file.zip>` to name the archive. Files flagged for possible secrets are skipped. An affected skill package is skipped as a whole.
 
 For an older project layout, preview and apply the reviewed migration:
 

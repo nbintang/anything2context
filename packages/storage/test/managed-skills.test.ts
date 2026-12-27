@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   applyManagedImport,
@@ -324,7 +324,7 @@ it.skipIf(process.platform !== "win32")("deduplicates a configured skill root re
   expect(await inventoryConfiguredSkills(managed, [await realpath(packagePath)])).toEqual([]);
 });
 
-it("omits private and unsafe packages from export and rejects traversal", async () => {
+it("exports skills with legacy visibility and rejects secrets and traversal", async () => {
   await createMySkill(home, "private-review", "A private review", {});
   await writeFile(
     join(home, "skills", "private-review", "SKILL.md"),
@@ -335,7 +335,14 @@ it("omits private and unsafe packages from export and rejects traversal", async 
         "description: Example\nvisibility: private",
       ),
   );
-  expect((await exportManagedSkills(home)).omitted).toEqual(["private-review"]);
+  await createMySkill(home, "unsafe-review", "A review with credentials", {});
+  await writeFile(
+    join(home, "skills", "unsafe-review", "secret.md"),
+    'api_key: "fixture-credential"',
+  );
+  const exported = await exportManagedSkills(home);
+  expect(exported.omitted).toEqual(["unsafe-review"]);
+  expect(unzipSync(exported.zip)["private-review/SKILL.md"]).toBeDefined();
   expect(() =>
     archiveSkillCandidates(
       zipSync({ "../review/SKILL.md": manifest("review") }),

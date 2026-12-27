@@ -26,7 +26,6 @@ export const context = z.object({
     }),
   ),
   excluded: z.object({
-    private: z.number().int(),
     restricted: z.number().int(),
   }),
 });
@@ -34,7 +33,7 @@ export const context = z.object({
 export function registerContextTools(tool: RegisterTool, data: ProjectData) {
   tool(
     "get_project_context",
-    "Read a project's resolved, shareable context.",
+    "Read a project's resolved context.",
     projectInput,
     context,
     data.resolved,

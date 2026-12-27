@@ -51,18 +51,17 @@ Settings merge recursively; arrays/scalars replace previous values. Skill activa
 id: style
 type: context
 scope: project
-visibility: shared
-schema_version: 1
+schema_version: 2
 updated_at: 2026-12-19
 merge: replace
 ---
 ```
 
-`id`, `type`, `scope`, `visibility`, `schema_version` and `updated_at` are required in Anything2Context frontmatter. Optional tags and unknown metadata remain intact. Plain UTF-8 Markdown inside `.a2c/` also works in the editor and resolver. Anything2Context uses its relative path as the ID, its modification time as the timestamp, and `private` visibility. Opening and editing plain Markdown preserves its format. Scope enum retains global/workspace/project/folder/task, while active Context documents use project scope.
+`id`, `type`, `scope`, `schema_version` and `updated_at` are required in Anything2Context frontmatter. Optional tags and unknown metadata remain intact. For plain UTF-8 Markdown in `.a2c/`, Anything2Context uses the relative path as the ID and the modification time as the timestamp. The reader migrates v1 metadata in memory and drops legacy visibility while preserving the source bytes. Opening and editing plain Markdown preserves its format. Scope enum retains global/workspace/project/folder/task, while active Context documents use project scope.
 
 The active resolver requires unique project document IDs. An identical legacy copy at the previous path is loaded once. Existing v1 data stays on disk without a schema conversion.
 
-Project examples start shared. Documents created in the editor start private. ZIP downloads exclude private Markdown unless explicitly authorized. Markdown with detected secrets is omitted from the archive. The archive retains original Markdown paths and bytes.
+Markdown with detected secrets is omitted from the archive. The archive retains original Markdown paths and bytes.
 
 Deleting a Context document or folder moves it intact to a unique directory under `.a2c/private/trash/`. The confirmation names the original path and the success message shows the recovery path. Move the item back to its original location to restore it. The Trash directory is outside Context resolution and ZIP export.
 
@@ -84,4 +83,4 @@ The `layout.yaml` marker records layout 2 after successful application and exclu
 
 The optional `profiles` frontmatter list selects development, debugging, code-review, testing, refactoring, deployment, or documentation. Documents without this key apply to every profile. Use `a2c profile use debugging` in a project or `a2c resolve --profile testing` for a single invocation. The worktree selection lives in `.a2c/profile.local.yaml`.
 
-Store shared blocks under `<home>/blocks/<id>/<major.minor.patch>.md` as global context documents with additional `name`, `version`, and `tags` metadata. A context document can specify `includes: ["error-handling@1.0.0"]`. The loader expands the pinned body in list order, records the source and latest available version in `a2c status`, and rejects missing pins, nested includes, secrets, or widening a block's visibility. Editing a context document edits its source, preserving its includes.
+Store shared blocks under `<home>/blocks/<id>/<major.minor.patch>.md` as global context documents with additional `name`, `version`, and `tags` metadata. A context document can specify `includes: ["error-handling@1.0.0"]`. The loader expands the pinned body in list order, records the source and latest available version in `a2c status`, and rejects missing pins, nested includes, or secrets. Editing a context document edits its source, preserving its includes.

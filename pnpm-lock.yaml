@@ -204,6 +204,9 @@ importers:
       '@tiptap/extension-table-header':
         specifier: ^3.35.1
         version: 3.35.1(@tiptap/extension-table@3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1))
+      '@tiptap/extension-table-of-contents':
+        specifier: ^3.35.3
+        version: 3.35.3(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)
       '@tiptap/extension-table-row':
         specifier: ^3.35.1
         version: 3.35.1(@tiptap/extension-table@3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1))
@@ -1813,6 +1816,12 @@ packages:
     resolution: {integrity: sha512-4aX+/NzuKKP1RBRk9FzG5HTsXsi+1Zl5D4ZmtWV25Zbs4lQdkxjd4ypnqnI/EtmVmuTMi8G703UyVIltasJg1Q==}
     peerDependencies:
       '@tiptap/extension-table': 3.35.1
+
+  '@tiptap/extension-table-of-contents@3.35.3':
+    resolution: {integrity: sha512-Ve4mtM3G9pjgI0bgDjCmHSWmwibgR6NUE607HzvVnccPEcObPT3L4fJLcPQ2JjEJ9gynk1hoVqosJPvsxrrdpg==}
+    peerDependencies:
+      '@tiptap/core': 3.35.3
+      '@tiptap/pm': 3.35.3
 
   '@tiptap/extension-table-row@3.35.1':
     resolution: {integrity: sha512-f3NViZS94j4Ax0Kx+xHCpVtx16vYydb5l8sVMJVGj8BfO+cmBt/0dKBR37KyyB55V85orBUW+eY79RL4r8YApg==}
@@ -4028,6 +4037,10 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
+    hasBin: true
+
   validate-npm-package-name@7.0.2:
     resolution: {integrity: sha512-hVDIBwsRruT73PbK7uP5ebUt+ezEtCmzZz3F59BSr2F6OVFnJ/6h8liuvdLrQ88Xmnk6/+xGGuq+pG9WwTuy3A==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -5460,6 +5473,12 @@ snapshots:
   '@tiptap/extension-table-header@3.35.1(@tiptap/extension-table@3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1))':
     dependencies:
       '@tiptap/extension-table': 3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)
+
+  '@tiptap/extension-table-of-contents@3.35.3(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)':
+    dependencies:
+      '@tiptap/core': 3.35.1(@tiptap/pm@3.35.1)
+      '@tiptap/pm': 3.35.1
+      uuid: 14.0.3
 
   '@tiptap/extension-table-row@3.35.1(@tiptap/extension-table@3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1))':
     dependencies:
@@ -7722,6 +7741,8 @@ snapshots:
       react: 19.3.1
 
   util-deprecate@1.0.2: {}
+
+  uuid@14.0.3: {}
 
   validate-npm-package-name@7.0.2: {}
 

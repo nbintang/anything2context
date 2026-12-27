@@ -46,6 +46,7 @@ export function createEnhancementService(
       controller: AbortController;
       proposal?: string;
       changes?: TextChange[];
+      editorPrompt?: string;
       event: AiEvent;
     }
   >();
@@ -61,6 +62,7 @@ export function createEnhancementService(
     start?: number,
     end?: number,
     mode: AiEvent["mode"] = start === undefined ? "document" : "selection",
+    editorPrompt?: string,
   ) {
     const project = (await resolveProject(contextHome, request.project))?.path;
     const id = request.project.id;
@@ -80,10 +82,56 @@ export function createEnhancementService(
     const doc = await (
       await context.getStore(await resolveProject(contextHome, request.project))
     ).readVersion(path, revision);
-    if (!ai.provider.local && doc.metadata.visibility === "private")
-      throw new ContextStoreError(422, "Private document excluded.");
+    const provider = createAIProvider(
+      String(ai.id),
+      ai.provider,
+      credential?.apiKey,
+    );
+    const capabilities = provider.getCapabilities(ai.model);
+    const basePayload = {
+      model: ai.model,
+      ...(capabilities.streaming ? { stream: true as const } : {}),
+      temperature: ai.provider.temperature,
+      maxOutputTokens: ai.provider.maxOutputTokens,
+    };
     const a = start ?? 0,
       b = end ?? doc.body.length;
+    const prepared = (
+      payload: AIRequest & { stream?: true },
+      sections: ReturnType<typeof prepareMarkdownEnhancement>["sections"],
+    ) => ({
+      project,
+      id,
+      path,
+      revision,
+      start: a,
+      end: b,
+      mode,
+      ai,
+      provider,
+      sections,
+      body: doc.body,
+      payload,
+      binding: JSON.stringify([ai, payload, credential?.revision]),
+    });
+    if (editorPrompt !== undefined) {
+      if (scanSecrets(editorPrompt).length || scanSecrets(doc.body).length)
+        throw new ContextStoreError(422, "Secret detected.");
+      return prepared(
+        {
+          ...basePayload,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a writing assistant. Reply with only the Markdown to insert or use as replacement. Match the document language unless instructed otherwise.",
+            },
+            { role: "user", content: editorPrompt },
+          ],
+        },
+        [],
+      );
+    }
     if (
       !Number.isSafeInteger(a) ||
       !Number.isSafeInteger(b) ||
@@ -123,20 +171,11 @@ export function createEnhancementService(
       )
     )
       throw new ContextStoreError(422, "Secret detected.");
-    const provider = createAIProvider(
-      String(ai.id),
-      ai.provider,
-      credential?.apiKey,
-    );
-    const capabilities = provider.getCapabilities(ai.model);
     const payload: AIRequest & { stream?: true } = {
-      model: ai.model,
-      ...(capabilities.streaming ? { stream: true } : {}),
+      ...basePayload,
       responseFormat: capabilities.structuredOutput
         ? "json-schema"
         : "json-text",
-      temperature: ai.provider.temperature,
-      maxOutputTokens: ai.provider.maxOutputTokens,
       messages: [
         {
           role: "system",
@@ -145,21 +184,7 @@ export function createEnhancementService(
         { role: "user", content: editing.content },
       ],
     };
-    return {
-      project,
-      id,
-      path,
-      revision,
-      start: a,
-      end: b,
-      mode,
-      ai,
-      provider,
-      sections: editing.sections,
-      body: doc.body,
-      payload,
-      binding: JSON.stringify([ai, payload, credential?.revision]),
-    };
+    return prepared(payload, editing.sections);
   }
 
   function hasCapacity() {
@@ -170,6 +195,7 @@ export function createEnhancementService(
     request: EnhancementTarget,
     startAt?: number,
     endAt?: number,
+    editorPrompt?: string,
   ) {
     const {
       project,
@@ -183,7 +209,9 @@ export function createEnhancementService(
       payload,
       binding,
       sections,
-    } = await prepareAi(request, startAt, endAt);
+    } = await prepareAi(request, startAt, endAt, undefined, editorPrompt);
+    if (!hasCapacity())
+      throw new ContextStoreError(429, "Too many pending requests.");
     const token = randomUUID();
     pending.set(token, {
       project,
@@ -193,6 +221,7 @@ export function createEnhancementService(
       start,
       end,
       binding,
+      editorPrompt,
       event: {
         requestId: token,
         projectId: id,
@@ -242,7 +271,13 @@ export function createEnhancementService(
   }
   async function prepareProposal(request: EnhancementTarget, token: string) {
     const row = await findProposal(request, token);
-    const p = await prepareAi(request, row.start, row.end, row.event.mode);
+    const p = await prepareAi(
+      request,
+      row.start,
+      row.end,
+      row.event.mode,
+      row.editorPrompt,
+    );
     return { row, p };
   }
   function assertCurrent(
@@ -266,6 +301,7 @@ export function createEnhancementService(
     const { row, p } = await prepareProposal(request, token);
     assertCurrent(token, row, p.binding);
     if (
+      row.editorPrompt !== undefined ||
       row.state !== "review" ||
       row.proposal === undefined ||
       !row.changes?.length
@@ -351,6 +387,7 @@ export function createEnhancementService(
         row.start,
         row.end,
         row.event.mode,
+        row.editorPrompt,
       );
       if (authorized.binding !== row.binding)
         throw new ContextStoreError(412, "Request changed.");
@@ -358,7 +395,7 @@ export function createEnhancementService(
       const generate = authorized.payload.stream
         ? authorized.provider.stream
         : authorized.provider.generate;
-      const { output, usage, provider, model } = await generate(
+      const { text, output, usage, provider, model } = await generate(
         authorized.payload,
         signal,
       );
@@ -369,6 +406,7 @@ export function createEnhancementService(
         row.start,
         row.end,
         row.event.mode,
+        row.editorPrompt,
       );
       if (
         signal.aborted ||
@@ -376,6 +414,19 @@ export function createEnhancementService(
         current.binding !== row.binding
       )
         throw new ContextStoreError(412, "Request changed.");
+      if (row.editorPrompt !== undefined) {
+        if (!text.trim())
+          throw new ContextStoreError(
+            422,
+            "The provider returned an empty response.",
+          );
+        if (scanSecrets(text).length)
+          throw new ContextStoreError(422, "Secret detected in proposal.");
+        await record("review");
+        signal.throwIfAborted();
+        pending.delete(token);
+        return { text };
+      }
       if (!output)
         throw new ContextStoreError(
           422,

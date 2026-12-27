@@ -22,6 +22,8 @@ import { FullEditor } from "@/components/templates/full-editor";
 import { contextRequest, type ContextSource } from "@/context-api";
 
 import { EnhanceDocument } from "@/EnhanceDocument";
+import { useEditorAiApproval } from "@/EditorAiApproval";
+import { scanSecrets } from "@anything2context/core";
 
 export function ContextEditor({
   path,
@@ -49,6 +51,7 @@ export function ContextEditor({
     continuation?: DraftContinuation;
   }>();
   const dirty = source !== undefined && draft !== source.body;
+  const ai = useEditorAiApproval(projectId, path, source?.revision);
   const updatedDate = source?.metadata?.updated_at.slice(0, 10);
   const updated = updatedDate && (
     <time className="ml-auto whitespace-nowrap" dateTime={updatedDate}>
@@ -236,6 +239,15 @@ export function ContextEditor({
             </Field>
           ) : (
             <FullEditor
+              aiTransport={
+                projectId
+                  ? (request, options) => {
+                      if (scanSecrets(draft).length)
+                        throw new Error("Secret detected.");
+                      return ai.transport(request, options);
+                    }
+                  : undefined
+              }
               onEnhanceSelection={
                 projectId && !dirty
                   ? (text) => {
@@ -287,6 +299,7 @@ export function ContextEditor({
         </>
       )}
 
+      {ai.dialog}
       <AlertDialog
         open={review !== undefined}
         onOpenChange={(open) => {

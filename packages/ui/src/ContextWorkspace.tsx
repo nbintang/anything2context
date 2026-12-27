@@ -56,7 +56,7 @@ export function ContextWorkspace({
           </Button>
         }
       >
-        Choose a document in the sidebar or create a private Markdown file.
+        Choose a document in the sidebar or create a Markdown file.
       </EmptyPanel>
     );
   return (

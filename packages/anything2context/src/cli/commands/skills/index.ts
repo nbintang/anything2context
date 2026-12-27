@@ -111,7 +111,6 @@ export const runSkillExport: CommandHandler = async (args, { io }) => {
       distributeProjectSkills(
         project,
         destination,
-        args.includePrivate,
         args.apply,
       ),
     ),

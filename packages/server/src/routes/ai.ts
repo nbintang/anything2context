@@ -49,6 +49,25 @@ export function registerAi(
       await enhancement.preflight(target(c), input.start, input.end),
     );
   });
+  app.post(
+    "/api/ai/editor/preflight",
+    bodyLimit({ maxSize: 64 * 1024 }),
+    async (c) => {
+      if (!enhancement.hasCapacity())
+        return c.json({ error: "Too many pending requests." }, 429);
+      const input = await c.req.json().catch(() => null);
+      if (typeof input?.prompt !== "string" || !input.prompt.trim())
+        return c.json({ error: "Enter a writing prompt." }, 400);
+      return c.json(
+        await enhancement.preflight(
+          target(c),
+          undefined,
+          undefined,
+          input.prompt,
+        ),
+      );
+    },
+  );
   app.use("/api/ai/proposal/:token", bodyLimit({ maxSize: 8192 }));
   app.on(["POST", "PUT", "DELETE"], "/api/ai/proposal/:token", async (c) => {
     const request = target(c),

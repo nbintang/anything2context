@@ -28,6 +28,9 @@ import {
   Minus,
   Play,
   Quote,
+  Smile,
+  Sparkles,
+  SquarePlay,
   Table2,
   Workflow,
 } from "lucide-react";
@@ -43,12 +46,16 @@ export function InsertItems({
   localDocument,
   run,
   openDialog,
+  openEmoji,
+  hasAi,
 }: {
   editor: Editor;
   markdownSource: boolean;
   localDocument: boolean;
   run: (command: EditorCommand) => void;
   openDialog: (kind: InsertDialogKind) => void;
+  openEmoji: () => void;
+  hasAi: boolean;
 }) {
   const state = useEditorState({
     editor,
@@ -74,6 +81,19 @@ export function InsertItems({
     <>
       <DropdownMenuGroup>
         <DropdownMenuLabel>Media</DropdownMenuLabel>
+        <DropdownMenuItem
+          onClick={() => run((chain) => chain.setEmbed("youtube"))}
+        >
+          <SquarePlay /> Embed
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={openEmoji}>
+          <Smile /> Emoji
+        </DropdownMenuItem>
+        {hasAi && (
+          <DropdownMenuItem onClick={() => run((chain) => chain.aiOpen())}>
+            <Sparkles /> Ask AI
+          </DropdownMenuItem>
+        )}
         {!localDocument && (
           <DropdownMenuItem
             onClick={() => run((chain) => chain.insertImagePlaceholder())}

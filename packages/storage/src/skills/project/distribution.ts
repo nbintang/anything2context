@@ -23,7 +23,6 @@ import { basename, join } from "node:path";
 
 export async function exportSkillPackages(
   project: string,
-  includePrivate = false,
   selectedPaths?: unknown,
 ) {
   const requested = list(selectedPaths);
@@ -43,13 +42,10 @@ export async function exportSkillPackages(
           }),
         )
       : await selectedPackages(project);
-  return skillArchiveResources(packages, includePrivate);
+  return skillArchiveResources(packages);
 }
 
-export async function portableProjectSkillPackages(
-  project: string,
-  includePrivate = false,
-) {
+export async function portableProjectSkillPackages(project: string) {
   const { policy } = await settings(project);
   const managed = await inventory(project, [], false, [canonicalSkillSource]);
   const selected =
@@ -81,26 +77,20 @@ export async function portableProjectSkillPackages(
     selectedNames.add(item.skill.name);
   }
   return {
-    ...skillArchiveResources([...packages.values()], includePrivate),
+    ...skillArchiveResources([...packages.values()]),
     selectedNames,
     hasPolicy: Boolean(policy),
     warnings,
   };
 }
 
-function skillArchiveResources(packages: Package[], includePrivate: boolean) {
-  let skipped = 0;
-  const omitted: { name: string; reason: "private" | "unsafe" }[] = [];
+function skillArchiveResources(packages: Package[]) {
+  const omitted: string[] = [];
   const resources = packages.flatMap((item) => {
-    if (item.skill.metadata.visibility === "private" && !includePrivate) {
-      omitted.push({ name: item.skill.name, reason: "private" });
-      return [];
-    }
     try {
       checkResources(item);
     } catch {
-      skipped++;
-      omitted.push({ name: item.skill.name, reason: "unsafe" });
+      omitted.push(item.skill.name);
       return [];
     }
     const base = canonicalSkillSource + "/" + item.skill.name + "/";
@@ -121,13 +111,12 @@ function skillArchiveResources(packages: Package[], includePrivate: boolean) {
       })),
     ];
   });
-  return { resources, skipped, omitted };
+  return { resources, skipped: omitted.length, omitted };
 }
 
 export async function distributeProjectSkills(
   project: string,
   destination: string,
-  includePrivate = false,
   reviewed?: string,
 ) {
   const target = await safePath(destination);
@@ -144,8 +133,6 @@ export async function distributeProjectSkills(
   const conflicts: string[] = [];
   const identical: string[] = [];
   for (const item of await selectedPackages(project)) {
-    if (!includePrivate && item.skill.metadata.visibility === "private")
-      continue;
     checkResources(item);
     const existing = packages.filter(
       (candidate) =>
@@ -166,7 +153,6 @@ export async function distributeProjectSkills(
     JSON.stringify([
       project,
       target,
-      includePrivate,
       destinationNames,
       packages.map((item) => [item.path, item.hash]),
       conflicts,

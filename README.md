@@ -23,7 +23,7 @@ Bring your own AI. Own your context. Use any agent.
 - **Backup & Restore** — Move one project or an entire portable A2C installation with a reviewed ZIP restore.
 - **Offline Handoff** — Generate a Markdown handoff from approved text and local Git status.
 - **MCP Server** — Give local MCP clients read access to registered projects, resolved context, and project skills. See the [MCP setup guide](docs/18-mcp.md).
-- **Privacy & Security** — Keep context local, protect credentials, and control private content.
+- **Privacy & Security** — Keep context local, protect credentials, and review what AI providers receive.
 
 ## Getting Started
 
@@ -97,7 +97,7 @@ The shared home stores project registration, reusable blocks, templates, skills,
 
 Expand **Context** in the project sidebar to open documents or create files and folders. Organize project Markdown at any depth under `.a2c/`. A document link uses `/projects/<project-id>/context?file=backend%2Fapi.md`. Renaming or relocating the project preserves the link.
 
-Plain UTF-8 Markdown defaults to private visibility. Include private Markdown explicitly when exporting it.
+Plain UTF-8 Markdown works in Context and is eligible for export.
 
 Use the trailing three-dot button, right-click, or press `Shift+F10` on a focused project, Context item, or skill resource to see its actions. Press `F2` to rename a focused file or folder where supported. Context document copies get independent IDs. After confirmation, **Move to Trash** stores Context items in `.a2c/private/trash/`. Move an item back to its original path to restore it.
 
@@ -221,7 +221,7 @@ a2c skills export --destination ../other-project
 
 Run the destination export again with `--apply <token>` to copy the reviewed skills into the destination's `.agents/skills/`. Existing differing packages block the copy. For compatibility, `a2c export` without a mode downloads project Markdown, including README and documentation, while excluding skill packages.
 
-Private context requires opt-in. Archives exclude possible secrets and skip unsafe paths. A skill with an excluded or secret-bearing resource is omitted as a whole.
+Archives exclude possible secrets and skip unsafe paths. A skill with an excluded or secret-bearing resource is omitted as a whole.
 
 ## Migrate an existing project
 
@@ -266,7 +266,6 @@ Anything2Context is designed around user-owned, local-first data.
 - No mandatory AI provider or API key.
 - Local web server bound to `127.0.0.1`.
 - Secret scanning before eligible Markdown exports.
-- Private content excluded from exports by default.
 - Explicit approval before AI enhancement requests.
 - Credentials stored separately from shared configuration.
 

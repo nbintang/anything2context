@@ -6,11 +6,11 @@ import {
   invalidBackup,
   maxBackupFileBytes,
   portableCategory,
-  privateBackupFile,
   readBackupFile,
   tooLarge,
   validatePortableFile,
 } from "@/backup/files";
+import { legacyPrivateBackupFile } from "@/backup/legacy-visibility";
 import {
   projectContextSources,
   readProjectContextSource,
@@ -40,8 +40,8 @@ import {
   type BackupOptions,
   backupOptionsSchema,
   contextFolder,
-  isPrivateMarkdown,
   serializeYaml,
+  legacyPrivateMarkdown,
 } from "@anything2context/core";
 import { unzipSync, type Zippable, zipSync } from "fflate";
 import { readdir } from "node:fs/promises";
@@ -141,14 +141,13 @@ export async function collectBackup(
     throw new ContextStoreError(404, "Unknown project.");
   const manifest: BackupManifest = {
     format: "anything2context-backup",
-    schema_version: 1,
+    schema_version: 2,
     app_version: version,
     backup_type: input.type,
     created_at: new Date().toISOString(),
     complete: true,
     includes_credentials: false,
-    includes_private: false,
-    compatibility: "anything2context-backup/1",
+    compatibility: "anything2context-backup/2",
     projects: [],
     unavailable: [],
     categories: [],
@@ -228,14 +227,7 @@ export async function collectBackup(
     checkedBytes += source.bytes.length;
     if (checkedBytes > maxArchiveBytes) throw tooLarge();
     let bytes;
-    let isPrivate: boolean;
     try {
-      isPrivate = privateBackupFile(scope, name, category, source.bytes);
-      if (isPrivate && !input.includePrivate) {
-        manifest.omitted_paths.push(path);
-        warning("Private file omitted: " + path);
-        return false;
-      }
       bytes = validatePortableFile(
         scope,
         name,
@@ -279,7 +271,6 @@ export async function collectBackup(
         "Removed machine-specific bindings or prior AI approval from " + path,
       );
     add(path, bytes, category, source.mode, source.mtime);
-    manifest.includes_private ||= isPrivate;
     return true;
   }
 
@@ -353,7 +344,6 @@ export async function collectBackup(
         continue;
       const base = kind + "/" + entry.name + "/";
       let resources;
-      let isPrivate = false;
       try {
         if (
           !(await exists(
@@ -366,12 +356,6 @@ export async function collectBackup(
           (file) => file.path === "SKILL.md",
         );
         if (!metadata) throw invalidBackup("Missing SKILL.md.");
-        isPrivate = isPrivateMarkdown(decodeMarkdown(metadata.bytes));
-        if (isPrivate && !input.includePrivate) {
-          manifest.omitted_paths.push("global/" + base.slice(0, -1));
-          warning("Private skill omitted: " + base);
-          continue;
-        }
         for (const file of resources.files) {
           backupPath(base + file.path);
           validatePortableFile(
@@ -407,7 +391,6 @@ export async function collectBackup(
       for (const folder of resources.directories)
         if (!resources.files.some((file) => file.path.startsWith(folder + "/")))
           addDirectory("global/" + base + folder);
-      manifest.includes_private ||= isPrivate;
       if (kind === "skills")
         await collectFile(
           "global",
@@ -441,7 +424,6 @@ export async function collectBackup(
     const start = manifest.files.length;
     const directoriesAtStart = manifest.directories.length;
     const omissionsAtStart = manifest.omitted_paths.length;
-    const beforePrivate = manifest.includes_private;
     try {
       await collectScope(
         "project",
@@ -461,7 +443,6 @@ export async function collectBackup(
         delete files[path + "/"];
       manifest.omitted_paths.splice(omissionsAtStart);
       pins.delete(row.id);
-      manifest.includes_private = beforePrivate;
       manifest.unavailable.push({
         ...project,
         reason: "Could not read or validate managed project data.",
@@ -477,16 +458,13 @@ export async function collectBackup(
     prefix: string,
   ) {
     const { resources, omitted, warnings, selectedNames, hasPolicy } =
-      await portableProjectSkillPackages(root, input.includePrivate);
+      await portableProjectSkillPackages(root);
     for (const message of warnings) warning(id + " · " + message);
-    for (const skill of omitted) {
-      const path = prefix + "skills/" + skill.name;
+    for (const name of omitted) {
+      const path = prefix + "skills/" + name;
       manifest.omitted_paths.push(path);
       warning(
-        (skill.reason === "private"
-          ? "Private skill omitted: "
-          : "Skill with unsafe resources or possible credentials omitted: ") +
-          path,
+        "Skill with unsafe resources or possible credentials omitted: " + path,
       );
     }
     const groups = new Map<string, typeof resources>();
@@ -517,9 +495,6 @@ export async function collectBackup(
         );
         continue;
       }
-      const skill = group.find((file) => file.path.endsWith("/SKILL.md"));
-      if (skill && isPrivateMarkdown(decodeMarkdown(skill.bytes)))
-        manifest.includes_private = true;
       for (const file of group)
         add(
           prefix + "skills/" + file.path.slice(canonicalSkillSource.length + 1),
@@ -565,9 +540,9 @@ export async function collectBackup(
 
     const history = "ai-history-" + id + ".json";
     const present = await readBackupFile(home, history);
-    if (present && !input.includePrivate)
-      warning("Private enhancement history omitted: " + id);
-    if (present && input.includePrivate) {
+    if (present && !input.includeEnhancementHistory)
+      warning("Enhancement history omitted: " + id);
+    if (present && input.includeEnhancementHistory) {
       const path = prefix + "enhancement-history.json";
       try {
         validatePortableFile(
@@ -587,7 +562,6 @@ export async function collectBackup(
         return;
       }
       add(path, present.bytes, "enhancement-history", 0, present.mtime);
-      manifest.includes_private = true;
     }
   }
 
@@ -675,7 +649,7 @@ export function inspectBackup(archive: Uint8Array) {
     if (!manifested) return adaptLegacy(archive);
 
     const raw: unknown = JSON.parse(decodeMarkdown(header[manifestName]!));
-    if (objectVersion(raw) !== 1)
+    if (objectVersion(raw) !== 1 && objectVersion(raw) !== 2)
       throw invalidBackup("Unsupported backup schema version.");
     const parsed = backupManifestSchema.safeParse(raw);
     if (!parsed.success)
@@ -773,12 +747,8 @@ export function inspectBackup(archive: Uint8Array) {
       const mapped = archiveFile(path, ids, manifest.backup_type);
       const category = backupFileCategory(mapped);
       categories.add(category);
-      privateData ||= privateBackupFile(
-        mapped.scope,
-        mapped.name,
-        category,
-        bytes,
-      );
+      if (manifest.schema_version === 1)
+        privateData ||= legacyPrivateBackupFile(category, bytes);
       validatePortableFile(
         mapped.scope,
         mapped.name,
@@ -793,8 +763,8 @@ export function inspectBackup(archive: Uint8Array) {
           .slice(0, mapped.project ? 4 : 3)
           .join("/");
         skillRoots.add(root);
-        if (path === root + "/SKILL.md")
-          privateData ||= isPrivateMarkdown(decodeMarkdown(bytes));
+        if (manifest.schema_version === 1 && path === root + "/SKILL.md")
+          privateData ||= legacyPrivateMarkdown(decodeMarkdown(bytes));
       }
     }
     for (const root of skillRoots)
@@ -812,7 +782,7 @@ export function inspectBackup(archive: Uint8Array) {
       }
     }
     if (
-      privateData !== manifest.includes_private ||
+      (manifest.schema_version === 1 && privateData !== manifest.includes_private) ||
       JSON.stringify([...categories].sort()) !==
         JSON.stringify([...manifest.categories].sort())
     )

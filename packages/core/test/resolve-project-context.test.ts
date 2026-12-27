@@ -16,12 +16,11 @@ updated_at: 2026-12-01
 # Overview
 `;
 
-it("resolves project documents in order and keeps their visibility and Markdown", () => {
+it("resolves project documents in order and keeps their Markdown", () => {
   const overview = parseContext(projectMarkdown);
   const architecture = parseContext(
     projectMarkdown
       .replace("id: overview", "id: architecture")
-      .replace("visibility: private", "visibility: shared")
       .replace("# Overview", "# Architecture"),
   );
   const input = [architecture, overview];
@@ -52,15 +51,14 @@ it("resolves an empty project layer", () => {
   expect(resolveProjectContext([])).toEqual({ documents: [] });
 });
 
-it("resolves global documents in order and preserves their visibility", () => {
+it("resolves global documents in order and keeps their Markdown", () => {
   const first = parseContext(
     projectMarkdown.replace("scope: project", "scope: global"),
   );
   const second = parseContext(
     projectMarkdown
       .replace("scope: project", "scope: global")
-      .replace("id: overview", "id: second")
-      .replace("visibility: private", "visibility: shared"),
+      .replace("id: overview", "id: second"),
   );
   expect(resolveGlobalContext([second, first]).documents).toEqual([
     second,

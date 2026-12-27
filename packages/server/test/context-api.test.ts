@@ -307,13 +307,13 @@ it("serves multiple registered projects with isolated context, settings and Mark
     "---\nvisibility: private\n---\nPrivate",
   );
   const url = `${host}/api/projects/archive?projectId=${projectId}`;
-  const download = (includePrivate: boolean, origin = host) =>
+  const download = (origin = host) =>
     hybrid.request(url, {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ includePrivate }),
+      body: "{}",
     });
-  const response = await download(false);
+  const response = await download();
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toBe("application/zip");
   expect(response.headers.get("X-Contextant-Skipped-Secrets")).toBe("2");
@@ -324,15 +324,11 @@ it("serves multiple registered projects with isolated context, settings and Mark
   expect(Object.keys(files).sort()).toEqual([
     ".a2c/project.md",
     "README.md",
+    "private-notes.md",
   ]);
   expect(files["README.md"]).toBe("# First");
-  const privateZip = await download(true);
-  expect(
-    archiveText(new Uint8Array(await privateZip.arrayBuffer()))[
-      "private-notes.md"
-    ],
-  ).toContain("Private");
-  expect((await download(false, "https://example.test")).status).toBe(403);
+  expect(files["private-notes.md"]).toContain("Private");
+  expect((await download("https://example.test")).status).toBe(403);
   await expect(readFile(join(first, "AGENTS.md"))).rejects.toMatchObject({
     code: "ENOENT",
   });
@@ -683,8 +679,8 @@ it("formats new Context names and protects project scope, paths, and existing fi
   const context = join(root, ".a2c", "architecture.md");
   const source = await readFile(context, "utf8");
   expect(source).toContain("scope: project");
-  expect(source).toContain("visibility: private");
-  expect(source).toContain("schema_version: 1");
+  expect(source).toContain("schema_version: 2");
+  expect(source).not.toContain("visibility:");
   expect(
     (await scoped.request(host + "/api/context?path=architecture.md"))
       .status,
@@ -746,7 +742,7 @@ it("formats new Context names and protects project scope, paths, and existing fi
 it("requires a registered project ID and retires the old export route", async () => {
   const data = {
     method: "POST",
-    body: '{"includePrivate":false}',
+    body: "{}",
     headers: { "Content-Type": "application/json" },
   };
   expect((await app.request(host + "/api/projects/archive", data)).status).toBe(
@@ -803,7 +799,7 @@ it("edits project skill files through reviewed revisions, protects sources, and 
   expect(await readFile(target, "utf8")).toBe(updated);
   expect(await readFile(join(project, ".a2c", "config.yaml"), "utf8")).toContain("enabled: true");
 
-  const exported = await request(route("archive"), "POST", { mode: "skills", includePrivate: false, skillPaths: [path] });
+  const exported = await request(route("archive"), "POST", { mode: "skills", skillPaths: [path] });
   expect(exported.status).toBe(200);
   expect(archiveText(new Uint8Array(await exported.arrayBuffer()))[path + "/notes.md"]).toBe("# Notes\n");
 });
@@ -1094,7 +1090,7 @@ it("binds AI approval to a project revision and writes only after diff review", 
     const checkExcerpt = async (
       name: string,
       source: string,
-      expected: string,
+      expected?: string,
     ) => {
       await writeFile(join(root, ".a2c", name), source);
       const params = new URLSearchParams(query);
@@ -1107,8 +1103,19 @@ it("binds AI approval to a project revision and writes only after diff review", 
         headers: { "if-match": doc.revision },
         body: "{}",
       });
-      expect(check.status).toBe(422);
-      expect((await check.json()).error).toBe(expected);
+      expect(check.status).toBe(expected ? 422 : 200);
+      const payload = await check.json();
+      if (expected) expect(payload.error).toBe(expected);
+      else {
+        expect(payload.endpoint).toBe("https://fixture.invalid/v1");
+        const editorPreview = await hybrid.request(host + "/api/ai/editor/preflight?" + params, {
+          method: "POST",
+          headers: { "if-match": doc.revision },
+          body: JSON.stringify({ prompt: "Improve the private draft." }),
+        });
+        expect(editorPreview.status).toBe(200);
+        expect(requests).toBe(0);
+      }
     };
     await writeFile(
       privacyConfig,
@@ -1119,7 +1126,6 @@ it("binds AI approval to a project revision and writes only after diff review", 
     await checkExcerpt(
       "private-fixture.md",
       prefix + "Private content",
-      "Private document excluded.",
     );
     await writeFile(privacyConfig, global);
     await checkExcerpt(
@@ -1273,6 +1279,32 @@ it("binds AI approval to a project revision and writes only after diff review", 
       200,
     );
     expect(requests).toBe(5);
+    const editorPreflight = (prompt: string) =>
+      hybrid.request(url("ai/editor/preflight"), {
+        method: "POST",
+        headers: { "if-match": currentRevision },
+        body: JSON.stringify({ prompt }),
+      });
+    expect(
+      (await editorPreflight("api_key: fixture-sensitive-value")).status,
+    ).toBe(422);
+    const prompt = "Write a short introduction.";
+    const editorRequest = await editorPreflight(prompt);
+    expect(editorRequest.status).toBe(200);
+    const editorPreview = await editorRequest.json();
+    expect(editorPreview.payload.messages.at(-1)).toEqual({
+      role: "user",
+      content: prompt,
+    });
+    expect(requests).toBe(5);
+    const editorRoute = "ai/proposal/" + editorPreview.token;
+    providerReply = "**Suggested introduction**";
+    expect(await (await current(editorRoute)).json()).toEqual({
+      text: providerReply,
+    });
+    expect((await current(editorRoute)).status).toBe(412);
+    expect(requests).toBe(6);
+    expect((await read()).body).toBe(reviewed);
     expect(
       (await hybrid.request(globalRoute, { method: "DELETE" })).status,
     ).toBe(200);

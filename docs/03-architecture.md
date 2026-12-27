@@ -17,7 +17,7 @@ TanStack Router drives the static React SPA through browser history. Hono serves
 - `storage/ai-provider.ts`: Anything2Context-owned provider interface backed by the Vercel AI SDK OpenAI-compatible adapter. Model listing stays a bounded direct `/models` request. The adapter uses the configured endpoint and refuses redirects.
 - `server`: scoped APIs, preview authorization and local HTTP boundary.
 
-The dashboard server composes authentication, domain routes, and the static SPA in `app.ts`. Routes handle HTTP input and output. Application services coordinate project, Context, AI, and skill operations through storage and core. The workspace export `@anything2context/server/services` exposes those operations to trusted adapters. Each adapter owns its access and visibility policy. See the [server module and endpoint map](19-server-architecture.md).
+The dashboard server composes authentication, domain routes, and the static SPA in `app.ts`. Routes handle HTTP input and output. Application services coordinate project, Context, AI, and skill operations through storage and core. The workspace export `@anything2context/server/services` exposes those operations to trusted adapters. Each adapter owns its caller authorization and project boundaries. See the [server module and endpoint map](19-server-architecture.md).
 
 ## Pipeline
 
@@ -35,7 +35,7 @@ Global configuration resides under `~/.a2c/`; projects optionally own `.a2c/`. S
 
 The server owns dashboard access and session enforcement. The CLI and server share the private password store in `storage`; the browser only receives sanitized auth status. See [dashboard security](13-dashboard-security.md) for local and reverse-proxy deployments.
 
-Downloads exclude private Markdown by default and skip linked files, credential directories, dependency directories, and nested registered projects. Skill packages with unsafe resources or possible credentials are rejected for consolidation or omitted from export. ZIP paths are relative to the project root. CLI writes only the requested archive and refuses to overwrite it.
+Downloads skip linked files, credential directories, dependency directories, and nested registered projects. Skill packages with unsafe resources or possible credentials are rejected for consolidation or omitted from export. ZIP paths are relative to the project root. CLI writes only the requested archive and refuses to overwrite it.
 
 Writes use cooperative locks where needed and atomic replacement for policy files. Skill preview tokens bind source and destination content to the requested decisions. Copies use exclusive creation and preserve source packages. Reviewed replacements move the existing package to a private backup. Multi-package operations report completed paths if interrupted.
 
@@ -43,7 +43,7 @@ The server binds AI pre-flight approval to the project, source revision, endpoin
 
 ## Existing and future integrations
 
-The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. The bundled [MCP server](18-mcp.md) verifies registered project IDs and uses `loadWorkspace` for source-aware context and skills. Its read-only STDIO interface filters private documents and detects possible secrets. Agent directories are discovery candidates. Distribution writes the shared package convention.
+The original single-layer `resolveProjectContext` and `resolveGlobalContext` exports remain available. The bundled [MCP server](18-mcp.md) verifies registered project IDs and uses `loadWorkspace` for source-aware context and skills. Its read-only STDIO interface checks project boundaries and detects possible secrets. Agent directories are discovery candidates. Distribution writes the shared package convention.
 
 ## My Skills
 

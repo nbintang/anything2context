@@ -201,16 +201,10 @@ export function registerProjects(
       if (!project)
         return c.json({ error: "Select a registered project." }, 400);
       const input: unknown = await c.req.json().catch(() => null);
-      if (
-        !input ||
-        typeof input !== "object" ||
-        !("includePrivate" in input) ||
-        typeof input.includePrivate !== "boolean"
-      )
-        return c.json(
-          { error: "Specify whether to include private Markdown." },
-          400,
-        );
+      if (!input || typeof input !== "object" || Array.isArray(input))
+        return c.json({ error: "Invalid archive options." }, 400);
+      if ("includePrivate" in input)
+        return c.json({ error: "Document visibility was removed. Reload the dashboard before exporting." }, 400);
       const mode = "mode" in input ? input.mode : undefined;
       if (
         mode !== undefined &&
@@ -223,7 +217,6 @@ export function registerProjects(
         await createProjectArchive(project, {
           mode,
           exclude: [contextHome, ...(await registeredProjects(contextHome))],
-          includePrivate: input.includePrivate,
           skillPaths:
             mode === "skills" && "skillPaths" in input
               ? input.skillPaths

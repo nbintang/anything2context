@@ -39,7 +39,7 @@ export async function createBackup(
       {
         type,
         project,
-        includePrivate: args.includePrivate,
+        includeEnhancementHistory: args.includeEnhancementHistory,
         includeDependencies: args.includeDependencies,
         allowPartial: args.allowPartial,
       },
@@ -54,12 +54,12 @@ export async function createBackup(
     return 1;
   }
   if (args.dryRun) return 0;
-  if (args.includePrivate)
+  if (args.includeEnhancementHistory)
     io.stderr(
       style(
         process.stderr,
         "warning",
-        "The ZIP can contain private files and is not encrypted.\n",
+        "The ZIP can contain AI enhancement history and is not encrypted.\n",
       ),
     );
   const path = await withSpinner("Writing backup ZIP…", async () =>

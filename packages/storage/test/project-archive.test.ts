@@ -62,21 +62,20 @@ it("archives project Markdown byte for byte across scopes and skips excluded pat
   ];
   const { zip } = await createProjectArchive(project, { exclude });
   expect(Object.keys(unzipSync(zip)).sort()).toEqual([
+    ".a2c/context/planning/09-build-plan.md",
     ".a2c/context/project.md",
     ".github/README.markdown",
+    "docs/private-note.md",
   ]);
   expect(
     Buffer.from(unzipSync(zip)[".a2c/context/project.md"]!),
   ).toEqual(Buffer.from(context));
-  const withPrivate = archiveText(
-    (await createProjectArchive(project, { exclude, includePrivate: true }))
-      .zip,
-  );
-  expect(withPrivate["docs/private-note.md"]).toContain("Private");
-  expect(withPrivate[".a2c/context/planning/09-build-plan.md"]).toBe(
+  const files = archiveText(zip);
+  expect(files["docs/private-note.md"]).toContain("Private");
+  expect(files[".a2c/context/planning/09-build-plan.md"]).toBe(
     plainContext,
   );
-  expect(withPrivate["private/hidden.md"]).toBeUndefined();
+  expect(files["private/hidden.md"]).toBeUndefined();
 });
 
 it("rejects Markdown replaced between the path check and open", async () => {
@@ -136,23 +135,18 @@ it("skips flagged Markdown including UTF-16 when other files can be exported", a
   ]);
   await writeFile(join(project, "wide.md"), wideSecret);
   await put("notes.md", "# Notes");
-  const { zip, skippedSecrets } = await createProjectArchive(project, {
-    includePrivate: true,
-  });
+  const { zip, skippedSecrets } = await createProjectArchive(project);
   expect(skippedSecrets).toBe(2);
   expect(archiveText(zip)).toEqual({ "notes.md": "# Notes" });
 });
 
-it("fails closed on malformed visibility, empty projects, and oversized input", async () => {
+it("ignores legacy visibility values and rejects empty or oversized input", async () => {
   await expect(createProjectArchive(project)).rejects.toMatchObject({
     status: 422,
     message: expect.stringContaining("No Markdown"),
   });
   await put("draft.md", "---\nvisibility: invalid\n---\n# Draft");
-  await expect(createProjectArchive(project)).rejects.toMatchObject({
-    status: 422,
-    message: expect.stringContaining("visibility metadata"),
-  });
+  expect(archiveText((await createProjectArchive(project)).zip)["draft.md"]).toContain("# Draft");
   await rm(join(project, "draft.md"));
   await put("large.md", "");
   await truncate(join(project, "large.md"), 64 * 1024 * 1024 + 1);

@@ -6,7 +6,7 @@ export const runMcp: CommandHandler = async (args, { version }) => {
     args.dir !== undefined ||
     args.global ||
     args.projectOnly ||
-    args.includePrivate ||
+    args.includeEnhancementHistory ||
     args.profile !== undefined
   )
     throw new Error(

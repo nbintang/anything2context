@@ -86,11 +86,11 @@ it("keeps authentication state outside portable backups and project exports", as
   await writeFile(join(home, "preferences.md"), "# Safe preferences");
   const backup = await collectBackup(
     home,
-    { type: "full", includePrivate: true },
+    { type: "full", includeEnhancementHistory: true },
     "0.0.0",
   );
   const projectArchive = await createProjectArchive(root, {
-    includePrivate: true,
+    includeEnhancementHistory: true,
     mode: "context",
   });
   for (const zip of [backup.archive(), projectArchive.zip]) {

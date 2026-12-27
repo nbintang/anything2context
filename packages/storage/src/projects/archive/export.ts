@@ -16,7 +16,7 @@ import {
   legacyContextDirectory,
   projectContextHome,
 } from "@/workspace/context-home";
-import { isPrivateMarkdown, scanSecrets } from "@anything2context/core";
+import { scanSecrets } from "@anything2context/core";
 import { type Zippable, zipSync } from "fflate";
 import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
@@ -35,7 +35,6 @@ export async function createProjectArchive(
   project: string,
   options: {
     exclude?: readonly string[];
-    includePrivate?: boolean;
     mode?: ResourceMode;
     skillPaths?: unknown;
   } = {},
@@ -185,16 +184,6 @@ export async function createProjectArchive(
           `Save this Markdown as UTF-8 or UTF-16 with a BOM before exporting: ${name}`,
         );
       }
-      let privateFile: boolean;
-      try {
-        privateFile = isPrivateMarkdown(source, insideContext && !config);
-      } catch {
-        throw new ContextStoreError(
-          422,
-          `Check the Markdown visibility metadata: ${name}`,
-        );
-      }
-      if (privateFile && !options.includePrivate) continue;
       if (scanSecrets(source).length) {
         skippedSecrets++;
         continue;
@@ -206,11 +195,7 @@ export async function createProjectArchive(
 
   if (options.mode !== "skills") await walk(options.mode ? contextRoot : root);
   if (options.mode === "skills" || options.mode === "both") {
-    const { resources, skipped } = await exportSkillPackages(
-      project,
-      options.includePrivate,
-      options.skillPaths,
-    );
+    const { resources, skipped } = await exportSkillPackages(project, options.skillPaths);
     skippedSkillPackages = skipped;
     for (const file of resources) {
       readBytes += file.bytes.length;

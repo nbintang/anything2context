@@ -76,7 +76,7 @@ export function projectData(home: string) {
 
   function context(selection: Selection) {
     const { workspace, project, path, inProject } = selection;
-    const excluded = { private: 0, restricted: 0 };
+    const excluded = { restricted: 0 };
     const provenance: {
       id: string;
       sourceId: string;
@@ -92,7 +92,6 @@ export function projectData(home: string) {
         const source = relative(root, entry.source).split(sep).join("/");
         const { frontmatter, body } = entry.document;
         if (
-          frontmatter.visibility !== "private" &&
           within(root, entry.source) &&
           eligiblePath(source) &&
           (entry.scope === "global" || inProject(entry.source)) &&
@@ -102,10 +101,6 @@ export function projectData(home: string) {
       }
     }
     const documents = workspace.resolution.entries.flatMap((entry, index) => {
-      if (entry.document.frontmatter.visibility === "private") {
-        excluded.private++;
-        return [];
-      }
       const source = visibleSources.get(entry.source);
       if (source === undefined) {
         excluded.restricted++;
@@ -160,7 +155,6 @@ export function projectData(home: string) {
       if (
         !inProject(skill.source) ||
         !eligiblePath(source) ||
-        skill.metadata.visibility === "private" ||
         !clean(source, skill.body, JSON.stringify(skill.metadata))
       )
         return [];
@@ -240,12 +234,7 @@ export function projectData(home: string) {
           description: pkg.skill.description,
         },
         files: pkg.files,
-        omitted: pkg.omitted
-          .filter(({ reason }) => reason === "binary")
-          .map(({ path }) => ({ path, reason: "binary" as const })),
-        privateFilesOmitted: pkg.omitted.filter(
-          ({ reason }) => reason === "private",
-        ).length,
+        omitted: pkg.omitted,
       };
     } catch (error) {
       if (error instanceof ContextStoreError) {

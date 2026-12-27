@@ -13,7 +13,6 @@ import { join } from "node:path";
 const reference =
   /^([a-z0-9][a-z0-9-]*)@((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))$/;
 
-const visibility = { private: 0, shared: 1, public: 2 };
 
 export async function listReusableBlocks(home: string) {
   const root = await safePath(home, join(home, "blocks"));
@@ -103,11 +102,6 @@ export async function expandBlocks(
         const block = await load(pin);
         if (block.document.frontmatter.includes !== undefined)
           throw new Error("Nested block includes are unsupported: " + pin);
-        if (
-          visibility[block.document.frontmatter.visibility] <
-          visibility[entry.document.frontmatter.visibility]
-        )
-          throw new Error("Block is more private than its destination: " + pin);
         bodies.push(block.document.body);
         dependencies.push({
           source: entry.source,

@@ -366,7 +366,7 @@ function SkillDocument({
         "anything2context-skills.zip",
       ) : downloadResourceZip(
         api("projects/archive", id),
-        json("POST", { mode: "skills", includePrivate: false, skillPaths: [path] }),
+        json("POST", { mode: "skills", skillPaths: [path] }),
         "project-skills.zip",
       ));
       const skipped = Number(headers.get(managed ? "X-Contextant-Omitted" : "X-Contextant-Skipped-Skills"));

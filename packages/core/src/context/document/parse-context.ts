@@ -1,6 +1,7 @@
 import { parseYaml } from "@/configuration/yaml";
 import {
   contextFrontmatterSchema,
+  migrateContextFrontmatter,
   type ContextFrontmatter,
 } from "@/context/document/context-frontmatter";
 import type { ContextDocument } from "@/context/document/context-document";
@@ -43,7 +44,7 @@ export function readContextSource(
       opening[0].length + closing.index + closing[0].length,
     ),
     document: {
-      frontmatter: contextFrontmatterSchema.parse(metadata),
+      frontmatter: contextFrontmatterSchema.parse(migrateContextFrontmatter(metadata)),
       body: afterOpening.slice(closing.index + closing[0].length),
     },
   };

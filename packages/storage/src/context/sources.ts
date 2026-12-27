@@ -31,8 +31,7 @@ export function readProjectContextSource(
     id: projectContextId(name),
     type: "context",
     scope,
-    visibility: "private",
-    schema_version: 1,
+    schema_version: 2,
     updated_at: modifiedAt.toISOString(),
   });
   if (parsed.document.frontmatter.scope !== scope)

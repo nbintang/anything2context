@@ -648,7 +648,7 @@ export async function exportManagedSkills(
         validateManagedPackage(name, resources).status === "invalid" ||
         !exportableManagedPackage(resources)
       )
-        throw managedError("Private, invalid, or unsafe package.");
+        throw managedError("Invalid or unsafe package.");
       if (includeProvenance) {
         const origin = (await managedOrganization(home, name)).origin;
         if (origin) {

@@ -532,6 +532,7 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
   const contextZip = await createProjectArchive(project, { mode: "context" });
   expect(Object.keys(unzipSync(contextZip.zip))).toEqual([
     ".a2c/config.yaml",
+    ".a2c/private-note.md",
     ".a2c/project.md",
   ]);
   const skillsZip = await createProjectArchive(project, { mode: "skills" });
@@ -542,7 +543,6 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
   ).toBe(true);
   const combined = await createProjectArchive(project, {
     mode: "both",
-    includePrivate: true,
   });
   const entries = unzipSync(combined.zip);
   expect(entries[".a2c/private-note.md"]).toBeDefined();
@@ -625,10 +625,10 @@ it("distributes selected packages to a separate project after reviewing destinat
   expect(preview.copies[0]?.files).toContain("scripts/run.js");
   await put(path + "/scripts/run.js", "// Changed after review");
   await expect(
-    distributeProjectSkills(project, destination, false, preview.token),
+    distributeProjectSkills(project, destination, preview.token),
   ).rejects.toMatchObject({ status: 412 });
   const updated = await distributeProjectSkills(project, destination);
-  await distributeProjectSkills(project, destination, false, updated.token);
+  await distributeProjectSkills(project, destination, updated.token);
   expect(
     await readFile(
       join(destination, ".agents/skills/review/scripts/run.js"),

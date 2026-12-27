@@ -239,7 +239,7 @@ it("init does not overwrite an existing context file", () => {
   expect(readFileSync(contextPath, "utf8")).toBe("custom\n");
 });
 
-it("initializes a project, resolves nested scopes, and excludes private global context", () => {
+it("initializes a project, resolves nested scopes, and resolves global context", () => {
   const dir = mkdtempSync(join(tmpdir(), "anything2context-project-"));
   expect(runCli(["setup"], dir).status).toBe(0);
   expect(runCli(["init"], dir).status).toBe(0);
@@ -295,6 +295,7 @@ it("exports project Markdown to an explicit ZIP, never overwrites, and leaves ag
     "AGENTS.md",
     "README.md",
     "details.md",
+    "personal.md",
   ]);
   expect(entries["details.md"]).toBe(large);
   expect(entries["AGENTS.md"]).toBe("# Existing instructions\n");
@@ -307,14 +308,7 @@ it("exports project Markdown to an explicit ZIP, never overwrites, and leaves ag
   );
   expect(existsSync(join(root, "CLAUDE.md"))).toBe(false);
 
-  const privateOutput = join(userHome, "with-private.zip");
-  expect(
-    runCli(["export", "--include-private", "--output", privateOutput], root)
-      .status,
-  ).toBe(0);
-  expect(archiveText(readFileSync(privateOutput))["personal.md"]).toContain(
-    "Private notes",
-  );
+  expect(entries["personal.md"]).toContain("Private notes");
 });
 
 it("exports safe Markdown and warns about files with possible secrets", () => {

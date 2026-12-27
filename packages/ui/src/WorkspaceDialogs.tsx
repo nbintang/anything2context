@@ -562,7 +562,7 @@ export function ContextItemNameDialog({
       description={path
         ? `Rename .a2c/${path}.`
         : document
-          ? `Create a private Markdown document in .a2c/${folder ? folder + "/" : ""}.`
+          ? `Create a Markdown document in .a2c/${folder ? folder + "/" : ""}.`
           : `Create a folder in .a2c/${folder ? folder + "/" : ""}.`}
       close={close}
       busy={busy}

@@ -9,16 +9,15 @@ import {
   type ContextEntry,
 } from "../src/index.js";
 const config = parseConfiguration();
-it("keeps project visibility when identical global instructions are deduplicated", () => {
+it("keeps the project source when identical global instructions are deduplicated", () => {
   const global = entry("a", "global", "Identical instruction");
   const project = entry("b", "project", "Identical instruction");
-  project.document.frontmatter.visibility = "shared";
   const resolved = resolveContext([
     { scope: "global", config, entries: [global] },
     { scope: "project", config, entries: [project] },
   ]);
   expect(resolved.entries).toEqual([project]);
-  expect(resolved.documents[0]?.frontmatter.visibility).toBe("shared");
+  expect(resolved.documents[0]?.frontmatter.id).toBe("b");
 });
 function entry(
   id: string,

@@ -49,7 +49,7 @@ export function registerAuthMiddleware(
     if (remote) c.header("Strict-Transport-Security", "max-age=31536000");
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     const path = c.req.path;
     const api = path === "/api" || path.startsWith("/api/");

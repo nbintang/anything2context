@@ -10,7 +10,6 @@ import { skillResourceHasSecret } from "@/skills/package-resources";
 import {
   contextFolder,
   contextSegment,
-  isPrivateMarkdown,
   object,
   parseConfiguration,
   parseContext,
@@ -173,22 +172,6 @@ export async function readBackupFile(
   } finally {
     await handle.close();
   }
-}
-
-export function privateBackupFile(
-  scope: "global" | "project",
-  path: string,
-  category: string,
-  bytes: Uint8Array,
-) {
-  if (category === "enhancement-history") return true;
-  if (
-    category === "context" ||
-    category === "blocks" ||
-    category === "templates"
-  )
-    return isPrivateMarkdown(decodeMarkdown(bytes), category === "context");
-  return false;
 }
 
 function credentialField(value: unknown): boolean {

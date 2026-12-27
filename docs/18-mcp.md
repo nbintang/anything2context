@@ -2,7 +2,7 @@
 
 Run `a2c mcp` to start a local, read-only MCP server over STDIO. The MCP client starts and stops this process. Register projects through the dashboard or with `a2c projects --dir <directory>` after initializing them.
 
-**Connect only clients you trust with your registered projects.** A connection can read eligible data from every project registered in the selected A2C home, regardless of the working directory. A client may send portions of tool results to its model provider. A2C filters private context and reports exclusion counts. Secret detection is best-effort. Mark sensitive context private and keep credentials out of skills.
+**Connect only clients you trust with your registered projects.** A connection can read eligible data from every project registered in the selected A2C home, regardless of the working directory. A client may send portions of tool results to its model provider. Eligible files with legacy visibility labels can appear in the results. A2C filters restricted paths and known secret patterns. Keep credentials and material you do not want agents to read outside registered Context and skill sources.
 
 ## Launch command
 
@@ -70,7 +70,7 @@ Select the STDIO transport. Set the command to `a2c` and the argument list to `[
 
 JSON resources use `a2c://projects/{projectId}/overview`, `a2c://projects/{projectId}/context`, `a2c://projects/{projectId}/skills`, and `a2c://projects/{projectId}/skills/{skillId}`. Use the IDs returned by the server.
 
-Context follows the saved profile, inheritance, overrides, and reusable block pins. Skill files are inert text. Packages containing detected credentials or restricted paths are refused. The server lists omitted binary paths and counts omitted private files. A text skill file or resolved context document can be up to 512 KiB. A logical tool or resource payload can be up to 2 MiB.
+Context follows the saved profile, inheritance, overrides, and reusable block pins. Skill files are inert text. Packages containing detected credentials or restricted paths are refused. The server lists omitted binary paths. A text skill file or resolved context document can be up to 512 KiB. A logical tool or resource payload can be up to 2 MiB.
 
 ## Verify with MCP Inspector
 

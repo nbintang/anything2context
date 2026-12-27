@@ -40,7 +40,7 @@ it("protects backup and restore APIs with dashboard auth and keeps the destinati
   const login = await ask("/api/auth/login", json({ password }));
   expect(login.status).toBe(200);
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
-  const options = json({ type: "full", includePrivate: true }, cookie);
+  const options = json({ type: "full", includeEnhancementHistory: true }, cookie);
   const preview = await ask("/api/backup", options);
   expect(preview.status).toBe(200);
   const approved = await preview.json();

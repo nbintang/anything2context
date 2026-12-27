@@ -215,10 +215,11 @@ test("bundled CLI serves registered projects, context, skills and resources over
           blocks: ["block@1.0.0"],
         },
       ]),
-      excluded: { private: expect.any(Number), restricted: 1 },
+      excluded: { restricted: 1 },
     });
+    expect(JSON.stringify(resolved)).toContain("Private marker.");
     expect(JSON.stringify(resolved)).not.toMatch(
-      /Private marker|Do not fall back|fixture-credential|override\.md/,
+      /Do not fall back|fixture-credential/,
     );
     expect(JSON.stringify(resolved)).not.toContain(
       JSON.stringify(root).slice(1, -1),
@@ -249,9 +250,9 @@ test("bundled CLI serves registered projects, context, skills and resources over
       files: [
         { path: "SKILL.md", content: skill("review") },
         { path: "references/guide.md", content: "Review guide." },
+        { path: "references/private.md", content: "---\nvisibility: private\n---\nHidden." },
       ],
       omitted: [{ path: "references/image.bin", reason: "binary" }],
-      privateFilesOmitted: 1,
     });
     expect(result.content).toEqual([
       { type: "text", text: JSON.stringify(result.structuredContent) },

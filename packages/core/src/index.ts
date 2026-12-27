@@ -1,3 +1,4 @@
+export { legacyPrivateMarkdown } from "@/context/document/legacy-markdown-visibility";
 export * from "@/context/profiles";
 export type { ContextDocument } from "@/context/document/context-document";
 export {
@@ -10,7 +11,6 @@ export {
   parseContext,
   readContextSource,
 } from "@/context/document/parse-context";
-export { isPrivateMarkdown } from "@/context/document/markdown-visibility";
 export {
   renderDiff,
   textChanges,

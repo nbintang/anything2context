@@ -25,7 +25,7 @@ Ruang ini sudah ramai. Detail dari pencarian awal, cek ulang sebelum dijadikan a
 | Risiko                                 | Mitigasi                                                            |
 | -------------------------------------- | ------------------------------------------------------------------- |
 | Format agent terus berubah             | Adapter ekspor modular, mudah diperbarui komunitas                  |
-| Kebocoran secret di konteks            | Secret scanner + flag `visibility` + enkripsi opsional              |
+| Kebocoran secret di konteks            | Secret scanner dan persetujuan pengiriman ke provider AI              |
 | Pesaing sudah ada                      | Fokus pada pembeda di atas                                          |
 | Nama mirip Contexter                   | README menegaskan open source dan self-hosted; cek merek dan domain |
 | Scope terlalu luas                     | Kerjakan MVP dulu, sisanya bertahap                                 |

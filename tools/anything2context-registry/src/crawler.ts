@@ -3,7 +3,7 @@ import {
   catalogId,
   catalogSkillSchema,
   gitCommit,
-  isPrivateMarkdown,
+  legacyPrivateMarkdown,
   normalizeRepository,
   parseSkill,
   registryCategories,
@@ -293,7 +293,7 @@ async function extract(
       const description = metadata(skill.description, 1024);
       if (
         !description ||
-        isPrivateMarkdown(text) ||
+        legacyPrivateMarkdown(text) ||
         scanSecrets(text).length ||
         (path && path.split("/").at(-1) !== skill.name)
       )

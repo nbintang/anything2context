@@ -44,7 +44,7 @@ it("restores an exported project and registers separately owned copies", async (
     join(context, "backend", "09-build-plan.md"),
     plain,
   );
-  const { zip } = await createProjectArchive(source, { includePrivate: true });
+  const { zip } = await createProjectArchive(source);
   const first = await importProjectArchive(home, "Archive copy", zip);
   const second = await importProjectArchive(home, "Archive copy", zip);
   expect(first.id).not.toBe(second.id);
@@ -77,7 +77,6 @@ it("restores an exported project and registers separately owned copies", async (
         body: plain,
         frontmatter: expect.objectContaining({
           id: "backend/09-build-plan",
-          visibility: "private",
         }),
       }),
     ]),

@@ -39,7 +39,7 @@ export async function initialize(
     !sources.legacy.length
   )
     files["project.md"] =
-      `---\nid: project-context\ntype: context\nscope: project\nvisibility: shared\nschema_version: 1\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n${options.body ?? "\n# Project Context\n\nDescribe project instructions here.\n"}`;
+      `---\nid: project-context\ntype: context\nscope: project\nschema_version: 2\nupdated_at: ${new Date().toISOString().slice(0, 10)}\n---\n${options.body ?? "\n# Project Context\n\nDescribe project instructions here.\n"}`;
   if (scope === "global") {
     files["registries.yaml"] = serializeYaml({
       schema_version: 1,

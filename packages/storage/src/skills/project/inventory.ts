@@ -31,7 +31,6 @@ import {
 import { projectContextHome } from "@/workspace/context-home";
 import {
   classifySkills,
-  isPrivateMarkdown,
   parseConfiguration,
   selectSkillSources,
 } from "@anything2context/core";
@@ -209,7 +208,7 @@ export async function readSelectedProjectSkill(project: string, name: string) {
   if (!item) throw new ContextStoreError(404, "Selected skill is unavailable.");
   checkResources(item);
   const files: { path: string; content: string }[] = [];
-  const omitted: { path: string; reason: "binary" | "private" }[] = [];
+  const omitted: { path: string; reason: "binary" }[] = [];
   for (const file of item.files) {
     let content: string;
     try {
@@ -220,10 +219,7 @@ export async function readSelectedProjectSkill(project: string, name: string) {
     }
     if (file.bytes.length > maxSkillTextBytes)
       throw new ContextStoreError(413, "Skill file exceeds 512 KiB.");
-    if (isPrivateMarkdown(content)) {
-      if (file.path === "SKILL.md") throw invalid("Skill is private.");
-      omitted.push({ path: file.path, reason: "private" });
-    } else files.push({ path: file.path, content });
+    files.push({ path: file.path, content });
   }
   return { path: item.path, skill: item.skill, files, omitted };
 }

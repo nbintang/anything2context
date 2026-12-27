@@ -54,7 +54,7 @@ packages/server/
 
 The dashboard UI sends HTTP requests to routes. Routes parse transport inputs, call a service or an existing storage operation, and produce the HTTP response. Services accept application data and depend on storage and core. Auth owns Host and Origin enforcement, proxy rules, cookies, sessions, and credential actions. Files on disk remain the source of truth.
 
-A future MCP or CLI adapter can import `@anything2context/server/services` and call the same operations directly. The service entrypoint has no Hono, listener, or dashboard auth dependency. Adapters must authorize the caller and enforce context visibility before returning content. The dashboard keeps enhancement approvals, import reviews, scans, and inventory snapshots scoped to its app instance. One managed skills router shares its registry package cache, Agent Sources library, and inventory across its route modules.
+A future MCP or CLI adapter can import `@anything2context/server/services` and call the same operations directly. The service entrypoint has no Hono, listener, or dashboard auth dependency. Adapters must authorize the caller and enforce project boundaries before returning content. The dashboard keeps enhancement approvals, import reviews, scans, and inventory snapshots scoped to its app instance. One managed skills router shares its registry package cache, Agent Sources library, and inventory across its route modules.
 
 ## File changes
 

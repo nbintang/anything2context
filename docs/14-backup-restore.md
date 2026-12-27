@@ -4,7 +4,7 @@ In **Settings → Backup & Restore**, select a full application backup or a regi
 
 Project backups include supported Context, YAML settings, the active profile, managed skill packages, selected external skill packages, and opted-in enhancement history. Include pinned shared blocks when moving a project on its own. The preview lists omitted and unavailable pins. Full backups also carry supported global Context, templates, shared blocks, global skills, and provider definitions.
 
-Enable **Include private data** to carry private Context, private skill packages, and enhancement history. Anyone with the ZIP can read its contents. Anything2Context scans for known credential patterns and reports exclusions. Credentials, dashboard password hashes, session state, environment secrets, caches, and private runtime files stay on the original installation. Provider definitions omit credential environment bindings and prior trust approvals. Restore keeps the destination password and credentials. Reconnect credentials and review AI settings on the destination.
+Portable Context and skill packages follow the same rules regardless of legacy visibility. Enable **Include enhancement history** to carry the AI request history. Anyone with the ZIP can read its contents. Anything2Context scans for known credential patterns and reports exclusions. Credentials, dashboard password hashes, session state, environment secrets, caches, and private runtime files stay on the original installation. Provider definitions omit credential environment bindings and prior trust approvals. Restore keeps the destination password and credentials. Reconnect credentials and review AI settings on the destination.
 
 ## Move to a new device
 
@@ -14,7 +14,7 @@ Enable **Include private data** to carry private Context, private skill packages
 4. Review the destination paths, conflicts, and file changes. Confirm the restore.
 5. Check the restored context and skills. Set up dashboard sign-in and provider credentials on the destination as needed.
 
-Projects use stable IDs. Import a second copy in new-project mode to allocate a distinct ID. Merge asks whether to keep or replace each conflicting file. Replace previews changes and deletions within portable storage. It retains detected credentials, excluded private files, external skill sources, and unmanaged repository files. A partial full archive leaves projects outside that archive in place. Project restores can add missing pinned shared blocks. Existing blocks at conflicting paths are retained and reported.
+Projects use stable IDs. Import a second copy in new-project mode to allocate a distinct ID. Merge asks whether to keep or replace each conflicting file. Replace previews changes and deletions within portable storage. It retains detected credentials, files listed as omitted, external skill sources, and unmanaged repository files. Version 1 restores also protect destination files that the old visibility rules could have omitted. A partial full archive leaves projects outside that archive in place. Project restores can add missing pinned shared blocks. Existing blocks at conflicting paths are retained and reported.
 
 Anything2Context restores skill scripts and hooks as data. It never runs them during restore. Project skill source selections are normalized to .agents/skills/. Anything2Context stores global skills inside the destination home, so machine-local external library paths are excluded.
 
@@ -23,7 +23,7 @@ Anything2Context restores skill scripts and hooks as data. It never runs them du
 ```bash
 a2c backup project my-project --include-dependencies --output ./my-project.a2c.zip
 a2c backup full --dry-run
-a2c backup full --include-private --output ./anything2context-backup.zip
+a2c backup full --include-enhancement-history --output ./anything2context-backup.zip
 a2c backup inspect ./anything2context-backup.zip
 a2c restore ./my-project.a2c.zip --as-new-project --dir /home/me/projects/example --dry-run
 a2c restore ./anything2context-backup.zip --plan ./destinations.json --dry-run

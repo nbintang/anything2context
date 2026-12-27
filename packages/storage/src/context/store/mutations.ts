@@ -61,7 +61,7 @@ export function contextMutations(
             412,
             "A Context document already uses this ID.",
           );
-        const source = `---\n${serializeYaml({ id: documentId, type: "context", scope: "project", visibility: "private", schema_version: 1, updated_at: new Date().toISOString().slice(0, 10) })}---\n\n# ${id.replaceAll("-", " ")}\n`;
+        const source = `---\n${serializeYaml({ id: documentId, type: "context", scope: "project", schema_version: 2, updated_at: new Date().toISOString().slice(0, 10) })}---\n\n# ${id.replaceAll("-", " ")}\n`;
         await createExclusive(
           () => writeFile(path, source, { flag: "wx", mode: 0o600 }),
           "A document with that name already exists.",

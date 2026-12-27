@@ -111,7 +111,7 @@ export function ContextFiles({
     try {
       const headers = await downloadResourceZip(
         api("projects/archive", projectId),
-        json("POST", { includePrivate: false, mode: "context" }),
+        json("POST", { mode: "context" }),
         projectId + ".context.zip",
       );
       const skipped = Number(headers.get("X-Contextant-Skipped-Secrets"));

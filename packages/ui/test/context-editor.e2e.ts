@@ -55,7 +55,7 @@ test("edits in both modes and only writes after diff confirmation", async ({
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error")
+    if (message.type() === "error" && !message.location().url.endsWith("/favicon.svg"))
       pageErrors.push(message.text() + " " + message.location().url);
   });
 
@@ -219,6 +219,71 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(page.getByRole("textbox", { name: "Isi Markdown" })).toHaveValue(
       /\[format baru\.pdf\]\(\.\.\/lampiran\/format%20baru\.pdf\)/,
     );
+    const visualMode = modes.getByRole("button", { name: "Preview" });
+    const markdownMode = modes.getByRole("button", { name: "Markdown" });
+    await visualMode.click();
+    await surface.press("Control+End");
+    await surface.press("Enter");
+    await surface.pressSequentially(":smile:");
+    await expect(surface).toContainText("😄");
+    await insert.click();
+    await menu.getByRole("menuitem", { name: "Emoji", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Emoji" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Emoji" })).toHaveCount(0);
+
+    const imageUrl = "https://media.test/diagram.png";
+    await page.route(imageUrl, (route) =>
+      route.fulfill({ contentType: "image/png", body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l+QAAAAASUVORK5CYII=",
+        "base64",
+      ) }),
+    );
+    await insert.click();
+    await menu.getByRole("menuitem", { name: "Embed", exact: true }).click();
+    await surface.getByRole("button", { name: "Add a YouTube video" }).click();
+    await page.getByRole("textbox", { name: "Media URL" }).fill(imageUrl);
+    await page.getByRole("button", { name: "Embed", exact: true }).click();
+    await markdownMode.click();
+    await expect(page.getByRole("textbox", { name: "Isi Markdown" })).toHaveValue(
+      /😄[\s\S]*<div data-type="embed" data-node="image" data-uri="https:\/\/media\.test\/diagram\.png"><\/div>/,
+    );
+    await visualMode.click();
+    await expect(surface.locator("iframe")).toHaveCount(0);
+    const imageRequest = page.waitForRequest(imageUrl, { timeout: 10_000 });
+    await surface.getByRole("button", { name: "Load Image from media.test" }).click();
+    await imageRequest;
+    await expect(surface.frameLocator("iframe[title=Image]").getByRole("img")).toBeVisible();
+
+    let sends = 0;
+    await page.route("**/api/ai/editor/preflight?*", async (route) => {
+      const { prompt } = route.request().postDataJSON() as { prompt: string };
+      await route.fulfill({ json: {
+        token: "editor-fixture",
+        endpoint: "http://127.0.0.1:11434/v1",
+        payload: { model: "fixture", messages: [{ role: "user", content: prompt }] },
+      } });
+    });
+    await page.route("**/api/ai/proposal/editor-fixture?*", async (route) => {
+      sends++;
+      await route.fulfill({ json: { text: "Suggested paragraph." } });
+    });
+    await surface.press("Control+Home");
+    await surface.press("Shift+End");
+    await insert.click();
+    await menu.getByRole("menuitem", { name: "Ask AI" }).click();
+    const ask = page.getByRole("dialog", { name: "Ask AI" });
+    await ask.getByRole("menuitem", { name: "Improve writing", exact: true }).click({ timeout: 10_000 });
+    const approval = page.getByRole("alertdialog", { name: "Review AI request" });
+    await expect(approval.getByRole("region", { name: "Outgoing messages" })).toContainText("Improve the writing");
+    expect(sends).toBe(0);
+    await approval.getByRole("button", { name: "Approve and send" }).click();
+    await expect(surface.locator(".ext-ai-preview")).toContainText("Suggested paragraph.");
+    await ask.getByRole("menuitem", { name: /^Accept/ }).click({ timeout: 10_000 });
+    await expect(surface.locator(".ext-ai-preview")).toHaveCount(0);
+    await expect(surface).toContainText("Suggested paragraph.");
+    expect(sends).toBe(1);
+    expect(await readFile(path, "utf8")).toBe(original);
     await page.reload();
     await openContext();
     const notes = files.getByRole("link", { name: "notes.md", exact: true });

@@ -6,7 +6,6 @@ import {
   skillResourceHasSecret,
 } from "@/skills/package-resources";
 import {
-  isPrivateMarkdown,
   parseSkill,
   setSkillProperty,
 } from "@anything2context/core";
@@ -148,12 +147,7 @@ export function renameManagedResources(
 
 export function exportableManagedPackage(resources: SkillResources) {
   try {
-    return resources.files.every(
-      (file) =>
-        !skillResourceHasSecret(file.bytes) &&
-        (!/\.(md|markdown)$/i.test(file.path) ||
-          !isPrivateMarkdown(decodeMarkdown(file.bytes))),
-    );
+    return resources.files.every((file) => !skillResourceHasSecret(file.bytes));
   } catch {
     return false;
   }

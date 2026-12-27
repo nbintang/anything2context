@@ -22,7 +22,7 @@ Aturan kerja harian untuk manusia dan agent.
 ## Test
 
 - Vitest untuk unit dan snapshot; Playwright untuk UI.
-- Uji ekspor memeriksa isi ZIP, isolasi proyek, dan pengecualian private.
+- Uji ekspor memeriksa isi ZIP, isolasi proyek, dan pengecualian rahasia.
 - Tiap perubahan skema punya tes migrasi.
 - Fitur baru tanpa tes tidak dianggap selesai.
 - `core` harus bisa dites tanpa disk sungguhan (pakai storage in-memory).
@@ -58,7 +58,6 @@ Sebuah tugas selesai bila:
 ## Keamanan
 
 - Jangan commit rahasia. Jalankan secret scanner sebelum push.
-- Hormati `visibility` pada tiap file saat ekspor dan push.
 - Jangan menimpa file pengguna tanpa menampilkan diff dan meminta konfirmasi.
 - Jangan menambahkan telemetri atau panggilan jaringan ke layanan pusat di jalur utama.
 

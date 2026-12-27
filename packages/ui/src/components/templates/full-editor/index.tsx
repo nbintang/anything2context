@@ -7,8 +7,13 @@ import {
   YouTubeEmbed,
 } from "@/components/editor";
 import type { RichTextEditorVariant } from "@/components/editor";
+import { Ai } from "@/components/extensions/ai";
+import { AiMenu } from "@/components/extensions/ai/menu";
+import type { AiTransport } from "@/components/extensions/ai/types";
 import { Callout } from "@/components/extensions/callout";
 import { CodeBlock } from "@/components/extensions/code-block";
+import { Embed } from "@/components/extensions/embed";
+import { Emoji } from "@/components/extensions/emoji";
 import {
   ImagePlaceholder,
   ResizableImage,
@@ -39,7 +44,7 @@ import type {
   JSONContent,
 } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Suspense } from "react";
+import { Suspense, useCallback, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -47,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { FullEditorToolbar } from "@/components/templates/full-editor/toolbar";
 
 import "@/components/editor/style.css";
+import "@/components/extensions/ai/style.css";
 import "@/components/extensions/callout/style.css";
 import "@/components/extensions/code-block/style.css";
 import "@/components/extensions/image-placeholder/style.css";
@@ -55,6 +61,7 @@ import "@/components/extensions/table/style.css";
 import "@/components/templates/full-editor/toolbar.css";
 
 export interface FullEditorProps {
+  aiTransport?: AiTransport;
   className?: string;
   content?: Content;
   contentType?: EditorOptions["contentType"];
@@ -72,6 +79,7 @@ export interface FullEditorProps {
 }
 
 const FullEditorInner = ({
+  aiTransport,
   className,
   content,
   contentType,
@@ -88,6 +96,15 @@ const FullEditorInner = ({
   variant = "default",
 }: FullEditorProps) => {
   const markdownSource = contentType === "markdown";
+  const transport = useRef(aiTransport);
+  useLayoutEffect(() => {
+    transport.current = aiTransport;
+  }, [aiTransport]);
+  const sendAi = useCallback<AiTransport>((request, options) => {
+    if (!transport.current)
+      throw new Error("AI is unavailable for this document.");
+    return transport.current(request, options);
+  }, []);
   const editor = useEditor({
     content,
     contentType,
@@ -118,6 +135,18 @@ const FullEditorInner = ({
       CharacterCount,
       CodeBlock,
       Callout,
+      Embed,
+      ...(!readOnly ? [Emoji] : []),
+      ...(!readOnly && aiTransport
+        ? [
+            // The transport reads the latest draft only when an AI command runs.
+            // oxlint-disable-next-line react/refs
+            Ai.configure({
+              contextLimit: 1000,
+              transport: sendAi,
+            }),
+          ]
+        : []),
       ...(localDocument ? [] : [Mermaid]),
       Table.configure({ resizable: true }),
       ...(localDocument ? [] : [ResizableImage, ImagePlaceholder]),
@@ -160,6 +189,7 @@ const FullEditorInner = ({
         )}
       </RichTextEditor>
       {!readOnly && <TableHoverOverlay editor={editor} />}
+      {!readOnly && aiTransport && <AiMenu editor={editor} />}
     </div>
   );
 };

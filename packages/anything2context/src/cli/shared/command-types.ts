@@ -25,7 +25,7 @@ export interface CommandOptions {
   restoreMode?: RestoreOptions["mode"];
   global?: boolean;
   projectOnly?: boolean;
-  includePrivate?: boolean;
+  includeEnhancementHistory?: boolean;
 }
 
 export interface CommandContext {

@@ -19,7 +19,6 @@ export const skillPackage = z.object({
   skill,
   files: z.array(z.object({ path: z.string(), content: z.string() })),
   omitted: z.array(z.object({ path: z.string(), reason: z.literal("binary") })),
-  privateFilesOmitted: z.number().int(),
 });
 
 export function registerSkillTools(tool: RegisterTool, data: ProjectData) {

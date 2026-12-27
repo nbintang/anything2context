@@ -48,6 +48,7 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 ### Pembuatan dan Struktur Konteks
 - Nama folder dan dokumen Context diformat otomatis saat dibuat atau diganti. Contoh `Desain API.md` disimpan sebagai `desain-api.md`.
 - Editor WYSIWYG dengan toggle ke raw Markdown. Toolbar ringkas menyediakan gaya teks, format, daftar, tautan, dan menu **+ Insert**. Ketik `/` di awal blok atau setelah spasi untuk membuka menu yang sama. Pilih teks untuk membuka menu format dan, jika tersedia, aksi **Enhance selection**.
+- **+ Insert** menyediakan **Emoji** dan **Embed** untuk gambar, audio, video HTTPS, dan YouTube. Media baru dimuat setelah diklik. **Ask AI** di editor Context proyek memakai provider proyek. Tinjau prompt sebelum mengirim, lalu terima atau buang balasan di draf.
 - Gunakan `Alt+F10` untuk fokus ke toolbar atau menu format seleksi. Kontrol yang melampaui lebar toolbar tersedia di **More formatting**. Pilihan **File** menyisipkan tautan dengan path relatif terhadap folder dokumen.
 - Form khusus untuk bagian umum: tech stack, konvensi, larangan, perintah build/test.
 - Layering: **Global → Workspace → Project → Folder → Task**. Layer lebih bawah menimpa layer atas (seperti CSS).
@@ -78,7 +79,7 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 - JSON/JSONL dan SQLite direncanakan untuk alur sinkron.
 - Unduhan ZIP tidak menulis atau menimpa file sumber. Operasi sinkron yang mengubah file menampilkan diff.
 
-**Kriteria selesai:** ZIP portabel mempertahankan berkas terpilih dalam direktori project context dan skills yang terpisah. Private Markdown memerlukan persetujuan eksplisit.
+**Kriteria selesai:** ZIP portabel mempertahankan berkas terpilih dalam direktori project context dan skills yang terpisah. Ekspor melewati file dengan temuan rahasia.
 
 ---
 
@@ -211,7 +212,6 @@ Menyediakan manajemen konteks untuk alur kerja multi-agent paralel, sementara ek
 - Password administrator tunggal untuk Dashboard dan API. Mode lokal mendukung penggunaan loopback tanpa password. Mode remote mewajibkan password dan reverse proxy HTTPS terkonfigurasi. CLI lokal menyediakan pemulihan. Lihat [dashboard security](13-dashboard-security.md).
 
 - Secret scanner dijalankan sebelum push, ekspor, maupun pengiriman request ke provider AI.
-- Flag `visibility: private | shared | public` per file (konteks `private` dapat dikecualikan otomatis dari ekspor dan request AI).
 - Enkripsi sisi klien opsional (mis. `age` atau passphrase) untuk storage pihak ketiga.
 - Penyimpanan API key AI melalui OS keychain atau environment variable; konfigurasi proyek tidak boleh mengalihkan kredensial global ke endpoint lain secara otomatis.
 
@@ -237,6 +237,6 @@ Lima kapabilitas pembeda utama setelah fondasi hybrid: **Context Drift Detection
 - Setup global dan init proyek idempotent; home dapat diganti lewat environment atau CLI.
 - Resolusi Markdown proyek, pewarisan pengaturan dan aktivasi skill, diagnostik dan sumber dokumen.
 - Discovery dan aktivasi skills per scope, pemilihan sumber, konflik paket lengkap, dan pin versi eksak.
-- Unduhan ZIP Markdown proyek, pemindaian rahasia, private opt-in, dan pengecualian symlink.
+- Unduhan ZIP Markdown proyek, pemindaian rahasia dan pengecualian symlink.
 - Satu UI lokal untuk pemilih proyek, editor, inspeksi resolusi/skills, konfigurasi dan unduhan proyek dari Settings.
 - Migrasi layout dengan preview, penyalinan aman, dan cleanup opsional ke Trash. Detail di `04-data-model.md`.

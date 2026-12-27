@@ -72,8 +72,8 @@ export function createProgram(
     .option("--project-only", "Exclude shared settings and skills")
     .option("-y, --yes", "Tulis tanpa konfirmasi (tetap menampilkan diff)")
     .option(
-      "--include-private",
-      "Explicitly include private context in export or backup",
+      "--include-enhancement-history",
+      "Include AI enhancement history in a backup",
     )
     .addOption(
       new Option("--context-only", "Export context only").conflicts([

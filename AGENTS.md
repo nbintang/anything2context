@@ -36,7 +36,7 @@ TypeScript (strict), Node.js LTS, **pnpm** workspaces, Vite + React (SPA) untuk 
 4. **Arah ketergantungan satu arah:** `anything2context` → `cli/server/mcp/ui` → `storage` → `core`. `core` tidak boleh mengimpor package lain.
 5. **Ekspor ZIP.** UI dan CLI memakai pengemas Markdown proyek yang sama dan menjaga struktur folder sumber.
 6. **`schema_version` di setiap file** dan sediakan migrator untuk perubahan format.
-7. **Jangan bocorkan rahasia.** Jalankan secret scanner sebelum push atau ekspor, hormati flag `visibility`.
+7. **Jangan bocorkan rahasia.** Jalankan secret scanner sebelum push atau ekspor.
 8. **Jangan menimpa file pengguna tanpa diff dan konfirmasi.**
 9. **Ubah sedikit, uji, lanjut.** Setiap perubahan disertai tes. Jangan menambah fitur di luar fase roadmap yang aktif, dan jangan membuat package kosong sebelum fasenya tiba.
 10. **Jangan menambah dependensi tanpa alasan.**

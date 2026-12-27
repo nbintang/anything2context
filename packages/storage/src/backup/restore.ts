@@ -12,10 +12,10 @@ import {
   invalidBackup,
   maxBackupFileBytes,
   portableCategory,
-  privateBackupFile,
   readBackupFile,
   tooLarge,
 } from "@/backup/files";
+import { legacyPrivateBackupFile } from "@/backup/legacy-visibility";
 import { projectContextSources } from "@/context/sources";
 import {
   decodeMarkdown,
@@ -34,11 +34,11 @@ import { canonicalSkillSource } from "@/skills/project/discovery";
 import { projectContextHome } from "@/workspace/context-home";
 import { discoverProject } from "@/workspace/discovery";
 import {
-  isPrivateMarkdown,
   renderDiff,
   type RestoreOptions,
   restoreOptionsSchema,
   serializeYaml,
+  legacyPrivateMarkdown,
 } from "@anything2context/core";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
@@ -522,7 +522,7 @@ async function planRestore(
       prefix: string,
     ) {
       const candidates = await existingPortable(root, scope, true);
-      const privateSkills = new Set<string>();
+      const protectedSkills = new Set<string>();
       const managedSkills = new Set<string>();
       for (const name of candidates) {
         if (!/^skills\/[^/]+\/SKILL\.md$/.test(name)) continue;
@@ -533,11 +533,13 @@ async function planRestore(
         if (!file) continue;
         managedSkills.add(name.split("/")[1]!);
         try {
-          const visibility = isPrivateMarkdown(decodeMarkdown(file.bytes));
-          if (visibility || skillResourceHasSecret(file.bytes))
-            privateSkills.add(name.split("/")[1]!);
+          if (
+            skillResourceHasSecret(file.bytes) ||
+            (manifest.schema_version === 1 && legacyPrivateMarkdown(decodeMarkdown(file.bytes)))
+          )
+            protectedSkills.add(name.split("/")[1]!);
         } catch {
-          privateSkills.add(name.split("/")[1]!);
+          protectedSkills.add(name.split("/")[1]!);
         }
       }
       for (const name of candidates) {
@@ -555,12 +557,12 @@ async function planRestore(
         if (
           category === "skills" &&
           (!managedSkills.has(name.split("/")[1]!) ||
-            privateSkills.has(name.split("/")[1]!))
+            protectedSkills.has(name.split("/")[1]!))
         )
           continue;
-        if (category) {
+        if (category && manifest.schema_version === 1) {
           try {
-            if (privateBackupFile(scope, name, category, current.bytes))
+            if (legacyPrivateBackupFile(category, current.bytes))
               continue;
           } catch {
             continue;

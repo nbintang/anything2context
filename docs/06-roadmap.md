@@ -13,7 +13,7 @@ Fase aktif: **v0.3**. MVP dan v0.2 sudah tersedia. Setiap baris berikut adalah t
 | v0.5 | Builder Wizard, template Memory Bank, drift deterministik dan handoff dasar | Fixture scanner lintas stack, lima status drift, review sebelum tulis dan handoff offline. |
 | v0.6 | Lima layer, Import Assistant, Git/snapshot lokal, history, branching dan rollback | Provenance, isolasi worktree, import terklasifikasi dan pemulihan per blok teruji. |
 | v0.7 | Selective sync, push/pull tiga arah, lockfile serta JSON/JSONL dan SQLite | Baseline sinkron menghasilkan proposal per blok. Uji round-trip dan recovery apply parsial. |
-| v0.8 | MCP HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, hanya shared/public untuk remote, paritas resolver dan penolakan akses lintas proyek. |
+| v0.8 | MCP HTTP baca saja di belakang reverse proxy HTTPS | Token per proyek, akses berdasarkan proyek dan otorisasi token, paritas resolver dan penolakan akses lintas proyek. |
 | v0.9 | Registry skills komunitas, dependensi, pin commit/versi/checksum | Uji replay lockfile, konflik, siklus dan instalasi terputus. |
 | v0.10 | Context tests, Playground, budget, Health Dashboard, Review Center dan alat produktivitas bagian H | Uji paritas CLI/UI, prioritas required, expiry, watcher, bulk edit dan recovery. |
 | v1.0 | Stabilitas, kompatibilitas, paket siap instal, backup terenkripsi age dan restore | Lulus upgrade rumah data lama, rollback, restore, isolasi proyek, privasi AI dan matriks platform. |
@@ -29,7 +29,7 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 - Dashboard dilindungi autentikasi administrator tunggal. Mode loopback tetap kompatibel dengan home lama. Deployment remote memerlukan konfigurasi HTTPS dan proxy tepercaya. Lihat [dashboard security](13-dashboard-security.md).
 
 - Sudah tersedia: resolver Global/Project, unduhan dan impor ZIP Markdown proyek, editor lokal, registrasi proyek melalui path, discovery skills dan migrasi sumber lama.
-- Sidebar editor mendukung registrasi dan inisialisasi dari path, pergantian proyek, rename, relokasi, dan penghapusan registrasi. Pilihan aktif disimpan per home berdasarkan ID proyek. Tujuh profil didukung melalui UI dan CLI. Blok reusable memakai pin versi eksak, validasi visibility, dan notifikasi versi pada sidebar proyek. Rilis menunggu verifikasi matriks platform.
+- Sidebar editor mendukung registrasi dan inisialisasi dari path, pergantian proyek, rename, relokasi, dan penghapusan registrasi. Pilihan aktif disimpan per home berdasarkan ID proyek. Tujuh profil didukung melalui UI dan CLI. Blok reusable memakai pin versi eksak dan notifikasi versi pada sidebar proyek. Rilis menunggu verifikasi matriks platform.
 - Windows dan Ubuntu 24.04 (WSL) sudah lulus suite Node 26.14.0 dan skenario editor Playwright. Paket CLI juga berjalan pada Node 26.13.0 di kedua platform. Hasil macOS masih diperlukan untuk menutup gerbang v0.3.
 - Pengembangan v0.4 dan v0.5 berjalan sebelum verifikasi macOS v0.3 atas permintaan pengguna. Editor memiliki preflight AI, persetujuan pengiriman dan diff, riwayat lokal, serta draf Memory Bank dari bukti repositori. CLI menyediakan handoff Markdown offline. Pengujian fixture tidak menggantikan smoke test model nyata atau matriks rilis.
 - v0.4 bergantung pada identitas proyek, akses sumber dan revisi editor. AI Disabled adalah default. Local Only, Ask Before Sending dan Trusted Providers dijalankan di server. Kredensial berasal dari referensi global. Proyek tidak dapat mengganti tujuan kredensial.
@@ -79,7 +79,7 @@ Refaktor ini dikerjakan atas instruksi eksplisit pengguna setelah implementasi g
 - [x] Global + Project resolution, settings merge, provenance, explicit override, conflict/duplicate diagnostics
 - [x] Project registry dan satu UI multi-proyek dengan inspeksi resolusi, settings, dan unduhan ZIP
 - [x] Global/project skills discovery, explicit activation/deactivation dan exact version pins
-- [x] Private opt-in, preserved authored Markdown, path/link guards dan migration preview/copy
+- [x] Preserved authored Markdown, path/link guards dan migration preview/copy
 - [ ] Workspace, Folder dan Task layers
 - [ ] Versioning Git dan sinkronisasi dua arah
 - [x] MCP STDIO baca saja

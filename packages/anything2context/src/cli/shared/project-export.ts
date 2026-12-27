@@ -15,7 +15,6 @@ interface ExportOptions {
   home?: string;
   dir?: string;
   output?: string;
-  includePrivate?: boolean;
   mode?: ResourceMode;
 }
 
@@ -33,7 +32,6 @@ export async function exportProjectZip(
       const { zip, skippedSecrets, skippedSkillPackages } =
         await createProjectArchive(project, {
           exclude: [home, ...(await registeredProjects(home))],
-          includePrivate: options.includePrivate,
           mode: options.mode,
         });
       const output = await writeNewZip(

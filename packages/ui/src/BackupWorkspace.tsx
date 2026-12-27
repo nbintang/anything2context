@@ -74,8 +74,8 @@ function ManifestSummary({
           {legacy ? "Legacy ZIP" : "ZIP v" + manifest.schema_version}
         </Badge>
         {!manifest.complete && <Badge variant="outline">Partial backup</Badge>}
-        {manifest.includes_private && (
-          <Badge variant="outline">Contains private data</Badge>
+        {manifest.categories.includes("enhancement-history") && (
+          <Badge variant="outline">Includes AI enhancement history</Badge>
         )}
       </div>
       <p className="text-sm text-muted-foreground">
@@ -304,7 +304,7 @@ export function BackupWorkspace({
                       editBackup({
                         type:
                           event.target.value === "full" ? "full" : "project",
-                        includePrivate: options.includePrivate,
+                        includeEnhancementHistory: options.includeEnhancementHistory,
                       })
                     }
                   >
@@ -348,19 +348,19 @@ export function BackupWorkspace({
             )}
             <Field orientation="horizontal">
               <Checkbox
-                id="backup-private"
+                id="backup-enhancement-history"
                 disabled={Boolean(busy)}
-                checked={Boolean(options.includePrivate)}
+                checked={Boolean(options.includeEnhancementHistory)}
                 onCheckedChange={(value) =>
-                  editBackup({ ...options, includePrivate: value })
+                  editBackup({ ...options, includeEnhancementHistory: value })
                 }
               />
               <div>
-                <FieldLabel htmlFor="backup-private">
-                  Include private data
+                <FieldLabel htmlFor="backup-enhancement-history">
+                  Include enhancement history
                 </FieldLabel>
                 <FieldDescription>
-                  Anyone with access to the ZIP can read these files.
+                  Include the log of AI enhancement requests and their outcomes.
                 </FieldDescription>
               </div>
             </Field>

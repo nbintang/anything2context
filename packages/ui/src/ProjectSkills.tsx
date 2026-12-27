@@ -344,7 +344,7 @@ export function ProjectSkills({
     void run(async () => {
       const headers = await downloadResourceZip(
         api("projects/archive", id),
-        json("POST", { includePrivate: false, mode: "skills", skillPaths: paths }),
+        json("POST", { mode: "skills", skillPaths: paths }),
         "project-skills.zip",
       );
       const skipped = Number(headers.get("X-Contextant-Skipped-Skills"));

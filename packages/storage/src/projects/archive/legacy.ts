@@ -15,7 +15,6 @@ import {
   legacyContextDirectory,
 } from "@/workspace/context-home";
 import {
-  isPrivateMarkdown,
   parseConfiguration,
   parseSkill,
 } from "@anything2context/core";
@@ -83,7 +82,6 @@ export function readLegacyProjectArchive(
         try {
           const source = decodeMarkdown(bytes);
           if (contextConfig(name)) parseConfiguration(source);
-          else isPrivateMarkdown(source);
         } catch {
           throw new ContextStoreError(
             422,

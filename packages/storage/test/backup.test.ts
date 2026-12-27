@@ -180,9 +180,10 @@ it("round-trips project bytes, Unicode, skill assets and pinned blocks through a
   });
   expect(
     inspected.manifest.files.some(({ path }) =>
-      /private-note|README/.test(path),
+      /README/.test(path),
     ),
   ).toBe(false);
+  expect(inspected.files.has("projects/" + projectId + "/private-note.md")).toBe(true);
 });
 
 it("backs up registered projects outside home, keeps auth state, strips environment bindings and preserves existing repository files", async () => {
@@ -204,11 +205,12 @@ it("backs up registered projects outside home, keeps auth state, strips environm
   );
   await put(join(home, "skills", "lint-guide", "SKILL.md"), skill);
   const zip = (
-    await collectBackup(home, { type: "full", includePrivate: true }, "0.4.0")
+    await collectBackup(home, { type: "full" }, "0.4.0")
   ).archive();
   const inspected = inspectBackup(zip);
   expect(inspected.manifest.projects).toHaveLength(2);
-  expect(inspected.manifest.includes_private).toBe(true);
+  expect(inspected.manifest.schema_version).toBe(2);
+  expect(inspected.manifest).not.toHaveProperty("includes_private");
   const provider = Buffer.from(
     inspected.files.get("global/ai/providers.yaml")!,
   ).toString();
@@ -248,6 +250,39 @@ it("backs up registered projects outside home, keeps auth state, strips environm
     ),
   ).toContain("Second");
   expect(await projectRecords(target)).toHaveLength(1);
+});
+
+it("keeps enhancement history opt-in and restores older backup manifests", async () => {
+  const history = JSON.stringify({ schema_version: 1, enabled: true, entries: [] });
+  await put(join(home, "ai-history-" + projectId + ".json"), history);
+  const historyPath = "projects/" + projectId + "/enhancement-history.json";
+  const ordinary = (await collectBackup(home, { type: "full" }, "0.4.0")).archive();
+  expect(inspectBackup(ordinary).files.has(historyPath)).toBe(false);
+  const withHistory = (await collectBackup(home, {
+    type: "full", includeEnhancementHistory: true,
+  }, "0.4.0")).archive();
+  expect(Buffer.from(inspectBackup(withHistory).files.get(historyPath)!).toString()).toBe(history);
+
+  const v1Entries = unzipSync(ordinary);
+  const manifest = inspectBackup(ordinary).manifest;
+  const oldOmission = "projects/" + projectId + "/private-note.md";
+  delete v1Entries[oldOmission];
+  v1Entries["manifest.json"] = Buffer.from(JSON.stringify({
+    ...manifest,
+    schema_version: 1,
+    compatibility: "anything2context-backup/1",
+    includes_private: false,
+    files: manifest.files.filter(({ path }) => path !== oldOmission),
+  }));
+  const v1 = zipSync(v1Entries, { level: 0 });
+  expect(inspectBackup(v1).manifest.schema_version).toBe(1);
+  const target = join(root, "legacy-target");
+  const protectedPath = join(target, "local.md");
+  await put(protectedPath, context("global", "Omitted legacy file", "local", "private"));
+  const options = { mode: "replace", destinations: { [projectId]: destination } } as const;
+  const preview = await previewRestore(target, v1, options);
+  expect(preview.files.some(({ name }) => name === "global/local.md")).toBe(false);
+  expect(await readFile(protectedPath, "utf8")).toContain("Omitted legacy file");
 });
 
 it("reports unavailable projects and requires explicit consent for a partial backup", async () => {
@@ -407,7 +442,7 @@ it("checks ZIP scope, archive contents and link-free destinations before writing
   expect(() =>
     inspectBackup(
       zipSync(
-        { "manifest.json": Buffer.from('{"schema_version":2}') },
+        { "manifest.json": Buffer.from('{"schema_version":3}') },
         { level: 0 },
       ),
     ),
@@ -469,7 +504,7 @@ it("previews full-installation merge and replaces only the reviewed portable fil
     code: "ENOENT",
   });
   expect(await readFile(original, "utf8")).toContain("Incoming global");
-  expect(await readFile(privateDoc, "utf8")).toContain("Local private");
+  await expect(readFile(privateDoc, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFile(unmanaged, "utf8")).toBe('{"arbitrary":true}');
 });
 
@@ -523,6 +558,8 @@ it("restores a Contextant v1 backup into the A2C paths and accepts legacy resour
   const manifest = JSON.parse(Buffer.from(files[name]!).toString("utf8"));
   expect(manifest.format).toBe("anything2context-backup");
   manifest.format = "contextant-backup";
+  manifest.schema_version = 1;
+  manifest.includes_private = true;
   manifest.compatibility = "contextant-backup/1";
   files[name] = Buffer.from(JSON.stringify(manifest));
   const legacy = zipSync(files, { level: 0 });

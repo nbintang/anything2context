@@ -1,4 +1,29 @@
 export interface ExtensionLabels {
+  aiAccept: string;
+  aiAsk: string;
+  aiCustom: string;
+  aiDiscard: string;
+  aiFollowUp: string;
+  aiPlaceholder: string;
+  aiRetry: string;
+  aiSend: string;
+  aiStop: string;
+  aiWriting: string;
+  deleteEmbed: string;
+  embed: string;
+  embedAudio: string;
+  embedAudioPlaceholder: string;
+  embedHint: string;
+  embedOptions: string;
+  embedPlaceholderHint: string;
+  embedUrlPlaceholder: string;
+  embedVideo: string;
+  embedVideoPlaceholder: string;
+  embedYouTube: string;
+  embedYouTubePlaceholder: string;
+  invalidEmbedUrl: string;
+  invalidYouTubeUrl: string;
+  replaceLink: string;
   addColumn: string;
   addColumnLeft: string;
   addColumnRight: string;
@@ -84,6 +109,31 @@ export interface ExtensionLabels {
 export type ExtensionLabelKey = keyof ExtensionLabels;
 
 export const DEFAULT_EXTENSION_LABELS: ExtensionLabels = {
+  aiAccept: "Accept",
+  aiAsk: "Ask AI",
+  aiCustom: "Write a prompt…",
+  aiDiscard: "Discard",
+  aiFollowUp: "Revise the reply…",
+  aiPlaceholder: "Tell AI what to write…",
+  aiRetry: "Try again",
+  aiSend: "Send prompt",
+  aiStop: "Stop",
+  aiWriting: "Writing…",
+  deleteEmbed: "Delete embed",
+  embed: "Embed",
+  embedAudio: "Audio",
+  embedAudioPlaceholder: "Add audio",
+  embedHint: "Paste a direct media URL or YouTube link.",
+  embedOptions: "Embed options",
+  embedPlaceholderHint: "Choose media and paste its URL",
+  embedUrlPlaceholder: "https://…",
+  embedVideo: "Video",
+  embedVideoPlaceholder: "Add a video",
+  embedYouTube: "YouTube",
+  embedYouTubePlaceholder: "Add a YouTube video",
+  invalidEmbedUrl: "Enter a valid HTTPS URL.",
+  invalidYouTubeUrl: "Enter a valid YouTube URL.",
+  replaceLink: "Replace link",
   addColumn: "Add column",
   addColumnLeft: "Insert column left",
   addColumnRight: "Insert column right",

@@ -1,10 +1,8 @@
 import { parseYaml } from "@/configuration/yaml";
 import { frontmatterOpening } from "@/context/document/parse-context";
 
-export function isPrivateMarkdown(
-  source: string,
-  defaultPrivate = false,
-): boolean {
+// Historical backup manifests and third-party registry sources use the old field.
+export function legacyPrivateMarkdown(source: string, defaultPrivate = false) {
   const opening = frontmatterOpening.exec(source);
   if (!opening) return defaultPrivate;
   const header = source.slice(opening[0].length);
