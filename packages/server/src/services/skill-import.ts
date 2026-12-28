@@ -7,6 +7,9 @@ import {
   folderSkillCandidates,
   githubSkillCandidates,
   previewManagedImport,
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
   type agentSourceLibrary,
   type registryPackagePreview,
   type ImportDecision,
@@ -88,7 +91,7 @@ export function createSkillImportService(
       current = {
         id,
         expires: Date.now() + 10 * 60_000,
-        candidates: selection ? [] : candidates,
+        candidates,
         folder,
         selection,
       };
@@ -158,6 +161,24 @@ export function createSkillImportService(
       importBusy = false;
     }
   }
-  return { preview, apply, discardPreview };
+  function resource(
+    id: string,
+    candidateId: string,
+    request: SkillFileRequest,
+  ) {
+    selectedResource(request);
+    if (!current || current.id !== id || current.expires <= Date.now())
+      throw new ContextStoreError(
+        412,
+        "Import preview expired. Review the packages again.",
+      );
+    const candidate = current.candidates.find(
+      (entry) => entry.id === candidateId,
+    );
+    if (!candidate)
+      throw new ContextStoreError(404, "Import candidate not found.");
+    return packageFileResult(candidate.resources, request);
+  }
+  return { preview, apply, discardPreview, resource };
 }
 export type SkillImportService = ReturnType<typeof createSkillImportService>;

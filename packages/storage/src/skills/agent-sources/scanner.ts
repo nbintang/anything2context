@@ -6,6 +6,12 @@ import {
 import { ContextStoreError } from "@/filesystem/errors";
 import { isMarkdownDiscoveryDirectory } from "@/filesystem/file-operations";
 import { safePath } from "@/filesystem/paths";
+import {
+  legacyPreview,
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+} from "@/skills/file-preview";
 import { detectAgents } from "@/skills/agent-sources/detection";
 import {
   diagnostic,
@@ -30,7 +36,7 @@ import {
   managedRelative,
   managedRoot,
 } from "@/skills/managed/paths";
-import { skillText, validateManagedPackage } from "@/skills/managed/validation";
+import { validateManagedPackage } from "@/skills/managed/validation";
 import {
   readPackageResources,
   resourceRevision,
@@ -141,12 +147,14 @@ export function agentSourceLibrary(
     location: Location,
     budget: { bytes: number; files: number },
     metadataOnly = false,
+    preview?: ReturnType<typeof selectedResource>,
   ) {
     return readPackageResources(
       source.canonicalPath,
       location.relativePath,
       budget,
       { metadataOnly },
+      preview,
     ).catch((error: Error) => {
       if (error instanceof ContextStoreError) throw error;
       throw managedError(
@@ -488,22 +496,23 @@ export function agentSourceLibrary(
   }
 
   async function preview(id: string, file: string) {
-    managedRelative(file);
-    const { location, source } = (await authorized([id]))[0]!;
-    const resources = await load(source, location, { files: 0, bytes: 0 });
-    const entry = resources.files.find((item) => item.path === file);
-    const validation = validateManagedPackage(location.name, resources);
-    return {
-      files: resources.files.map((item) => item.path),
-      directories: resources.directories,
-      text:
-        entry && !skillResourceHasSecret(entry.bytes)
-          ? skillText(entry)
-          : undefined,
-      bytes: entry?.bytes.length,
-      issues: validation.issues.map((issue) => issue.message),
-    };
+    return legacyPreview(await resource(id, { file }));
   }
 
-  return { scan, change, preview, candidates };
+  async function resource(id: string, request: SkillFileRequest) {
+    const file = request.file;
+    managedRelative(file);
+    const selected = selectedResource(request);
+    const { location, source } = (await authorized([id]))[0]!;
+    const resources = await load(
+      source,
+      location,
+      { files: 0, bytes: 0 },
+      false,
+      selected,
+    );
+    return packageFileResult(resources, request);
+  }
+
+  return { scan, change, preview, resource, candidates };
 }

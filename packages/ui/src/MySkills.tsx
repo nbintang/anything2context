@@ -1,3 +1,4 @@
+import { SkillPackageBrowser } from "@/SkillPackageBrowser";
 import type { RefObject } from "react";
 import { VirtualSkillList } from "@/VirtualSkillList";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,7 +44,12 @@ import {
 import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Item, ItemContent } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+} from "@/components/ui/item";
 import { cn } from "@/lib/utils";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -51,6 +58,7 @@ import {
   type ManagedOperation,
 } from "@/ManagedSkillDialogs";
 import { ManagedSkillImport } from "@/ManagedSkillImport";
+import { skillSourceLabel } from "@/skill-source-label";
 import {
   json,
   managedApi,
@@ -97,10 +105,10 @@ export function MySkills({
   const [preview, setPreview] = useState<SkillRow>();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [origin, setOrigin] = useState("");
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState("name");
   const [view, setView] = useState(() => preference("my-skills-view", "list"));
+  const grid = view === "grid";
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [action, setAction] = useState<{
     operation: ManagedOperation;
@@ -132,10 +140,6 @@ export function MySkills({
     trashOpen ? managedApi("/trash") : undefined,
     refresh,
   );
-  const previewData = useResource<{ text: string }>(
-    preview ? managedApi("/configured-preview", { id: preview.id }) : undefined,
-    refresh,
-  );
   const managed = inventory.data ?? [];
   const rows = [...managed, ...(projectInventory.data?.rows ?? [])];
   const loaded =
@@ -146,7 +150,6 @@ export function MySkills({
   const filterScope = hasProjects && hasGlobal ? scope : "all";
   const originOf = (row: Pick<SkillRow, "origin">) =>
     row.origin?.type ?? "local";
-  const origins = [...new Set(rows.map(originOf))].sort();
   const categories = [
     ...new Set(rows.flatMap((row) => (row.category ? [row.category] : []))),
   ].sort();
@@ -156,7 +159,6 @@ export function MySkills({
     (row) =>
       (filterScope === "all" ||
         (filterScope === "project" ? row.projectId : !row.projectId)) &&
-      (!origin || origin === originOf(row)) &&
       (!category || row.category === category) &&
       (!tag || row.tags?.includes(tag)) &&
       (!phrase ||
@@ -277,7 +279,7 @@ export function MySkills({
 
   return (
     <section
-      className="flex flex-col gap-5"
+      className="@container flex flex-col gap-5"
       aria-labelledby="my-skills-heading"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -403,7 +405,6 @@ export function MySkills({
         )}
         {(
           [
-            [origins, "Origin", origin, setOrigin],
             [categories, "Category", category, setCategory],
             [tags, "Tag", tag, setTag],
           ] as const
@@ -503,8 +504,11 @@ export function MySkills({
       )}
       {loaded ? (
         <>
-          {(!!selectable.length || !!chosen.length) && (
-            <div className="flex flex-wrap items-center gap-3 text-sm">
+          {(!!rows.length || !!chosen.length) && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <p className="mr-auto tabular-nums text-muted-foreground">
+                Showing {visible.length} of {rows.length} skills
+              </p>
               {!!selectable.length && (
                 <label className="flex items-center gap-2">
                   <Checkbox
@@ -562,66 +566,110 @@ export function MySkills({
                 projectInventory.data?.rows[0]?.snapshot,
                 search,
                 scope,
-                origin,
                 category,
                 tag,
                 sort,
               ])}
               skills={visible}
-              grid={view === "grid"}
+              grid={grid}
               label="My Skills inventory"
               renderSkill={(row) => (
-                <ResourceMenu kind="skillInventory" name={row.name} handlers={rowActions(row)}>
-                  {(actions, trigger) => <Item {...actions}
-                  variant={view === "grid" ? "outline" : "default"}
-                  className={cn(
-                    "flex-nowrap items-start gap-3",
-                    view === "grid" && "h-full",
-                  )}
+                <ResourceMenu
+                  kind="skillInventory"
+                  name={row.name}
+                  handlers={rowActions(row)}
                 >
-                  {!row.projectId && !row.external && (
-                    <Checkbox
-                      aria-label={"Select " + row.name}
-                      checked={selected.has(row.id)}
-                      onCheckedChange={(checked) => select([row.id], checked)}
-                    />
-                  )}
-                  <ItemContent className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="h-auto min-w-0 justify-start p-0 text-left whitespace-normal wrap-anywhere"
-                        onClick={() => openRow(row)}
+                  {(actions, trigger) => (
+                    <Item
+                      {...actions}
+                      variant="outline"
+                      className={cn(
+                        "grid h-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 rounded-xl bg-card p-4 focus-within:border-ring/50 hover:border-ring/50",
+                        grid
+                          ? "grid-rows-[1fr_auto] sm:p-5"
+                          : "@2xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_auto] @2xl:items-center @2xl:gap-x-6 @2xl:px-5",
+                      )}
+                    >
+                      <ItemContent className="min-w-0 items-start gap-2">
+                        <Button
+                          variant="link"
+                          className="h-auto min-h-7 max-w-full justify-start p-0 text-left whitespace-normal wrap-anywhere"
+                          onClick={() => openRow(row)}
+                        >
+                          <span className="text-base font-semibold leading-snug text-card-foreground">
+                            {row.name}
+                          </span>
+                        </Button>
+                        {row.description && (
+                          <ItemDescription
+                            className={cn(
+                              "max-w-prose wrap-anywhere",
+                              grid && "line-clamp-3",
+                            )}
+                          >
+                            {row.description}
+                          </ItemDescription>
+                        )}
+                      </ItemContent>
+                      <div
+                        className={cn(
+                          "col-span-full row-start-2 flex min-w-0 flex-col gap-2 text-xs text-muted-foreground",
+                          grid
+                            ? "border-t pt-3"
+                            : "@2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1",
+                        )}
                       >
-                        {row.name}
-                      </Button>
-                    </div>
-                    {row.description && (
-                      <p className="line-clamp-2 text-sm text-muted-foreground">
-                        {row.description}
-                      </p>
-                    )}
-                    <p className="break-all text-xs text-muted-foreground">
-                      {[
-                        row.projectName ?? row.origin?.source ?? originOf(row),
-                        row.external ? "Read-only" : undefined,
-                        row.projectId ? row.origin?.source : undefined,
-                        row.category,
-                        row.fileCount === undefined
-                          ? undefined
-                          : row.fileCount +
-                            (row.fileCount === 1 ? " file" : " files"),
-                        typeof row.version === "string"
-                          ? row.version
-                          : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </ItemContent>
-                  {trigger}
-                </Item>}
+                        <div className="flex flex-wrap items-center gap-1.5 wrap-anywhere">
+                          <span>{row.projectName ?? row.origin?.source ?? originOf(row)}</span>
+                          {row.projectId && row.origin?.source && (
+                            <Badge variant="outline" title={row.origin.source}>{skillSourceLabel(row.origin.source)}</Badge>
+                          )}
+                        </div>
+                        {(row.category ||
+                          row.external ||
+                          row.fileCount !== undefined ||
+                          typeof row.version === "string") && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 wrap-anywhere">
+                            {row.category && (
+                              <Badge
+                                variant="secondary"
+                                className="h-auto min-w-0 max-w-full whitespace-normal"
+                              >
+                                {row.category}
+                              </Badge>
+                            )}
+                            {row.external && (
+                              <Badge variant="outline">Read-only</Badge>
+                            )}
+                            {row.fileCount !== undefined && (
+                              <span>
+                                {row.fileCount}{" "}
+                                {row.fileCount === 1 ? "file" : "files"}
+                              </span>
+                            )}
+                            {typeof row.version === "string" && (
+                              <span className="min-w-0">{row.version}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <ItemActions
+                        className={cn(
+                          "col-start-2 row-start-1 gap-3",
+                          !grid && "@2xl:col-start-3",
+                        )}
+                      >
+                        {!row.projectId && !row.external && (
+                          <Checkbox
+                            aria-label={"Select " + row.name}
+                            checked={selected.has(row.id)}
+                            onCheckedChange={(checked) => select([row.id], checked)}
+                          />
+                        )}
+                        {trigger}
+                      </ItemActions>
+                    </Item>
+                  )}
                 </ResourceMenu>
               )}
             />
@@ -639,9 +687,6 @@ export function MySkills({
               </EmptyHeader>
             </Empty>
           )}
-          <p className="text-xs tabular-nums text-muted-foreground">
-            Showing {visible.length} of {rows.length} skills
-          </p>
         </>
       ) : (
         !inventory.error && (
@@ -655,27 +700,17 @@ export function MySkills({
             if (!open) setPreview(undefined);
           }}
         >
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-3xl">
             <DialogHeader>
               <DialogTitle>{preview.name}</DialogTitle>
               <DialogDescription>
                 Configured source · Read-only
               </DialogDescription>
             </DialogHeader>
-            {previewData.error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{previewData.error}</AlertDescription>
-              </Alert>
-            ) : previewData.data ? (
-              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words text-sm">
-                {previewData.data.text}
-              </pre>
-            ) : (
-              <Skeleton
-                className="h-24 w-full"
-                aria-label="Loading skill preview"
-              />
-            )}
+            <SkillPackageBrowser
+              key={preview.id}
+              urlFor={(file) => managedApi("/configured-preview", { id: preview.id, file, view: "resource" })}
+            />
           </DialogContent>
         </Dialog>
       )}

@@ -5,6 +5,7 @@ import {
   registryPackagePreview,
 } from "@anything2context/storage";
 import { bad } from "@/routes/managed-skills/validation";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 export function registerDiscover(
   api: Hono,
   home: string,
@@ -32,6 +33,10 @@ export function registerDiscover(
     const { id, commit, file = "SKILL.md" } = c.req.query();
     if (!id || !commit || file.length > 512)
       bad("Invalid catalog package reference.");
-    return c.json(await registryPackage.preview({ id, commit }, file));
+    return skillFileResponse(
+      c,
+      await registryPackage.preview({ id, commit }, skillFileRequest(c)),
+      true,
+    );
   });
 }

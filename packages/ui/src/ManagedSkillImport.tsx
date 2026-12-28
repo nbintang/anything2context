@@ -1,5 +1,6 @@
 import { SkillFolderBrowser } from "@/SkillFolderBrowser";
 import type { RegistrySelection } from "@anything2context/core";
+import type { SkillPackagePreview } from "@anything2context/core/file-preview";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,8 @@ import {
 import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { contextRequest } from "@/context-api";
-import { api, json, managedApi } from "@/workspace";
+import { FilePreview } from "@/FilePreview";
+import { api, json, managedApi, useResource } from "@/workspace";
 
 interface ImportRow {
   id: string;
@@ -56,6 +58,28 @@ type ImportPreview = { id: string; token: string; rows: ImportRow[] };
 
 type Decision = { id: string; action: string; name?: string };
 type Source = "zip" | "folder" | "github";
+
+function ImportFileChanges({ id, row }: { id: string; row: ImportRow }) {
+  const [file, setFile] = useState<string>();
+  const url = file === undefined ? undefined : managedApi("/import/resource", { id, candidate: row.id, file });
+  const { data, error } = useResource<SkillPackagePreview>(url, 0);
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ul className="max-h-36 overflow-auto font-mono text-xs">
+        {row.files.map(({ path, change }) => (
+          <li className="break-all" key={path}>
+            {change === "removed" ? `${change} · ${path}` : (
+              <Button className="h-auto justify-start whitespace-normal text-left" variant={file === path ? "secondary" : "ghost"} size="xs" aria-pressed={file === path} onClick={() => setFile(file === path ? undefined : path)}>
+                {change} · {path}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {url && <FilePreview url={url} data={data?.resource} error={error} loading={!data && !error} />}
+    </div>
+  );
+}
 
 export function ManagedSkillImport({
   close,
@@ -307,13 +331,7 @@ export function ManagedSkillImport({
                           Package files
                         </CollapsibleTrigger>
                         <CollapsibleContent>
-                          <ul className="max-h-36 overflow-auto font-mono text-xs">
-                            {row.files.map((file) => (
-                              <li className="break-all" key={file.path}>
-                                {file.change} · {file.path}
-                              </li>
-                            ))}
-                          </ul>
+                          <ImportFileChanges id={preview.id} row={row} />
                         </CollapsibleContent>
                       </Collapsible>
                     </CardContent>

@@ -100,6 +100,25 @@ test("My Skills manages a local package through export and Trash", async ({
       .fill("Review changes");
     await page.getByRole("button", { name: "Create Skill" }).click();
     await expect(page.getByText("Review changes")).toBeVisible();
+    const globalReview = page.getByRole("button", { name: "review", exact: true });
+    const scope = page.getByRole("combobox", { name: "Skill scope" });
+    await expect(scope.getByText("All scopes", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Origin filter" }),
+    ).toHaveCount(0);
+    await scope.click();
+    await page.getByRole("option", { name: "Global", exact: true }).click();
+    await expect(globalReview).toBeVisible();
+    await expect(projectReview).toHaveCount(0);
+    await scope.click();
+    await page.getByRole("option", { name: "Project", exact: true }).click();
+    await expect(projectReview).toBeVisible();
+    await expect(otherReview).toBeVisible();
+    await expect(globalReview).toHaveCount(0);
+    await scope.click();
+    await page.getByRole("option", { name: "All scopes", exact: true }).click();
+    await expect(globalReview).toBeVisible();
+    await expect(projectReview).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Favorites", exact: true }),
     ).toHaveCount(0);
@@ -109,8 +128,32 @@ test("My Skills manages a local package through export and Trash", async ({
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Validate Managed" })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Status filter" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Grid view" }).click();
-    await page.getByRole("checkbox", { name: "Select review" }).check();
+    const inventory = page.getByRole("list", { name: "My Skills inventory" });
+    const gridView = page.getByRole("button", { name: "Grid view" });
+    const listView = page.getByRole("button", { name: "List view" });
+    const selectReview = inventory.getByRole("checkbox", {
+      name: "Select review",
+    });
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gridView.click();
+    await expect
+      .poll(async () => (await projectReview.boundingBox())!.x)
+      .toBeGreaterThan((await otherReview.boundingBox())!.x);
+    await selectReview.check();
+    await listView.click();
+    await expect(selectReview).toBeChecked();
+    await expect
+      .poll(async () => (await projectReview.boundingBox())!.x)
+      .toBe((await otherReview.boundingBox())!.x);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gridView.click();
+    await expect
+      .poll(async () => (await projectReview.boundingBox())!.x)
+      .toBe((await otherReview.boundingBox())!.x);
+    await expect(inventory.getByText("Project review skill")).toBeVisible();
+    await expect(selectReview).toBeChecked();
+    await page.setViewportSize(viewport);
     await page.getByRole("button", { name: "Export Selected" }).click();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export ZIP" }).click();
@@ -226,6 +269,7 @@ test("My Skills manages a local package through export and Trash", async ({
     await expect(
       page.getByRole("dialog").getByText("Configured source · Read-only"),
     ).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Show Raw Markdown" }).click();
     await expect(
       page.getByRole("dialog").getByText(/description: External reference/),
     ).toBeVisible();

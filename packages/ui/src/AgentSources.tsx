@@ -7,6 +7,7 @@ import {
 } from "react";
 import { ChevronDown, Grid2X2, List, RefreshCw, Search, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -84,13 +85,14 @@ export type AgentInventory = {
 };
 
 const sourceLabels = new Map([
-  ["Shared Agent Skills", "Shared"],
+  ["Shared Agent Skills", "Agents"],
+  ["Claude Code skills", "Claude"],
   ["GitHub Copilot CLI skills", "Copilot CLI"],
 ]);
 const preferredSources = [
-  "Shared",
+  "Agents",
   "Codex CLI",
-  "Claude Code",
+  "Claude",
   "Cursor",
   "Gemini CLI",
   "Copilot CLI",
@@ -449,6 +451,7 @@ export function AgentSources({
                 items={sourceOptions.map(({ id, label, count }) => ({
                   value: id,
                   label: `${label} (${count})`,
+                  badge: label === "Agents" || label === "Claude",
                 }))}
               />
               <Button
@@ -473,9 +476,11 @@ export function AgentSources({
                       className="w-full min-w-0 justify-between px-2 aria-pressed:bg-primary/10"
                       onClick={() => setSource(id)}
                     >
-                      <span className="truncate" title={label}>
-                        {label}
-                      </span>
+                      {label === "Agents" || label === "Claude" ? (
+                        <Badge variant="outline">{label}</Badge>
+                      ) : (
+                        <span className="truncate" title={label}>{label}</span>
+                      )}
                       <span className="font-mono text-xs tabular-nums text-muted-foreground">
                         {count}
                       </span>

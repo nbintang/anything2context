@@ -1,6 +1,5 @@
 import { SkillFolderBrowser } from "@/SkillFolderBrowser";
 import { useState } from "react";
-import { splitSkillMarkdown } from "@anything2context/core/skills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -15,7 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 import {
   InputGroup,
   InputGroupAddon,
@@ -24,10 +22,9 @@ import {
 } from "@/components/ui/input-group";
 import { SkillFilterSelect } from "@/SkillFilterSelect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FullEditor } from "@/components/templates/full-editor";
 import { contextRequest } from "@/context-api";
-import { SkillFiles } from "@/SkillEditor";
-import { api, json, managedApi, useResource } from "@/workspace";
+import { SkillPackageBrowser } from "@/SkillPackageBrowser";
+import { api, json, managedApi } from "@/workspace";
 import type {
   AgentInventory,
   DetectedPackage,
@@ -317,16 +314,6 @@ export function AgentPackagePreview({
   review?: () => void;
   view?: () => void;
 }) {
-  const [file, setFile] = useState("SKILL.md");
-  const preview = useResource<{
-    text?: string;
-    files: string[];
-    directories: string[];
-    bytes?: number;
-  }>(managedApi("/agent-sources/package", { id: item.id, file }), 0, true);
-  const data = preview.data;
-  const [raw, setRaw] = useState(false);
-  const markdown = data?.text !== undefined && /\.md$/i.test(file);
   return (
     <Dialog
       open
@@ -353,61 +340,9 @@ export function AgentPackagePreview({
             </p>
           </TabsContent>
           <TabsContent value="files">
-            {preview.error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{preview.error}</AlertDescription>
-              </Alert>
-            ) : data ? (
-              <div className="grid min-w-0 gap-3 pt-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                <div className="max-h-80 overflow-auto">
-                  <SkillFiles
-                    files={data.files}
-                    directories={data.directories}
-                    current={file}
-                    open={setFile}
-                  />
-                </div>
-                <div className="flex min-w-0 flex-col gap-2">
-                  {markdown && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="self-start"
-                      onClick={() => setRaw(!raw)}
-                    >
-                      {raw ? "Render Markdown" : "Show Raw Markdown"}
-                    </Button>
-                  )}
-                  <div className="max-h-96 overflow-auto rounded-md border">
-                    {markdown && !raw ? (
-                      <FullEditor
-                        key={file}
-                        readOnly
-                        localDocument
-                        variant="subtle"
-                        contentType="markdown"
-                        content={
-                          file === "SKILL.md"
-                            ? splitSkillMarkdown(data.text!).body
-                            : data.text
-                        }
-                      />
-                    ) : (
-                      <pre className="whitespace-pre-wrap break-all p-3 text-xs">
-                        {data.text ??
-                          (data.bytes === undefined
-                            ? "File unavailable."
-                            : `Text preview unavailable · ${data.bytes.toLocaleString()} bytes`)}
-                      </pre>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p role="status" className="flex items-center gap-2 pt-3 text-sm">
-                <Spinner aria-hidden="true" /> Loading package…
-              </p>
-            )}
+            <SkillPackageBrowser
+              urlFor={(file) => managedApi("/agent-sources/package", { id: item.id, file, view: "resource" })}
+            />
           </TabsContent>
           <TabsContent value="source">
             <p className="break-all pt-3 font-mono text-xs">{item.path}</p>

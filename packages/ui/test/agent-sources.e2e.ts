@@ -162,7 +162,9 @@ test("discovers, previews, and imports selected agent packages with a reviewed w
       sourceNav.getByRole("combobox", { name: "Sources" }),
     ).toBeVisible();
     await sourceNav.getByRole("combobox", { name: "Sources" }).click();
-    await page.getByRole("option", { name: /^Shared/ }).click();
+    const agentsOption = page.getByRole("option", { name: /^Agents/ });
+    await expect(agentsOption.locator('[data-slot="badge"]')).toHaveText(/^Agents/);
+    await agentsOption.click();
     await expect(
       list.getByRole("button", { name: "audit", exact: true }),
     ).toBeVisible();

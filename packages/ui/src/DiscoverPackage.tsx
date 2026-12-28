@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { RegistrySearchRow } from "@anything2context/core";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,10 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SkillFiles } from "@/SkillEditor";
-import { managedApi, useResource } from "@/workspace";
+import { SkillPackageBrowser } from "@/SkillPackageBrowser";
+import { managedApi } from "@/workspace";
 
 export function DiscoverPackage({
   entry,
@@ -29,26 +27,8 @@ export function DiscoverPackage({
   review: () => void;
   view: (name: string) => void;
 }) {
-  const [file, setFile] = useState("SKILL.md");
   const [loadFiles, setLoadFiles] = useState(false);
-  const [retry, setRetry] = useState(0);
   const { source } = entry;
-  const preview = useResource<{
-    files: string[];
-    directories: string[];
-    text?: string;
-    bytes?: number;
-  }>(
-    loadFiles
-      ? managedApi("/discover/package", {
-          id: entry.id,
-          commit: source.commit,
-          file,
-        })
-      : undefined,
-    retry,
-  );
-  const data = preview.data;
   const packageLink =
     source.repositoryUrl +
     "/tree/" +
@@ -115,47 +95,10 @@ export function DiscoverPackage({
                   Load Package Files
                 </Button>
               </div>
-            ) : preview.error ? (
-              <>
-                <Alert variant="destructive">
-                  <AlertDescription>{preview.error}</AlertDescription>
-                </Alert>
-                <Button
-                  variant="outline"
-                  className="self-start"
-                  onClick={() => setRetry(retry + 1)}
-                >
-                  Retry Preview
-                </Button>
-              </>
-            ) : data ? (
-              <>
-                <div className="grid min-w-0 gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-                  <div className="max-h-72 overflow-auto">
-                    <SkillFiles
-                      files={data.files}
-                      directories={data.directories}
-                      current={file}
-                      open={setFile}
-                    />
-                  </div>
-                  <pre
-                    className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs"
-                    aria-label={file + " contents"}
-                  >
-                    {data.text ??
-                      (data.bytes === undefined
-                        ? "File unavailable."
-                        : "Text preview unavailable · " +
-                          data.bytes.toLocaleString() +
-                          " bytes")}
-                  </pre>
-                </div>
-              </>
             ) : (
-              <p role="status" className="flex items-center gap-2">
-                <Spinner /> Loading package files…
-              </p>
+              <SkillPackageBrowser
+                urlFor={(file) => managedApi("/discover/package", { id: entry.id, commit: source.commit, file, view: "resource" })}
+              />
             )}
           </TabsContent>
           <TabsContent value="source" className="flex flex-col gap-3 pt-3">

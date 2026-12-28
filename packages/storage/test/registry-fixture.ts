@@ -10,7 +10,8 @@ import {
 export const fixtureCommit = "a".repeat(40);
 export const fixtureTime = "2026-01-05T08:00:00.000Z";
 export const fixtureManifest =
-  "---\nname: frontend-design\ndescription: Design React interfaces\nlicense: MIT\n---\n\n# Frontend notes\n\n<script>window.fixtureExecuted = true</script>\n";
+  "---\nname: frontend-design\ndescription: Design React interfaces\nlicense: MIT\n---\n\n# Frontend notes\n\n<script>window.fixtureExecuted = true</script>\n\n" +
+  '<div data-type="embed" data-node="iframe" data-uri="https://example.com"></div>\n';
 export const fixtureArchive = zipSync({
   "owner-skills-aabb/skills/frontend-design/SKILL.md": new TextEncoder().encode(
     fixtureManifest,

@@ -1,5 +1,14 @@
 export { agentSourceLibrary } from "@/skills/agent-sources/index";
 export {
+  legacyPreview,
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+  type SkillFileResult,
+} from "@/skills/file-preview";
+export { previewProjectSkillFile } from "@/skills/project/editor";
+export { previewMySkillFile } from "@/skills/managed/editor";
+export {
   globalSkillDirectory,
   globalSkillManifests,
 } from "@/skills/configured-source";

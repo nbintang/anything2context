@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { contextRequest } from "@/context-api";
 import { api, json } from "@/workspace";
+import { skillSourceLabel, skillSourceOption } from "@/skill-source-label";
+import { SkillFilterSelect } from "@/SkillFilterSelect";
 
 type Mode = "single" | "merge" | "skip";
 type Selection = "all" | "sources" | "packages";
@@ -116,6 +118,7 @@ export function ProjectSkillSources({ id, saved }: { id: string; saved: () => vo
             {inventory.sources.length === 0 && <p className="text-sm text-muted-foreground">No skill sources found in this project.</p>}
             <ul className="grid gap-2 sm:grid-cols-2">
               {inventory.sources.map(source => {
+                const label = skillSourceLabel(source.path);
                 const found = inventory.skills.filter(skill => skill.source === source.path);
                 const selected = inventory.policy?.mode !== "skip" &&
                   (inventory.policy?.sources?.includes(source.path) ??
@@ -123,7 +126,7 @@ export function ProjectSkillSources({ id, saved }: { id: string; saved: () => vo
                 return (
                   <li key={source.path} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-sm">{source.agent}</strong>
+                      <Badge variant="outline">{label === source.path ? source.agent : label}</Badge>
                       {selected && <Badge variant="secondary">Selected</Badge>}
                     </div>
                     <code className="break-all text-xs">{source.path}</code>
@@ -148,10 +151,16 @@ export function ProjectSkillSources({ id, saved }: { id: string; saved: () => vo
                 <>
                   <Field>
                     <FieldLabel htmlFor="skill-source">Skill source</FieldLabel>
-                    <NativeSelect id="skill-source" value={sources[0] ?? ""} disabled={busy} onChange={event => setSources(event.target.value ? [event.target.value] : [])}>
-                      <NativeSelectOption value="">Choose a source</NativeSelectOption>
-                      {inventory.sources.filter(source => !source.error).map(source => <NativeSelectOption key={source.path} value={source.path}>{source.path}</NativeSelectOption>)}
-                    </NativeSelect>
+                    <SkillFilterSelect
+                      id="skill-source"
+                      value={sources[0] ?? ""}
+                      disabled={busy}
+                      onChange={(value) => setSources(value ? [value] : [])}
+                      items={[
+                        { value: "", label: "Choose a source" },
+                        ...inventory.sources.filter((source) => !source.error).map(({ path }) => skillSourceOption(path)),
+                      ]}
+                    />
                   </Field>
                   <Field orientation="horizontal">
                     <Checkbox id="skill-consolidate" checked={consolidate} disabled={busy} onCheckedChange={setConsolidate} />
@@ -174,7 +183,7 @@ export function ProjectSkillSources({ id, saved }: { id: string; saved: () => vo
                     <FieldGroup>{inventory.sources.filter(source => !source.error).map(source => (
                       <Field key={source.path} orientation="horizontal">
                         <Checkbox id={"source-" + source.path} checked={sources.includes(source.path)} disabled={busy} onCheckedChange={checked => setSources(values => toggle(source.path, checked, values))} />
-                        <FieldLabel htmlFor={"source-" + source.path}>{source.path}</FieldLabel>
+                        <FieldLabel htmlFor={"source-" + source.path}><Badge variant="outline">{skillSourceLabel(source.path)}</Badge></FieldLabel>
                       </Field>
                     ))}</FieldGroup>
                   </FieldSet>}

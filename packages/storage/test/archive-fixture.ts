@@ -9,10 +9,15 @@ export function archiveText(bytes: Uint8Array): Record<string, string> {
   );
 }
 
-export function archiveBytes(files: Record<string, string>): Uint8Array {
+export function archiveBytes(
+  files: Record<string, string | Uint8Array>,
+): Uint8Array {
   return zipSync(
     Object.fromEntries(
-      Object.entries(files).map(([name, content]) => [name, strToU8(content)]),
+      Object.entries(files).map(([name, content]) => [
+        name,
+        typeof content === "string" ? strToU8(content) : content,
+      ]),
     ),
   );
 }

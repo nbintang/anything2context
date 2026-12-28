@@ -8,6 +8,7 @@
     "./context-name": "./src/context/document/context-name.ts",
     "./diff": "./src/context/diff/render-diff.ts",
     "./skills": "./src/skills/index.ts",
+    "./file-preview": "./src/skills/file-preview.ts",
     "./skill-zip": "./src/skills/archive/skill-zip.ts",
     "./github-zip": "./src/github-zip.ts"
   },

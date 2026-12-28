@@ -8,6 +8,12 @@ import {
 import { ContextStoreError } from "@/filesystem/errors";
 import { canonicalLocalPath, safePath } from "@/filesystem/paths";
 import {
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+} from "@/skills/file-preview";
+import { readPackageResources } from "@/skills/package-resources";
+import {
   globalSkillDirectory,
   globalSkillManifests,
 } from "@/skills/configured-source";
@@ -200,7 +206,12 @@ export async function inventoryConfiguredSkills(
   return rows;
 }
 
-export async function previewConfiguredSkill(home: string, id: string) {
+export async function previewConfiguredSkill(
+  home: string,
+  id: string,
+  request: SkillFileRequest,
+) {
+  const selected = selectedResource(request);
   const root = await globalSkillDirectory(home);
   if (root) {
     for (const manifest of await globalSkillManifests(root)) {
@@ -209,11 +220,14 @@ export async function previewConfiguredSkill(home: string, id: string) {
         id
       )
         continue;
-      const file = await safePath(root, manifest);
-      const stat = await lstat(file);
-      if (!stat.isFile() || stat.size > limit)
-        throw managedError("SKILL.md exceeds the preview limit.");
-      return { text: decodeMarkdown(await readFile(file)) };
+      const resources = await readPackageResources(
+        root,
+        relative(root, dirname(manifest)),
+        { files: 0, bytes: 0 },
+        { metadataOnly: false },
+        selected,
+      );
+      return packageFileResult(resources, request);
     }
   }
   throw new ContextStoreError(404, "Configured skill is missing.");

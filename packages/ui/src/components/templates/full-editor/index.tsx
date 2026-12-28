@@ -61,6 +61,7 @@ import "@/components/templates/full-editor/toolbar.css";
 
 export interface FullEditorProps {
   aiTransport?: AiTransport;
+  allowEmbeds?: boolean;
   className?: string;
   content?: Content;
   contentType?: EditorOptions["contentType"];
@@ -78,6 +79,7 @@ export interface FullEditorProps {
 
 const FullEditorInner = ({
   aiTransport,
+  allowEmbeds = true,
   className,
   content,
   contentType,
@@ -131,7 +133,7 @@ const FullEditorInner = ({
       CharacterCount,
       CodeBlock,
       Callout,
-      Embed,
+      ...(allowEmbeds ? [Embed] : []),
       ...(!readOnly ? [Emoji] : []),
       ...(!readOnly && aiTransport
         ? [

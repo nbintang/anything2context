@@ -2,6 +2,11 @@ import { readApplicationFile } from "@/filesystem/application-file";
 import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
 import { safePath } from "@/filesystem/paths";
+import {
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+} from "@/skills/file-preview";
 import { managedOrganization } from "@/skills/managed/metadata";
 import {
   managedDigest,
@@ -28,6 +33,40 @@ import { constants } from "node:fs";
 import { access, lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+export async function previewMySkillFile(
+  home: string,
+  name: string,
+  request: SkillFileRequest,
+) {
+  const selected = selectedResource(request);
+  const root = await managedRoot(home);
+  const folder = await managedPackagePath(root, name);
+  const resources = await readPackageResources(
+    root,
+    name,
+    { files: 0, bytes: 0 },
+    undefined,
+    selected,
+  );
+  const result = packageFileResult(resources, request);
+  const file = result.data.resource?.file;
+  if (file && result.data.resource?.preview.kind === "text") {
+    file.editable =
+      skillText(
+        resources.files.find((entry) => entry.path === request.file),
+      ) !== undefined &&
+      (await access(folder, constants.W_OK).then(
+        () => true,
+        () => false,
+      )) &&
+      (await access(join(folder, request.file), constants.W_OK).then(
+        () => true,
+        () => false,
+      ));
+  }
+  return result;
+}
+
 export async function readMySkill(
   home: string,
   name: string,
@@ -43,7 +82,8 @@ export async function readMySkill(
   const file = resources.files.find((item) => item.path === path);
   if (!file && path !== "SKILL.md")
     throw new ContextStoreError(404, "Package file not found.");
-  const text = skillText(file);
+  const text =
+    file && !skillResourceHasSecret(file.bytes) ? skillText(file) : undefined;
   const validation = validateManagedPackage(name, resources);
   const canManageFolders = await access(folder, constants.W_OK).then(
     () => true,
@@ -62,6 +102,7 @@ export async function readMySkill(
     file: path,
     source: "My Skills",
     absolutePath: join(folder, path),
+    resource: packageFileResult(resources, { file: path }).data.resource,
     text,
     revision: file && managedDigest(file.bytes),
     packageRevision: resourceRevision(resources),
@@ -72,9 +113,7 @@ export async function readMySkill(
     issues: validation.issues.map((entry) => entry.message),
     validation,
     files: resources.files.map((item) => item.path),
-    openableFiles: resources.files
-      .filter((item) => skillText(item) !== undefined)
-      .map((item) => item.path),
+    openableFiles: resources.files.map((item) => item.path),
     directories: resources.directories,
     metadata: await managedOrganization(home, name),
   };

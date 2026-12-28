@@ -26,7 +26,7 @@ const unsafeSegment =
 export function isExcludedArchiveSegment(segment: string): boolean {
   return (
     skipped.has(segment.toLowerCase()) ||
-    sensitive.test(segment) ||
+    (segment.toLowerCase() !== ".env.example" && sensitive.test(segment)) ||
     /^\.a2c-migration-/i.test(segment)
   );
 }

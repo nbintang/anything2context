@@ -8,6 +8,11 @@ import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
 import { exists, safePath } from "@/filesystem/paths";
 import {
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+} from "@/skills/file-preview";
+import {
   digest,
   encodeSkillText,
   invalid,
@@ -39,6 +44,31 @@ import { join, relative } from "node:path";
 
 const editableSkillFile =
   /\.(?:md|markdown|txt|json|ya?ml|toml|js|ts|py|sh|ps1|bat|css|html|xml|ini|csv|rs|go|rb)$/i;
+
+export async function previewProjectSkillFile(
+  project: string,
+  path: string,
+  request: SkillFileRequest,
+) {
+  const item = await inspectSkill(project, path, selectedResource(request));
+  const result = packageFileResult(item, request);
+  const file = result.data.resource?.file;
+  if (file && result.data.resource?.preview.kind === "text") {
+    file.editable =
+      file.size <= maxSkillTextBytes &&
+      editableSkillFile.test(request.file) &&
+      writableSource(item.source, item.state) &&
+      (await access(join(item.folder, request.file), constants.W_OK).then(
+        () => true,
+        () => false,
+      )) &&
+      (await access(item.folder, constants.W_OK).then(
+        () => true,
+        () => false,
+      ));
+  }
+  return result;
+}
 
 export async function changeProjectSkillFolder(
   project: string,
@@ -196,9 +226,10 @@ export async function readManagedSkill(
   const issues = issue ? [issue] : [];
   const diagnostics: string[] = [];
   const absolutePath = join(item.folder, filePath);
-  const text = editableSkillFile.test(filePath)
-    ? textResource(file)
-    : undefined;
+  const text =
+    editableSkillFile.test(filePath) && file && !restrictedResource(file)
+      ? textResource(file)
+      : undefined;
   const revision = file && digest(file.bytes);
   const writable =
     editableSkillFile.test(filePath) &&
@@ -238,6 +269,7 @@ export async function readManagedSkill(
     name: item.name,
     source: item.source,
     absolutePath,
+    resource: packageFileResult(item, { file: filePath }).data.resource,
     text,
     encoding: file && text !== undefined ? textEncoding(file) : undefined,
     revision,
@@ -256,12 +288,7 @@ export async function readManagedSkill(
       !diagnostics.length &&
       !item.files.some(restrictedResource),
     files: item.files.map((file) => file.path),
-    openableFiles: item.files
-      .filter(
-        (file) =>
-          editableSkillFile.test(file.path) && textResource(file) !== undefined,
-      )
-      .map((file) => file.path),
+    openableFiles: item.files.map((file) => file.path),
     directories: item.directories,
     provenance: knownOrigins(item.state.provenance?.[path]),
   };
@@ -281,6 +308,7 @@ export async function updateSkillDocument(
     const previous = textResource(file);
     if (
       !file ||
+      restrictedResource(file) ||
       !editableSkillFile.test(filePath) ||
       previous === undefined ||
       !writableSource(item.source, item.state)

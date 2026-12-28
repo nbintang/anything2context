@@ -86,7 +86,7 @@ export function VirtualSkillList<T extends { id: string }>({
     getScrollElement: () => scrollRef.current,
     scrollMargin: offset,
     getItemKey,
-    estimateSize: () => (compact ? 57 : grid ? 230 : 160),
+    estimateSize: () => (compact ? 57 : grid ? 180 : 128),
     overscan: 4,
   });
 
@@ -144,7 +144,7 @@ export function VirtualSkillList<T extends { id: string }>({
               role="presentation"
               className={cn(
                 "absolute inset-x-0 top-0 grid",
-                compact ? "gap-2 pb-1" : "gap-3 pb-3",
+                compact ? "gap-2 pb-1" : grid ? "gap-4 pb-4" : "pb-2",
                 columns === 2 && "grid-cols-2",
                 columns === 3 && "grid-cols-3",
               )}

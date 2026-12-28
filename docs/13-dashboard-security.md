@@ -8,6 +8,8 @@ Anything2Context uses a single password per installation. The dashboard password
 
 The dashboard checks the current password when you change it or disable protection. The Security tab also controls session duration, from 5 to 1,440 minutes, with an eight-hour default. Changing the duration or revoking all sessions requires signing in again. The sign-out button revokes the current session.
 
+On the sign-in and setup screens, use the eye button beside a password field to show or hide what you typed. On narrow screens, the form fits in a single column.
+
 ## Local CLI
 
 When sign-in is temporarily locked, **Forgot password?** appears below the password field. Run `a2c auth reset-password` on the host or in the container running Anything2Context. If you lack terminal access, ask the server operator to perform the reset. Reload the sign-in screen and sign in with the new password.
@@ -56,3 +58,7 @@ Anything2Context checks the direct socket address, the configured public origin,
 Each login issues a fresh random opaque cookie value. Cookies are HttpOnly, SameSite=Strict, and Secure in remote mode. State mutations from protected browser sessions require the matching Origin. Keep the local loopback listener off reverse proxies and untrusted local services. Session state, password hashes and the private state directory are excluded from Anything2Context backup and export.
 
 Backup and restore routes require the same dashboard session and Origin checks. Restore preserves destination authentication state. The backup guide covers private data choices, provider credential reconnection, and local restore snapshots. [Backup & Restore](14-backup-restore.md)
+
+## Skill file previews
+
+Skill previews and downloads use package authorization and secret scanning. The dashboard displays HTML, SVG, and MDX as source. It verifies the format signature before serving a raster image. Downloads deliver the original bytes as attachments. Access to `.env` files remains restricted. The `.env.example` template is eligible for preview and still goes through secret scanning.

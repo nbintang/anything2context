@@ -5,7 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Eye, EyeOff, LogOut } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, FileText, LogOut } from "lucide-react";
 import {
   dashboardPasswordError,
   validDashboardSecret,
@@ -65,24 +65,34 @@ function AuthFrame({
   children: ReactNode;
 }) {
   return (
-    <main className="grid min-h-svh items-center bg-background px-4 py-8">
-      <div className="mx-auto flex w-full max-w-sm flex-col gap-5">
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <span aria-hidden="true" className="text-xs font-bold">a2c</span>
-          </span>
-          <span className="font-semibold tracking-tight">Anything2Context</span>
+    <main className="grid min-h-svh place-items-center bg-background px-4 py-8 sm:px-8">
+      <Card className="grid w-full max-w-md gap-0 rounded-2xl py-0 shadow-xl shadow-foreground/5 md:max-w-4xl md:grid-cols-[5fr_6fr]">
+        <div aria-hidden="true" className="dashboard-auth-art hidden md:grid">
+          <div className="dashboard-auth-sheets">
+            <span>
+              <FileText strokeWidth={1.2} />
+            </span>
+          </div>
         </div>
-        <Card>
-          <CardHeader>
+        <div className="dashboard-auth-panel flex min-w-0 flex-col justify-center gap-7 p-6 sm:p-10 md:min-h-120 lg:p-14">
+          <CardHeader className="gap-3 px-0">
+            <div className="mb-4 flex items-center gap-3 font-semibold">
+              <span
+                aria-hidden="true"
+                className="grid size-9 place-items-center rounded-lg bg-primary text-xs font-bold text-primary-foreground"
+              >
+                a2c
+              </span>
+              Anything2Context
+            </div>
             <CardTitle>
-              <h1>{title}</h1>
+              <h1 className="dashboard-auth-title">{title}</h1>
             </CardTitle>
             {description && <CardDescription>{description}</CardDescription>}
           </CardHeader>
-          <CardContent>{children}</CardContent>
-        </Card>
-      </div>
+          <CardContent className="px-0">{children}</CardContent>
+        </div>
+      </Card>
     </main>
   );
 }
@@ -354,6 +364,9 @@ export function DashboardPasswordForm({
         <Button type="submit" disabled={busy || retrySeconds > 0}>
           {busy && <Spinner data-icon="inline-start" />}
           {login ? "Sign in" : hasPassword ? "Change password" : "Set password"}
+          {login && !busy && (
+            <ArrowRight data-icon="inline-end" aria-hidden="true" />
+          )}
         </Button>
       </FieldGroup>
     </form>

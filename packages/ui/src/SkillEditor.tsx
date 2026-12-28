@@ -11,9 +11,6 @@ import {
 import {
   ArrowLeft,
   RefreshCw,
-  File,
-  FileText,
-  Folder,
   PanelLeft,
   Save,
 } from "lucide-react";
@@ -36,7 +33,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -70,6 +66,9 @@ import { downloadResourceZip } from "@/resource-download";
 import { SkillPackageDialog } from "@/SkillPackageDialog";
 import { SkillExplorer, type SkillResourceAction } from "@/SkillExplorer";
 import { resourceParent } from "@/skill-resource-path";
+import { FilePreview } from "@/FilePreview";
+import { skillSourceLabel } from "@/skill-source-label";
+import type { FilePreviewData, SkillPackagePreview } from "@anything2context/core/file-preview";
 
 interface SkillFile {
   name: string;
@@ -88,60 +87,9 @@ interface SkillFile {
   directories: string[];
   files: string[];
   openableFiles: string[];
+  resource?: FilePreviewData;
   provenance?: { source: string }[];
   metadata?: { origin?: { type: string; source?: string; path?: string; commit?: string; ref?: string } };
-}
-
-export function SkillFiles({
-  files,
-  directories,
-  current,
-  open,
-}: {
-  files: string[];
-  directories: string[];
-  current: string;
-  open: (path: string) => void;
-}) {
-  function tree(folder: string) {
-    return (
-      <ul className="flex min-w-0 flex-col gap-0.5">
-        {directories
-          .filter((path) => resourceParent(path) === folder)
-          .map((path) => (
-            <li key={path}>
-              <Collapsible defaultOpen={current.startsWith(path + "/")}>
-                <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="h-auto w-full justify-start text-left whitespace-normal wrap-anywhere" />}>
-                  <Folder data-icon="inline-start" aria-hidden="true" />
-                  {path.split("/").at(-1)}
-                </CollapsibleTrigger>
-                <CollapsibleContent className="border-l pl-2">{tree(path)}</CollapsibleContent>
-              </Collapsible>
-            </li>
-          ))}
-        {files
-          .filter((path) => resourceParent(path) === folder)
-          .map((path) => {
-            const Icon = /\.md$/i.test(path) ? FileText : File;
-            return (
-              <li key={path}>
-                <Button
-                  variant={path === current ? "secondary" : "ghost"}
-                  size="sm"
-                  className="h-auto w-full justify-start text-left"
-                  aria-current={path === current ? "page" : undefined}
-                  onClick={() => open(path)}
-                >
-                  <Icon data-icon="inline-start" />
-                  <span className="break-all">{path.split("/").at(-1)}</span>
-                </Button>
-              </li>
-            );
-          })}
-      </ul>
-    );
-  }
-  return tree("");
 }
 
 type Mode = "visual" | "raw" | "preview";
@@ -170,6 +118,7 @@ function revealFile(expanded: ReadonlySet<string>, file: string) {
 }
 
 export function SkillEditor({ file = "SKILL.md", ...props }: SkillEditorProps) {
+  const [overview, saveOverview] = useState<SkillFile>();
   const [expanded, setExpanded] = useState(() => revealFile(new Set(), file));
   const [explorerHidden, setExplorerHidden] = useState(false);
   const [previousFile, setPreviousFile] = useState(file);
@@ -185,6 +134,8 @@ export function SkillEditor({ file = "SKILL.md", ...props }: SkillEditorProps) {
       key={file}
       {...props}
       file={file}
+      overview={overview}
+      saveOverview={saveOverview}
       expanded={expanded}
       setExpanded={setExpanded}
       explorerHidden={explorerHidden}
@@ -203,6 +154,8 @@ function SkillDocument({
   id,
   managed = false,
   initialPreview = false,
+  overview,
+  saveOverview,
   path,
   file = "SKILL.md",
   onDirtyChange,
@@ -221,6 +174,8 @@ function SkillDocument({
   foldersFirst,
   setFoldersFirst,
 }: SkillEditorProps & {
+  overview?: SkillFile;
+  saveOverview: (document: SkillFile) => void;
   expanded: ReadonlySet<string>;
   setExpanded: (paths: Set<string>) => void;
   explorerHidden: boolean;
@@ -238,11 +193,19 @@ function SkillDocument({
     : api("projects/skill", id, { path, file: entry });
   const detailUrl = fileUrl(file);
   const manifestUrl = fileUrl("SKILL.md");
-  const [source, setSource] = useState<SkillFile>();
+  const resourceUrl = managed
+    ? managedApi("/package/resource", { name: path, file })
+    : api("projects/skill/resource", id, { path, file });
+  const overviewRef = useRef(overview);
+  const [source, setSource] = useState<SkillFile | undefined>(() => overview && {
+    ...overview, resource: undefined, text: undefined, revision: undefined, writable: false,
+  });
+  const [loadingFile, setLoadingFile] = useState(true);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>(
     initialPreview && /\.(md|markdown)$/i.test(file) ? "preview" : file === "SKILL.md" ? "visual" : "raw",
   );
+  const [editingSource, setEditingSource] = useState(false);
   const [visualUnsafe, setVisualUnsafe] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -261,6 +224,8 @@ function SkillDocument({
   }>();
   const dirty = source?.text !== undefined && draft !== source.text;
   const writable = !initialPreview && !missing && source?.writable === true;
+  const markdown = /\.(?:md|markdown)$/i.test(file);
+  const universalPreview = !writable || (!markdown && !editingSource);
   const { prefix, body, header } = splitSkillMarkdown(draft);
   let metadata: Record<string, unknown> = {};
   let draftIssue: string | undefined;
@@ -275,29 +240,59 @@ function SkillDocument({
     }
   }
 
+  const readDetail = useCallback(async (signal?: AbortSignal): Promise<SkillFile> => {
+    if (file === "SKILL.md") return contextRequest<SkillFile>(manifestUrl, { signal });
+    const [manifest, result] = await Promise.all([
+      overviewRef.current ?? contextRequest<SkillFile>(manifestUrl, { signal }),
+      contextRequest<SkillPackagePreview>(resourceUrl, { signal }),
+    ]);
+    if (!signal?.aborted) {
+      overviewRef.current = { ...manifest, files: result.files, directories: result.directories, openableFiles: result.files };
+      saveOverview(overviewRef.current);
+    }
+    const resource = result.resource;
+    return {
+      ...manifest,
+      files: result.files,
+      directories: result.directories,
+      openableFiles: result.files,
+      absolutePath: manifest.absolutePath.slice(0, -"SKILL.md".length) + file,
+      resource,
+      text: resource?.preview.kind === "text" ? resource.preview.content : undefined,
+      revision: resource?.file.revision,
+      encoding: resource?.file.encoding,
+      writable: resource?.file.editable === true,
+    };
+  }, [file, manifestUrl, resourceUrl, saveOverview]);
+
   useEffect(() => {
     const controller = new AbortController();
-    contextRequest<SkillFile>(detailUrl, { signal: controller.signal })
+    readDetail(controller.signal)
       .then((document) => {
         if (controller.signal.aborted) return;
         setSource(document);
         setDraft(document.text ?? "");
+        setLoadingFile(false);
       })
       .catch(async (failure: Error) => {
         if (controller.signal.aborted) return;
         setError(failure.message);
+        setLoadingFile(false);
         if (file === "SKILL.md" || !(failure instanceof ContextRequestError) || failure.status !== 404) return;
         try {
           const manifest = await contextRequest<SkillFile>(manifestUrl, { signal: controller.signal });
           if (controller.signal.aborted) return;
-          setSource({ ...manifest, text: undefined, revision: undefined, writable: false });
+          setSource({ ...manifest, resource: undefined, text: undefined, revision: undefined, writable: false });
           setMissing(true);
         } catch (error) {
           if (!controller.signal.aborted) setError((error as Error).message);
         }
       });
     return () => controller.abort();
-  }, [detailUrl, file, manifestUrl]);
+  }, [readDetail, file, manifestUrl]);
+  useEffect(() => {
+    if (file === "SKILL.md" && source && !loadingFile && !error) saveOverview(source);
+  }, [file, saveOverview, source, loadingFile, error]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   const loadDiskCopy = useCallback((document: SkillFile) => {
@@ -314,7 +309,7 @@ function SkillDocument({
   const revision = source?.revision;
   const inspectDisk = useCallback(async () => {
     try {
-      const latest = await contextRequest<SkillFile>(detailUrl);
+      const latest = await readDetail();
       if (!dirty) {
         if (latest.revision === revision && !missing) {
           setSource(latest);
@@ -345,7 +340,7 @@ function SkillDocument({
         }
       }
     }
-  }, [detailUrl, dirty, file, loadDiskCopy, manifestUrl, missing, revision]);
+  }, [readDetail, dirty, file, loadDiskCopy, manifestUrl, missing, revision]);
 
   const refreshExplorer = useCallback(async () => {
     setBusy(true);
@@ -479,9 +474,9 @@ function SkillDocument({
   const canSave = dirty && writable && !busy && !draftIssue;
   const canManageResources = !initialPreview && source?.canManageFolders === true;
   const bodyForView = file === "SKILL.md" ? body : draft;
-  const projectHeader = useRef<HTMLElement>(null);
+  const skillHeader = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const header = projectHeader.current;
+    const header = skillHeader.current;
     const section = header?.parentElement;
     const workspace = section?.closest('[data-slot="workspace-content"]');
     if (!header || !section || !workspace) return;
@@ -499,10 +494,9 @@ function SkillDocument({
     observer.observe(workspace);
     measure();
     return () => observer.disconnect();
-  }, [managed]);
+  }, []);
 
-  const modeControls = source?.text !== undefined &&
-      (managed ? /\.md$/i : /\.(?:md|markdown)$/i).test(file) && (
+  const modeControls = writable && source?.text !== undefined && markdown && (
         <ToggleGroup
           aria-label="Skill editor mode"
           value={[mode]}
@@ -517,16 +511,14 @@ function SkillDocument({
             }
           }}
           size="sm"
-          spacing={managed ? 1 : 0}
-          variant={managed ? undefined : "outline"}
-          className={managed ? "self-start border bg-muted p-1" : "self-start"}
+          spacing={0}
+          variant="outline"
+          className="self-start"
         >
           {file === "SKILL.md" && (
             <ToggleGroupItem value="visual">Visual</ToggleGroupItem>
           )}
-          <ToggleGroupItem value="raw">
-            {managed ? "Raw Markdown" : "Markdown"}
-          </ToggleGroupItem>
+          <ToggleGroupItem value="raw">Markdown</ToggleGroupItem>
           <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
         </ToggleGroup>
       );
@@ -545,13 +537,9 @@ function SkillDocument({
       }}
     >
       <header
-        ref={managed ? undefined : projectHeader}
-        data-project-skill-header={!managed ? "" : undefined}
-        className={
-          managed
-            ? "flex flex-wrap items-center justify-between gap-3 border-b pb-3"
-            : "sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3"
-        }
+        ref={skillHeader}
+        data-skill-header=""
+        className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3"
       >
         <div className="min-w-0">
           <Button variant="ghost" size="sm" onClick={back}>
@@ -560,11 +548,6 @@ function SkillDocument({
           <h2 className="mt-1 break-all text-xl font-semibold">
             {source?.name ?? path.split("/").at(-1)}
           </h2>
-          {managed && (
-            <p className="break-all font-mono text-xs text-muted-foreground">
-              {path}/{file}
-            </p>
-          )}
         </div>
         {source && (
           <div className="flex flex-wrap items-center gap-2">
@@ -580,9 +563,9 @@ function SkillDocument({
               <PanelLeft aria-hidden="true" />
             </Button>
             {dirty && <Badge variant="outline">Unsaved changes</Badge>}
-            <Button disabled={!canSave} onClick={() => void preview()}>
+            {(!universalPreview || dirty) && <Button disabled={!canSave} onClick={() => void preview()}>
               <Save data-icon="inline-start" /> Save Changes
-            </Button>
+            </Button>}
             <Button
               variant="outline"
               size="icon"
@@ -595,7 +578,7 @@ function SkillDocument({
             </Button>
           </div>
         )}
-        {!managed && modeControls && <div className="w-full">{modeControls}</div>}
+        {modeControls && <div className="w-full">{modeControls}</div>}
       </header>
       {error && (
         <Alert variant="destructive">
@@ -656,11 +639,7 @@ function SkillDocument({
       {source && (
         <>
           <ResizablePanelGroup
-            className={
-              managed
-                ? "block! min-w-0 xl:flex!"
-                : "isolate block! min-w-0 xl:flex! xl:overflow-clip! [&_.full-editor-toolbar-slot]:static"
-            }
+            className="isolate block! min-w-0 xl:flex! xl:overflow-clip! [&_.full-editor-toolbar-slot]:static"
             onLayoutChanged={(_, { isUserInteraction }) => {
               if (isUserInteraction && explorerPanel.current)
                 setExplorerWidth(explorerPanel.current.getSize().inPixels);
@@ -674,11 +653,7 @@ function SkillDocument({
                 minSize="200px"
                 maxSize="400px"
                 groupResizeBehavior="preserve-pixel-size"
-                className={
-                  managed
-                    ? "mb-3 h-[min(40dvh,20rem)] min-w-0 xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))]"
-                    : "mb-3 h-[min(40dvh,20rem)] min-w-0 xl:sticky xl:top-(--skill-header-height) xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))] xl:max-h-(--skill-sidebar-height)!"
-                }
+                className="mb-3 h-[min(40dvh,20rem)] min-w-0 xl:sticky xl:top-(--skill-header-height) xl:mb-0 xl:h-[max(16rem,calc(100dvh-13rem))] xl:max-h-(--skill-sidebar-height)!"
               >
                 <SkillExplorer
                   name={source.name}
@@ -722,8 +697,16 @@ function SkillDocument({
               className="mb-3 min-w-0 xl:mb-0 xl:px-3"
             >
               <div className="flex min-w-0 flex-col gap-3">
-                {managed && modeControls}
-                {(missing && !dirty) || source.text === undefined ? (
+                {universalPreview && !dirty ? (
+                  <FilePreview
+                    data={missing ? undefined : source.resource}
+                    url={resourceUrl}
+                    loading={loadingFile}
+                    extra={writable && !markdown ? (
+                      <Button variant="ghost" size="xs" onClick={() => setEditingSource(true)}>Edit source</Button>
+                    ) : undefined}
+                  />
+                ) : (missing && !dirty) || source.text === undefined ? (
                   <Alert>
                     <AlertDescription>
                       {missing ? "This file is missing from the package." : file === "SKILL.md"
@@ -733,8 +716,9 @@ function SkillDocument({
                   </Alert>
                 ) : mode === "raw" || (file === "SKILL.md" && !header) ? (
                   <Field>
+                    {!markdown && editingSource && <Button variant="ghost" size="sm" className="self-start" disabled={dirty || busy} onClick={() => void refreshExplorer().then(() => setEditingSource(false))}>Preview file</Button>}
                     <FieldLabel htmlFor="skill-markdown" className="sr-only">
-                      Skill Markdown
+                      {markdown ? "Skill Markdown" : "Skill source"}
                     </FieldLabel>
                     <Textarea
                       id="skill-markdown"
@@ -751,7 +735,7 @@ function SkillDocument({
                       <Alert>
                         <AlertDescription>
                           This Markdown cannot round-trip through the visual
-                          editor. Use Raw Markdown to preserve its original
+                          editor. Use Markdown to preserve its original
                           syntax.
                         </AlertDescription>
                       </Alert>
@@ -829,17 +813,11 @@ function SkillDocument({
               id="skill-properties-panel"
               defaultSize="24%"
               minSize="16%"
-              className={
-                managed ? "min-w-0 xl:pl-3" : "min-w-0 xl:overflow-clip! xl:pl-3"
-              }
+              className="min-w-0 xl:overflow-clip! xl:pl-3"
             >
               <details
                 open
-                className={
-                  managed
-                    ? "min-w-0 rounded-lg border bg-card"
-                    : "min-w-0 rounded-lg border bg-card xl:sticky xl:top-(--skill-header-height) xl:max-h-(--skill-sidebar-height) xl:overflow-auto"
-                }
+                className="min-w-0 rounded-lg border bg-card xl:sticky xl:top-(--skill-header-height) xl:max-h-(--skill-sidebar-height) xl:overflow-auto"
               >
                 <summary className="cursor-pointer border-b px-3 py-2 text-sm font-medium">
                   Properties
@@ -880,14 +858,10 @@ function SkillDocument({
                     </Card>
                   )}
                   {file === "SKILL.md" && (
-                    <FieldGroup className={managed ? undefined : "gap-4"}>
+                    <FieldGroup className="gap-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          {managed ? (
-                            <strong>Name</strong>
-                          ) : (
-                            <p className="text-muted-foreground">Name</p>
-                          )}
+                          <p className="text-muted-foreground">Name</p>
                           <p className="wrap-anywhere font-medium">
                             {String(metadata.name ?? source.name)}
                           </p>
@@ -903,20 +877,16 @@ function SkillDocument({
                           </Button>
                         )}
                       </div>
-                      <Field className={managed ? undefined : "gap-1"}>
+                      <Field className="gap-1">
                         <FieldLabel
                           htmlFor="skill-description"
-                          className={
-                            managed ? undefined : "text-xs text-muted-foreground"
-                          }
+                          className="text-xs text-muted-foreground"
                         >
                           Description
                         </FieldLabel>
                         <Textarea
                           id="skill-description"
-                          className={
-                            managed ? undefined : "min-h-28 resize-y bg-muted/40"
-                          }
+                          className="min-h-28 resize-y bg-muted/40"
                           value={
                             typeof metadata.description === "string"
                               ? metadata.description
@@ -969,20 +939,14 @@ function SkillDocument({
                           ))}
                     </FieldGroup>
                   )}
-                  <dl
-                    className={
-                      managed
-                        ? "flex flex-col gap-2 break-all"
-                        : "grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 wrap-anywhere [&>div]:contents [&_dt]:text-muted-foreground"
-                    }
-                  >
+                  <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 wrap-anywhere [&>div]:contents [&_dt]:text-muted-foreground">
                     <div>
                       <dt className="font-medium">Scope</dt>
                       <dd>{managed ? "My Skills" : "Project"}</dd>
                     </div>
                     <div>
                       <dt className="font-medium">Source</dt>
-                      <dd>{source.source}</dd>
+                      <dd><Badge variant="outline" title={source.source}>{skillSourceLabel(source.source)}</Badge></dd>
                     </div>
                     {source.metadata?.origin && <div>
                       <dt className="font-medium">Origin</dt>
@@ -991,7 +955,7 @@ function SkillDocument({
                     {source.provenance?.map((item) => (
                       <div key={item.source}>
                         <dt className="font-medium">Original source</dt>
-                        <dd>{item.source}</dd>
+                        <dd><Badge variant="outline" title={item.source}>{skillSourceLabel(item.source)}</Badge></dd>
                       </div>
                     ))}
                     {source.modified && (
@@ -1015,7 +979,7 @@ function SkillDocument({
               </details>
             </ResizablePanel>
           </ResizablePanelGroup>
-          <footer
+          {(!universalPreview || notice) && <footer
             role="status"
             className="flex flex-wrap gap-x-3 gap-y-1 border-t pt-2 text-xs text-muted-foreground"
           >
@@ -1023,7 +987,7 @@ function SkillDocument({
             {source.encoding && <span>{source.encoding}</span>}
             <span className="break-all">{file}</span>
             {notice && <span>{notice}</span>}
-          </footer>
+          </footer>}
         </>
       )}
       <Dialog

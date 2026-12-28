@@ -279,6 +279,92 @@
     initial-value: 0px;
 }
 @layer components {
+  .dashboard-auth-art {
+    --art-ink: oklch(0.27 0.055 164);
+    --art-glow: oklch(0.47 0.097 158);
+    --art-line: oklch(0.82 0.09 152 / 18%);
+    --art-paper: oklch(0.96 0.032 112);
+    place-items: center;
+    overflow: hidden;
+    background:
+      linear-gradient(var(--art-line) 1px, transparent 1px) center / 30px 30px,
+      linear-gradient(90deg, var(--art-line) 1px, transparent 1px) center / 30px 30px,
+      radial-gradient(ellipse at center, var(--art-glow), var(--art-ink) 74%);
+  }
+
+  .dashboard-auth-sheets {
+    display: grid;
+    width: 8.75rem;
+    aspect-ratio: 4 / 5;
+    transform: rotate(-9deg);
+
+    > span,
+    &::before,
+    &::after {
+      grid-area: 1 / 1;
+      border-radius: 0.75rem;
+    }
+
+    &::before,
+    &::after {
+      order: -1;
+      border: 1px solid var(--art-line);
+      content: "";
+    }
+
+    &::before {
+      transform: translate(1.75rem, -1.2rem) rotate(20deg);
+      background: var(--art-ink);
+    }
+
+    &::after {
+      transform: translate(-1.45rem, 1.1rem) rotate(-16deg);
+      background: var(--art-glow);
+    }
+
+    > span {
+      position: relative;
+      display: grid;
+      place-items: center;
+      background: var(--art-paper);
+      color: var(--art-ink);
+      box-shadow: 0 1.25rem 2.5rem oklch(0.15 0.03 164 / 35%);
+    }
+
+    svg {
+      width: 3.5rem;
+      height: 3.5rem;
+    }
+  }
+
+  .dashboard-auth-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(2.25rem, 5vw, 3.5rem);
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.045em;
+  }
+
+  .dashboard-auth-panel {
+    [data-slot="input-group"],
+    button[type="submit"] {
+      min-height: 2.75rem;
+    }
+
+    [data-slot="input-group-control"] {
+      height: 100%;
+    }
+
+    [data-slot="input-group-addon"] button {
+      min-width: 2rem;
+      min-height: 2rem;
+    }
+
+    [role="alert"] code {
+      overflow-wrap: anywhere;
+    }
+  }
+
   .workspace-mark {
     @apply flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground;
   }

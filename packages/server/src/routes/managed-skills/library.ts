@@ -5,10 +5,12 @@ import {
   inventoryManagedSkills,
   organizeMySkill,
   readMySkill,
+  previewMySkillFile,
   type ManagedOrganization,
 } from "@anything2context/storage";
 import { bad, jsonLimit } from "@/routes/managed-skills/validation";
 import type { SkillInventory } from "@/services/skill-inventory";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 export function registerLibrary(
   api: Hono,
   home: string,
@@ -52,6 +54,16 @@ export function registerLibrary(
   api.get("/package", async (c) =>
     c.json(
       await readMySkill(home, c.req.query("name") ?? "", c.req.query("file")),
+    ),
+  );
+  api.get("/package/resource", async (c) =>
+    skillFileResponse(
+      c,
+      await previewMySkillFile(
+        home,
+        c.req.query("name") ?? "",
+        skillFileRequest(c),
+      ),
     ),
   );
   api.post("/", jsonLimit, async (c) => {

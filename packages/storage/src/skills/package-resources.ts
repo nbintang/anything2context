@@ -8,6 +8,7 @@ import {
 import { ContextStoreError } from "@/filesystem/errors";
 import { exists, safePath } from "@/filesystem/paths";
 import { scanSecrets } from "@anything2context/core";
+import { maxFilePreviewBytes } from "@anything2context/core/file-preview";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, opendir, readdir } from "node:fs/promises";
@@ -33,6 +34,7 @@ export interface Resource {
   bytes: Buffer;
   mode: number;
   modified?: number;
+  size?: number;
 }
 
 export async function readPackageResources(
@@ -40,6 +42,7 @@ export async function readPackageResources(
   path: string,
   budget: { bytes: number; files: number },
   external?: { metadataOnly: boolean },
+  preview?: { file: string; download: boolean },
 ) {
   const files: Resource[] = [];
   const directories: string[] = [];
@@ -79,17 +82,24 @@ export async function readPackageResources(
         const before = await lstat(full, { bigint: true });
         if (
           !before.isFile() ||
-          (external && before.nlink !== 1n) ||
+          ((external || preview?.file === rel) && before.nlink !== 1n) ||
           (external && rel === "SKILL.md" && before.size > 512n * 1024n) ||
           ++budget.files > maxArchiveFiles ||
           before.size > maxArchiveBytes - budget.bytes
         )
           throw invalid("Skill scan exceeds 5,000 files or 64 MiB.");
-        if (external?.metadataOnly && rel !== "SKILL.md") {
+        if (
+          (external?.metadataOnly && rel !== "SKILL.md") ||
+          (preview &&
+            (rel !== preview.file ||
+              (!preview.download && before.size > maxFilePreviewBytes) ||
+              rel.split("/").some(isExcludedArchiveSegment)))
+        ) {
           budget.bytes += Number(before.size);
           files.push({
             path: rel,
             bytes: Buffer.alloc(0),
+            size: Number(before.size),
             mode: Number(before.mode & 0o777n),
             modified: Number(before.mtimeMs),
           });
@@ -99,7 +109,7 @@ export async function readPackageResources(
           full,
           constants.O_RDONLY |
             (constants.O_NOFOLLOW ?? 0) |
-            (external ? (constants.O_NONBLOCK ?? 0) : 0),
+            (external || preview ? (constants.O_NONBLOCK ?? 0) : 0),
         );
         try {
           const opened = await handle.stat({ bigint: true });
@@ -107,7 +117,7 @@ export async function readPackageResources(
             !opened.isFile() ||
             opened.ino !== before.ino ||
             opened.dev !== before.dev ||
-            (external && opened.nlink !== 1n) ||
+            ((external || preview) && opened.nlink !== 1n) ||
             opened.size !== before.size
           )
             throw stale();
@@ -128,7 +138,7 @@ export async function readPackageResources(
             current.ino !== opened.ino ||
             current.dev !== opened.dev ||
             current.mtimeNs !== opened.mtimeNs ||
-            (external && current.nlink !== 1n)
+            ((external || preview) && current.nlink !== 1n)
           )
             throw stale();
           budget.bytes += bytes.length;
@@ -147,7 +157,19 @@ export async function readPackageResources(
     }
   }
 
-  await walk(packagePath);
+  try {
+    await walk(packagePath);
+  } catch (error) {
+    if (!preview || error instanceof ContextStoreError) throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT")
+      throw new ContextStoreError(404, "A package resource is missing.");
+    if (code === "EACCES" || code === "EPERM")
+      throw new ContextStoreError(403, "Cannot read this package resource.");
+    throw invalid(
+      "Could not open the package resources. Check permissions and remove symbolic links or junctions.",
+    );
+  }
   return { files, directories };
 }
 

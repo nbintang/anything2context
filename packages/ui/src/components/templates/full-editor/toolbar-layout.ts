@@ -21,9 +21,9 @@ export function useToolbarLayout(editor: Editor) {
     const viewport = window.visualViewport;
     const touch = window.matchMedia("(pointer: coarse)");
     if (!viewport) return;
-    const projectHeader = slot.current
+    const skillHeader = slot.current
       ?.closest('section[aria-label="Skill editor"]')
-      ?.querySelector("[data-project-skill-header]");
+      ?.querySelector("[data-skill-header]");
     const editorSurface = slot.current?.closest(".full-editor");
     let editorEngaged = false;
     const update = () => {
@@ -37,7 +37,7 @@ export function useToolbarLayout(editor: Editor) {
         window.innerHeight - viewport.height > 120;
       if (!keyboard) editorEngaged = editor.view.dom.contains(active);
       const rect = element.getBoundingClientRect();
-      const headerBottom = projectHeader?.getBoundingClientRect().bottom;
+      const headerBottom = skillHeader?.getBoundingClientRect().bottom;
       const belowHeader =
         headerBottom !== undefined &&
         rect.top < headerBottom &&
@@ -64,8 +64,8 @@ export function useToolbarLayout(editor: Editor) {
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     document.addEventListener("focusin", update);
-    const headerObserver = projectHeader && new ResizeObserver(update);
-    if (projectHeader && headerObserver) headerObserver.observe(projectHeader);
+    const headerObserver = skillHeader && new ResizeObserver(update);
+    if (skillHeader && headerObserver) headerObserver.observe(skillHeader);
     update();
     return () => {
       viewport.removeEventListener("resize", update);

@@ -61,12 +61,25 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
     await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    const art = page.locator(".dashboard-auth-art");
+    await expect(art).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(art).toBeHidden();
+    const loginPassword = page.getByLabel("Password", { exact: true });
+    await page
+      .getByRole("button", { name: "Show password", exact: true })
+      .click();
+    await expect(loginPassword).toHaveAttribute("type", "text");
+    await page
+      .getByRole("button", { name: "Hide password", exact: true })
+      .click();
+    await expect(loginPassword).toHaveAttribute("type", "password");
     const recovery = page.getByText(/Forgot password\?/);
     await expect(recovery).toHaveCount(0);
-    await page.getByLabel("Password", { exact: true }).fill("invalid password");
+    await loginPassword.fill("invalid password");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Invalid password.");
-    await page.getByLabel("Password", { exact: true }).fill(password);
+    await loginPassword.fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(origin + "/settings/security");
     await promisify(execFile)(process.execPath, [
@@ -81,7 +94,7 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
     await page.clock.install();
     const submit = page.getByRole("button", { name: "Sign in", exact: true });
     for (let n = 0; n < 5; n++) {
-      await page.getByLabel("Password", { exact: true }).fill("invalid password");
+      await loginPassword.fill("invalid password");
       const response = page.waitForResponse(
         (response) => new URL(response.url()).pathname === "/api/auth/login",
       );
@@ -89,19 +102,21 @@ test("sets up dashboard protection, signs in again, and reacts to CLI revocation
       expect((await response).status()).toBe(n < 4 ? 401 : 429);
       if (n < 4) await expect(recovery).toHaveCount(0);
     }
-    await expect(page.getByRole("alert")).toContainText("Too many failed attempts.");
+    await expect(page.getByRole("alert")).toContainText(
+      "Too many failed attempts.",
+    );
     await expect(recovery).toContainText("a2c auth reset-password");
     await expect(submit).toBeDisabled();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
     await page.clock.fastForward(5000);
     await expect(page.getByText(/Locked\. Retry in \d+s\./)).toBeVisible();
     await page.clock.fastForward(25_000);
     await expect(submit).toBeEnabled();
     await expect(recovery).toHaveCount(0);
-    expect(
-      await page
-        .locator("main")
-        .evaluate((el) => el.scrollWidth <= el.clientWidth),
-    ).toBe(true);
   } finally {
     line.close();
     if (child.exitCode === null && child.signalCode === null) {

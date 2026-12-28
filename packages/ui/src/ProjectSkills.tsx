@@ -42,10 +42,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import { SkillFilterSelect } from "@/SkillFilterSelect";
 import {
   Sheet,
@@ -60,6 +56,7 @@ import { SkillPackageDialog } from "@/SkillPackageDialog";
 import { SkillZipImport } from "@/SkillZipImport";
 import { contextRequest } from "@/context-api";
 import { api, json, useResource } from "@/workspace";
+import { skillSourceLabel, skillSourceOption } from "@/skill-source-label";
 
 const canonical = ".agents/skills";
 
@@ -277,7 +274,7 @@ export function ProjectSkills({
       .filter(({ agent }) => agent !== "Custom" && agent !== "Configured")
       .map(({ path, agent }) => [path, agent]),
   );
-  agentsBySource.set(canonical, "Agents");
+  agentsBySource.set(canonical, skillSourceLabel(canonical));
   const search = query.trim().toLowerCase();
   const visible = rows
     .filter(
@@ -302,20 +299,18 @@ export function ProjectSkills({
         a.path.localeCompare(b.path),
     );
   const strategy = data?.policy?.mode;
-  const activeSource =
+  const activeSources =
     strategy === "skip"
-      ? "None"
+      ? ["None"]
       : strategy === "merge" && !data?.policy?.sources
-        ? "All detected sources"
-        : (
-            data?.policy?.sources ?? [
-              data?.sources.some((source) => source.path === canonical)
-                ? canonical
-                : (data?.sources.find(
-                    (source) => source.agent === "Legacy Anything2Context",
-                  )?.path ?? canonical),
-            ]
-          ).join(", ");
+        ? ["All detected sources"]
+        : (data?.policy?.sources ?? [
+            data?.sources.some((source) => source.path === canonical)
+              ? canonical
+              : (data?.sources.find(
+                  (source) => source.agent === "Legacy Anything2Context",
+                )?.path ?? canonical),
+          ]);
   const [activation, setActivation] = useState<{
     url: string;
     enabled: boolean;
@@ -441,9 +436,12 @@ export function ProjectSkills({
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/35 px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span className="break-all">
-              <strong>Active source</strong> <code>{activeSource}</code>
-            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <strong>Active source</strong>
+              {activeSources.map((source) => (
+                <Badge key={source} variant="outline" title={source}>{skillSourceLabel(source)}</Badge>
+              ))}
+            </div>
             <span className="text-muted-foreground">
               {strategy === "merge"
                 ? "Merged sources"
@@ -453,7 +451,7 @@ export function ProjectSkills({
             </span>
             {strategy === "merge" && (
               <span className="text-muted-foreground">
-                Consolidation destination <code>{canonical}/</code>
+                Consolidation destination <Badge variant="outline" title={canonical}>{skillSourceLabel(canonical)}</Badge>
               </span>
             )}
             {data.consolidatedSources.length > 0 && (
@@ -559,10 +557,7 @@ export function ProjectSkills({
                 className="min-w-0 flex-1 sm:max-w-48"
                 items={[
                   { value: "", label: "All sources" },
-                  ...data.sources.map(({ path }) => ({
-                    value: path,
-                    label: path,
-                  })),
+                  ...data.sources.map(({ path }) => skillSourceOption(path)),
                 ]}
                 value={source}
                 onChange={setSource}
@@ -731,17 +726,12 @@ export function ProjectSkills({
               </Field>
               <Field>
                 <FieldLabel htmlFor="new-skill-source">Destination</FieldLabel>
-                <NativeSelect
+                <SkillFilterSelect
                   id="new-skill-source"
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                >
-                  {(data?.destinations ?? [canonical]).map((path) => (
-                    <NativeSelectOption key={path} value={path}>
-                      {path}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  onChange={setDestination}
+                  items={(data?.destinations ?? [canonical]).map(skillSourceOption)}
+                />
                 <code className="break-all text-xs text-muted-foreground">
                   {destination}/{name || "<skill-name>"}/SKILL.md
                 </code>

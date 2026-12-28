@@ -4,6 +4,7 @@ import {
   previewProjectSkills,
   manageProjectSkills,
   readManagedSkill,
+  previewProjectSkillFile,
   createProjectSkill,
   updateSkillDocument,
   changeSkillPackage,
@@ -14,6 +15,7 @@ import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ProjectRequest } from "@/shared/project-request";
 import { getPath } from "@/shared/http";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 import type { ProjectSkillService } from "@/services/project-skills";
 export function registerProjectSkills(
   app: Hono,
@@ -103,6 +105,16 @@ export function registerProjectSkills(
         await selectedProject(c),
         getPath(c),
         c.req.query("file"),
+      ),
+    ),
+  );
+  app.get("/api/projects/skill/resource", async (c) =>
+    skillFileResponse(
+      c,
+      await previewProjectSkillFile(
+        await selectedProject(c),
+        getPath(c),
+        skillFileRequest(c),
       ),
     ),
   );

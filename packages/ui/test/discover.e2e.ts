@@ -156,6 +156,9 @@ test("browses the registry and imports reviewed files through Skills Library", a
     );
     await dialog.getByRole("tab", { name: "Files", exact: true }).click();
     await dialog.getByRole("button", { name: "Load Package Files" }).click();
+    await expect(dialog.getByRole("heading", { name: "Frontend notes" })).toBeVisible();
+    await expect(dialog.locator("iframe")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Show Raw Markdown" }).click();
     await expect(dialog.getByLabel("SKILL.md contents")).toContainText(
       "<script>window.fixtureExecuted",
     );
@@ -194,6 +197,25 @@ test("browses the registry and imports reviewed files through Skills Library", a
         "utf8",
       ),
     ).toBe("Review component accessibility.");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .getByRole("button", { name: "Actions for frontend-design" })
+      .click();
+    await page.getByRole("menuitem", { name: "Preview", exact: true }).click();
+    const editor = page.getByRole("region", { name: "Skill editor" });
+    const header = editor.locator("[data-skill-header]");
+    await expect(header).toHaveCSS("position", "sticky");
+    await expect(editor.getByRole("heading", { name: "Frontend notes" })).toBeVisible();
+    await expect(
+      editor.getByRole("complementary", { name: "Explorer" }),
+    ).toBeVisible();
+    await expect(editor.getByRole("group", { name: "Properties" })).toContainText(
+      "owner/skills",
+    );
+    await expect(editor.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
+    await editor.getByRole("button", { name: "Show Raw Markdown" }).click();
+    await expect(editor.getByLabel("SKILL.md contents")).toContainText("Frontend notes");
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       const exit = once(child, "exit").catch(() => undefined);

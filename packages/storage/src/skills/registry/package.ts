@@ -1,11 +1,14 @@
 import { ContextStoreError } from "@/filesystem/errors";
 import {
+  packageFileResult,
+  selectedResource,
+  type SkillFileRequest,
+} from "@/skills/file-preview";
+import {
   type SkillCandidate,
   githubSkillCandidates,
 } from "@/skills/managed/import-export";
 import { managedDigest, managedRelative } from "@/skills/managed/paths";
-import { skillText, validateManagedPackage } from "@/skills/managed/validation";
-import { skillResourceHasSecret } from "@/skills/package-resources";
 import { discoverRegistry } from "@/skills/registry/discover";
 import { type RegistrySelection } from "@anything2context/core";
 
@@ -90,22 +93,11 @@ export function registryPackagePreview(
   }
 
   return {
-    async preview(selection: RegistrySelection, file: string) {
-      managedRelative(file);
+    async preview(selection: RegistrySelection, request: SkillFileRequest) {
+      managedRelative(request.file);
+      selectedResource(request);
       const item = await candidate(selection);
-      const entry = item.resources.files.find(({ path }) => path === file);
-      return {
-        files: item.resources.files.map(({ path }) => path),
-        directories: item.resources.directories,
-        text:
-          entry && !skillResourceHasSecret(entry.bytes)
-            ? skillText(entry)
-            : undefined,
-        bytes: entry?.bytes.length,
-        issues: validateManagedPackage(item.name, item.resources).issues.map(
-          ({ message }) => message,
-        ),
-      };
+      return packageFileResult(item.resources, request);
     },
     async take(selection: RegistrySelection) {
       const item = await candidate(selection);

@@ -75,7 +75,7 @@ test("manages project skill folders and keeps the editor header and desktop side
     await page.keyboard.press("Escape");
     await openSkill.click();
     const skillEditor = page.getByRole("region", { name: "Skill editor" });
-    const skillHeader = skillEditor.locator("[data-project-skill-header]");
+    const skillHeader = skillEditor.locator("[data-skill-header]");
     await expect(skillHeader.getByRole("heading", { name: "api-guide" })).toBeVisible();
     await expect(
       skillHeader.getByText(".agents/skills/api-guide/SKILL.md", { exact: true }),
@@ -194,9 +194,10 @@ test("manages project skill folders and keeps the editor header and desktop side
     await row("logo.png").click({ button: "right" });
     const logoMenu = resourceMenu("logo.png");
     await expect(logoMenu).toBeVisible();
-    await expect(logoMenu.getByRole("menuitem", { name: "Open", exact: true })).toHaveCount(0);
+    await expect(logoMenu.getByRole("menuitem", { name: "Open", exact: true })).toBeEnabled();
     await closeResourceMenu("logo.png");
     await row("logo.png").click();
+    await page.getByRole("alertdialog", { name: "Unsaved Changes" }).getByRole("button", { name: "Cancel" }).click();
     await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(
       "# Draft notes",
@@ -250,12 +251,13 @@ test("manages project skill folders and keeps the editor header and desktop side
     await expect(row("references")).toHaveAttribute("aria-expanded", "true");
     await expect(row("notes.md")).toBeVisible();
     await row("logo.png").click();
-    await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
+    await expect(skillEditor.getByText("Inline preview is unavailable for this file type.")).toBeVisible();
+    await expect(row("logo.png")).toHaveAttribute("aria-current", "page");
     await rm(join(skill, "logo.png"));
     await explorer.getByRole("button", { name: "More Explorer actions" }).click();
     await openMenu.getByRole("menuitem", { name: "Refresh Explorer" }).click();
     await expect(row("logo.png")).toHaveCount(0);
-    await expect(row("notes.md")).toHaveAttribute("aria-current", "page");
+    await expect(skillEditor.getByText("Package file not found.")).toBeVisible();
     await row("notes.md").click();
     await expect(skillEditor.getByLabel("Skill Markdown")).toHaveValue(
       "# Disk notes",
@@ -393,6 +395,116 @@ test("manages project skill folders and keeps the editor header and desktop side
     await expect(
       explorer.getByRole("heading", { name: "Explorer" }),
     ).toBeInViewport();
+  } finally {
+    if (child.exitCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("previews supporting files with local syntax highlighting in the packaged dashboard", async ({ page }) => {
+  const root = await mkdtemp(join(tmpdir(), "anything2context-skill-preview-"));
+  const project = join(root, "project");
+  const skill = join(project, ".agents", "skills", "api-guide");
+  await mkdir(skill, { recursive: true });
+  await writeFile(join(skill, "SKILL.md"), "---\nname: api-guide\ndescription: Draft API guides\n---\n\n# Guide\n");
+  const claudeSkill = join(project, ".claude", "skills", "claude-guide");
+  await mkdir(claudeSkill, { recursive: true });
+  await writeFile(join(claudeSkill, "SKILL.md"), "---\nname: claude-guide\ndescription: Draft Claude guides\n---\n");
+    const python = "# café\nprint('" + "x".repeat(190) + "')\n";
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XHioAAAAASUVORK5CYII=", "base64");
+    await Promise.all([
+      writeFile(join(skill, "process.py"), python),
+      writeFile(join(skill, "settings.yaml"), "enabled: true\n"),
+      writeFile(join(skill, "schema.json"), '{"type":"object"}\n'),
+      writeFile(join(skill, "image.png"), png),
+      writeFile(join(skill, "artifact.bin"), Buffer.from([0, 255, 1])),
+    ]);
+  const cli = fileURLToPath(new URL("../../anything2context/dist/cli.js", import.meta.url));
+  const child = spawn(process.execPath, [cli, "ui", "--home", join(root, "home"), "--port", "0"], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    const lines = createInterface({ input: child.stdout });
+    const [line] = await once(lines, "line", { signal: AbortSignal.timeout(10_000) });
+    lines.close();
+    const url = /http:\/\/127\.0\.0\.1:\d+/.exec(line)?.[0];
+    expect(url).toBeTruthy();
+    const registered = await page.request.post(url + "/api/project-records", {
+      data: { name: "Skill Fixture", path: project, initialize: true },
+    });
+    expect(registered.status()).toBe(201);
+    const { id } = await registered.json();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.route("**/*", (route) => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+    await page.goto(url + "/projects/" + id + "/skills");
+    const source = page.getByRole("combobox", { name: "Source", exact: true });
+    const badge = '[data-slot="badge"]';
+    await expect(page.getByText("Active source", { exact: true }).locator("..").locator(badge)).toHaveText("Agents");
+    await source.click();
+    const claude = page.getByRole("option", { name: "Claude", exact: true });
+    await expect(claude.locator(badge)).toHaveText("Claude");
+    await claude.click();
+    await expect(source.locator(badge)).toHaveText("Claude");
+    await expect(page.getByRole("button", { name: "Open Claude Guide", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open Api Guide", exact: true })).toHaveCount(0);
+    await source.click();
+    await page.getByRole("option", { name: "Agents", exact: true }).click();
+    await expect(source.locator(badge)).toHaveText("Agents");
+    await page.getByRole("button", { name: "Open Api Guide", exact: true }).click();
+    await page.getByRole("button", { name: "Use dark theme" }).click();
+    const skillEditor = page.getByRole("region", { name: "Skill editor" });
+    const explorer = skillEditor.getByRole("complementary", { name: "Explorer" });
+    const row = (name: string) => explorer.getByRole("treeitem", { name, exact: true });
+    await row("process.py").focus();
+    await page.keyboard.press("Enter");
+    const code = skillEditor.getByLabel("process.py contents");
+    await expect(code).toHaveAttribute("data-numbered", "true");
+    const tokens = code.locator('span[style*="--shiki-light"]');
+    await expect(tokens.first()).toBeVisible();
+    const themedIndex = await tokens.evaluateAll((nodes) => nodes.findIndex((node) => {
+      const style = (node as HTMLElement).style;
+      return style.getPropertyValue("--shiki-light") !== style.getPropertyValue("--shiki-dark");
+    }));
+    expect(themedIndex).toBeGreaterThanOrEqual(0);
+    const token = tokens.nth(themedIndex);
+    const darkColor = await token.evaluate((element) => getComputedStyle(element).color);
+    await page.getByRole("button", { name: "Use light theme" }).click();
+    await expect.poll(() => token.evaluate((element) => getComputedStyle(element).color)).not.toBe(darkColor);
+    await skillEditor.getByRole("button", { name: "Wrap lines" }).click();
+    await expect(code).toHaveAttribute("data-wrap", "true");
+    await skillEditor.getByRole("button", { name: "Copy", exact: true }).click();
+    await expect.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll("\r\n", "\n"))).toBe(python);
+    const download = page.waitForEvent("download");
+    await skillEditor.getByRole("button", { name: "Download original file" }).click();
+    expect(await readFile((await (await download).path())!, "utf8")).toBe(python);
+    const delayed = /\/api\/projects\/skill\/resource\?.*file=settings\.yaml/;
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(delayed, async (route) => {
+      await pending;
+      await route.fallback().catch(() => {});
+    });
+    try {
+      await row("settings.yaml").click();
+      await expect(skillEditor.getByRole("status", { name: "Loading file preview" })).toBeVisible();
+      await row("schema.json").click();
+      await expect(skillEditor.getByLabel("schema.json contents").locator('span[style*="--shiki-light"]').first()).toBeVisible();
+    } finally {
+      release?.();
+    }
+    await page.unroute(delayed);
+    await row("settings.yaml").click();
+    await expect(skillEditor.getByLabel("settings.yaml contents").locator('span[style*="--shiki-light"]').first()).toBeVisible();
+    await row("image.png").click();
+    await expect.poll(() => skillEditor.getByRole("img", { name: "image.png" }).evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+    await row("artifact.bin").click();
+    await expect(skillEditor.getByText("Inline preview is unavailable for this file type.")).toBeVisible();
+    await expect(skillEditor.getByLabel("Skill editor mode")).toHaveCount(0);
   } finally {
     if (child.exitCode === null) {
       const exited = once(child, "exit");

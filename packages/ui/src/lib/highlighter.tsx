@@ -5,10 +5,49 @@ import {
   type HighlighterCore,
 } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
+import type { PreviewLanguage } from "@anything2context/core/file-preview"
 
 // Add the languages you need. Each one loads the first time it is used.
 const languages = {
-  bash: () => import("shiki/langs/shellscript.mjs"),
+  astro: () => import("shiki/langs/astro.mjs"),
+  bat: () => import("shiki/langs/bat.mjs"),
+  c: () => import("shiki/langs/c.mjs"),
+  cmake: () => import("shiki/langs/cmake.mjs"),
+  cpp: () => import("shiki/langs/cpp.mjs"),
+  csharp: () => import("shiki/langs/csharp.mjs"),
+  dart: () => import("shiki/langs/dart.mjs"),
+  dockerfile: () => import("shiki/langs/dockerfile.mjs"),
+  dotenv: () => import("shiki/langs/dotenv.mjs"),
+  elixir: () => import("shiki/langs/elixir.mjs"),
+  fish: () => import("shiki/langs/fish.mjs"),
+  go: () => import("shiki/langs/go.mjs"),
+  groovy: () => import("shiki/langs/groovy.mjs"),
+  handlebars: () => import("shiki/langs/handlebars.mjs"),
+  ini: () => import("shiki/langs/ini.mjs"),
+  java: () => import("shiki/langs/java.mjs"),
+  jinja: () => import("shiki/langs/jinja.mjs"),
+  jsonc: () => import("shiki/langs/jsonc.mjs"),
+  kotlin: () => import("shiki/langs/kotlin.mjs"),
+  less: () => import("shiki/langs/less.mjs"),
+  lua: () => import("shiki/langs/lua.mjs"),
+  make: () => import("shiki/langs/make.mjs"),
+  mdx: () => import("shiki/langs/mdx.mjs"),
+  perl: () => import("shiki/langs/perl.mjs"),
+  php: () => import("shiki/langs/php.mjs"),
+  powershell: () => import("shiki/langs/powershell.mjs"),
+  proto: () => import("shiki/langs/proto.mjs"),
+  graphql: () => import("shiki/langs/graphql.mjs"),
+  r: () => import("shiki/langs/r.mjs"),
+  ruby: () => import("shiki/langs/ruby.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
+  sass: () => import("shiki/langs/sass.mjs"),
+  scss: () => import("shiki/langs/scss.mjs"),
+  svelte: () => import("shiki/langs/svelte.mjs"),
+  swift: () => import("shiki/langs/swift.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
+  vue: () => import("shiki/langs/vue.mjs"),
+  xml: () => import("shiki/langs/xml.mjs"),
+  shellscript: () => import("shiki/langs/shellscript.mjs"),
   css: () => import("shiki/langs/css.mjs"),
   diff: () => import("shiki/langs/diff.mjs"),
   html: () => import("shiki/langs/html.mjs"),
@@ -21,21 +60,22 @@ const languages = {
   tsx: () => import("shiki/langs/tsx.mjs"),
   typescript: () => import("shiki/langs/typescript.mjs"),
   yaml: () => import("shiki/langs/yaml.mjs"),
-}
+} satisfies Record<PreviewLanguage | "diff", unknown>
 
 const aliases: Record<string, keyof typeof languages> = {
   js: "javascript",
   md: "markdown",
   py: "python",
-  sh: "bash",
-  shell: "bash",
-  shellscript: "bash",
+  bash: "shellscript",
+  sh: "shellscript",
+  shell: "shellscript",
   ts: "typescript",
   yml: "yaml",
-  zsh: "bash",
+  zsh: "shellscript",
 }
 
 let highlighter: Promise<HighlighterCore> | undefined
+const loading = new Map<string, Promise<void>>()
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
@@ -57,11 +97,11 @@ function getLanguage(language: string) {
     return name
   }
 
-  if (name in languages) {
+  if (Object.hasOwn(languages, name)) {
     return name as keyof typeof languages
   }
 
-  return aliases[name] ?? null
+  return Object.hasOwn(aliases, name) ? aliases[name] : null
 }
 
 // Loads a language and returns a highlighter for it, or null for a language
@@ -76,7 +116,12 @@ export async function loadHighlighter(language: string) {
   const shiki = await getHighlighter()
 
   if (lang !== "ansi" && !shiki.getLoadedLanguages().includes(lang)) {
-    await shiki.loadLanguage(languages[lang])
+    let pending = loading.get(lang)
+    if (!pending) {
+      pending = shiki.loadLanguage(languages[lang]).finally(() => loading.delete(lang))
+      loading.set(lang, pending)
+    }
+    await pending
   }
 
   return {
@@ -88,6 +133,8 @@ export async function loadHighlighter(language: string) {
           lang,
           themes: { light: "github-light", dark: "github-dark" },
           defaultColor: false,
+          tokenizeMaxLineLength: 4000,
+          tokenizeTimeLimit: 20,
           grammarState: state,
         }).tokens
 

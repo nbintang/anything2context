@@ -8,14 +8,10 @@ import {
 } from "react";
 import {
   ChevronRight,
-  Code,
-  File,
   FilePlus,
-  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
-  Image,
 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -44,6 +40,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { resourceParent } from "@/skill-resource-path";
+import { previewFileIcon } from "@/file-preview-icon";
 export type SkillResourceAction =
   | { operation: "file" | "folder"; parent: string }
   | {
@@ -80,13 +77,6 @@ function indexResources(
         order.compare(a, b) * (descending ? -1 : 1),
     );
   return { children, folders };
-}
-function resourceIcon(path: string) {
-  if (/\.(md|markdown|txt)$/i.test(path)) return FileText;
-  if (/\.(png|jpe?g|gif|svg|webp|ico)$/i.test(path)) return Image;
-  if (/\.(js|ts|py|sh|ps1|json|ya?ml|toml|html|css|xml|rs|go|rb)$/i.test(path))
-    return Code;
-  return File;
 }
 const iconButton = <Button variant="ghost" size="icon-sm" />;
 export const SkillExplorer = memo(function SkillExplorer({
@@ -390,7 +380,7 @@ export const SkillExplorer = memo(function SkillExplorer({
               ? isExpanded && hasChildren
                 ? FolderOpen
                 : Folder
-              : resourceIcon(path);
+              : previewFileIcon(path);
             return (
               <ResourceMenu
                 key={path}

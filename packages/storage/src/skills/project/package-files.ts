@@ -93,7 +93,11 @@ export function manifestIssue(path: string, name: string, text: string) {
   }
 }
 
-export async function inspectSkill(project: string, path: string) {
+export async function inspectSkill(
+  project: string,
+  path: string,
+  preview?: Parameters<typeof readPackageResources>[4],
+) {
   const state = await settings(project);
   const { source, name } = skillLocation(path, state);
   const folder = await safePath(project, join(project, path)).catch(() => {
@@ -106,10 +110,16 @@ export async function inspectSkill(project: string, path: string) {
       404,
       "Skill package not found with that spelling.",
     );
-  const { files, directories } = await readPackageResources(project, path, {
-    files: 0,
-    bytes: 0,
-  }).catch((error: unknown) => {
+  const { files, directories } = await readPackageResources(
+    project,
+    path,
+    {
+      files: 0,
+      bytes: 0,
+    },
+    undefined,
+    preview,
+  ).catch((error: unknown) => {
     if (error instanceof ContextStoreError) throw error;
     throw invalid(
       "Could not open the package resources. Check permissions and remove symbolic links or junctions.",

@@ -7,6 +7,7 @@ import {
 } from "@anything2context/storage";
 import { bad, jsonLimit } from "@/routes/managed-skills/validation";
 import type { ImportSource, SkillImportService } from "@/services/skill-import";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 
 async function importSource(c: Context): Promise<ImportSource> {
   if (c.req.header("content-type") === "application/zip")
@@ -81,6 +82,14 @@ export function registerImportExport(
   api.delete("/import", (c) => {
     imports.discardPreview(c.req.query("id"));
     return c.json({ discarded: true });
+  });
+  api.get("/import/resource", (c) => {
+    const { id, candidate } = c.req.query();
+    if (!id || !candidate) bad("Choose an import candidate.");
+    return skillFileResponse(
+      c,
+      imports.resource(id, candidate, skillFileRequest(c)),
+    );
   });
   api.put("/import", jsonLimit, async (c) => {
     const input = await c.req.json().catch(() => null);

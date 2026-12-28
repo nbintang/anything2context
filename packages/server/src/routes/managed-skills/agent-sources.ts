@@ -3,6 +3,7 @@ import { Hono } from "hono";
 
 import { bad, jsonLimit } from "@/routes/managed-skills/validation";
 import type { SkillInventory } from "@/services/skill-inventory";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 export function registerAgentSources(
   api: Hono,
   agentSources: AgentSourceService,
@@ -39,11 +40,13 @@ export function registerAgentSources(
     return c.json({ saved: true });
   });
   api.get("/agent-sources/package", async (c) =>
-    c.json(
-      await agentSources.library.preview(
+    skillFileResponse(
+      c,
+      await agentSources.library.resource(
         c.req.query("id") ?? "",
-        c.req.query("file") ?? "SKILL.md",
+        skillFileRequest(c),
       ),
+      true,
     ),
   );
 }

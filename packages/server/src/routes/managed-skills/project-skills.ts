@@ -4,6 +4,7 @@ import {
   previewConfiguredSkill,
 } from "@anything2context/storage";
 import type { SkillInventory } from "@/services/skill-inventory";
+import { skillFileRequest, skillFileResponse } from "@/shared/skill-file";
 export function registerProjectInventory(
   api: Hono,
   home: string,
@@ -11,10 +12,9 @@ export function registerProjectInventory(
 ) {
   api.get("/project-inventory", async (c) => {
     const projectId = c.req.query("projectId");
-    const { rows, unavailable, projectPackages } =
-      projectId
-        ? await inventory.projectInventory(projectId)
-        : await inventory.allProjectsInventory();
+    const { rows, unavailable, projectPackages } = projectId
+      ? await inventory.projectInventory(projectId)
+      : await inventory.allProjectsInventory();
     let configuredError: string | undefined;
     const configured = await inventoryConfiguredSkills(
       home,
@@ -32,6 +32,14 @@ export function registerProjectInventory(
     });
   });
   api.get("/configured-preview", async (c) =>
-    c.json(await previewConfiguredSkill(home, c.req.query("id") ?? "")),
+    skillFileResponse(
+      c,
+      await previewConfiguredSkill(
+        home,
+        c.req.query("id") ?? "",
+        skillFileRequest(c),
+      ),
+      true,
+    ),
   );
 }
