@@ -35,6 +35,7 @@ import {
   parseSkill,
   scanSecrets,
   serializeYaml,
+  serializeToml,
   skillNamePattern as skillName,
 } from "@anything2context/core";
 import {
@@ -60,7 +61,10 @@ export async function changeSkillPackage(
     if (!manifest || !writableSource(item.source, item.state))
       throw invalid("Choose a writable skill package.");
     const configuration = await configSource(project);
-    const config = parseConfiguration(configuration);
+    const config = parseConfiguration(
+      configuration.source,
+      configuration.format,
+    );
     let identity = item.name;
     try {
       identity = parseSkill(
@@ -174,7 +178,7 @@ export async function changeSkillPackage(
       delete provenance[path];
       await writeFileAtomic(
         plan.item.state.path,
-        serializeYaml({
+        serializeToml({
           schema_version: 1,
           ...plan.item.state.policy,
           provenance,
@@ -292,7 +296,7 @@ export async function copyManagedSkill(
     };
     await writeFileAtomic(
       state.path,
-      serializeYaml({
+      serializeToml({
         schema_version: 1,
         ...policy,
         provenance: {

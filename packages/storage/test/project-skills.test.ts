@@ -188,8 +188,8 @@ it("reserves configured activation names and occupied paths when adding duplicat
   const other = ".agents/skills/other";
   await put(other + "/notes.md", "Existing folder without a manifest");
   const config =
-    "schema_version: 1\nskills:\n  review-copy:\n    enabled: true\n";
-  await put(".a2c/config.yaml", config);
+    "schema_version = 1\n[skills.review-copy]\nenabled = true\n";
+  await put(".a2c/config.toml", config);
   const archive = archiveBytes({
     [review + "/SKILL.md"]: metadata("review"),
     [review + "/assets/empty/"]: "",
@@ -226,7 +226,7 @@ it("reserves configured activation names and occupied paths when adding duplicat
   expect(await readdir(join(project, review + "-copy-2/assets/empty"))).toEqual(
     [],
   );
-  expect(await readFile(join(project, ".a2c/config.yaml"), "utf8")).toBe(
+  expect(await readFile(join(project, ".a2c/config.toml"), "utf8")).toBe(
     config,
   );
   expect((await manageProjectSkills(project)).skills).toEqual(
@@ -332,8 +332,8 @@ it("blocks overwrites for read-only, ambiguous, and pinned matches", async () =>
     "schema_version: 1\nmode: single\ncustom: []\nsources: [.agents/skills]\n",
   );
   await put(
-    ".a2c/config.yaml",
-    "schema_version: 1\nskills:\n  review:\n    enabled: true\n    version: 1.0.0\n",
+    ".a2c/config.toml",
+    "schema_version = 1\n[skills.review]\nenabled = true\nversion = \"1.0.0\"\n",
   );
   expect(await importSkillArchive(project, archive)).toMatchObject({
     conflicts: [{ overwriteBlocked: expect.stringContaining("version pin") }],
@@ -354,7 +354,7 @@ async function skill(
 it("initializes a flat context root and only loads its context documents", async () => {
   expect(await readdir(context)).toEqual([
     ".gitignore",
-    "config.yaml",
+    "config.toml",
     "project.md",
   ]);
   await put(".a2c/planning/deep/notes.md", "# Private plan");
@@ -441,7 +441,7 @@ it("deduplicates complete packages and preserves scripts, binary assets, empty d
   const next = await previewProjectSkills(project, merge);
   expect(next.copies).toEqual([]);
   expect((await previewProjectSkills(project, merge)).token).toBe(next.token);
-  const policy = await readFile(join(context, "skill-sources.yaml"), "utf8");
+  const policy = await readFile(join(context, "skill-sources.toml"), "utf8");
   expect(policy).toContain(".claude/skills/review");
   expect(policy).toContain(".cursor/skills/review");
 });
@@ -531,7 +531,7 @@ it("exports independent modes and imports a complete combined ZIP", async () => 
   );
   const contextZip = await createProjectArchive(project, { mode: "context" });
   expect(Object.keys(unzipSync(contextZip.zip))).toEqual([
-    ".a2c/config.yaml",
+    ".a2c/config.toml",
     ".a2c/private-note.md",
     ".a2c/project.md",
   ]);
@@ -672,8 +672,8 @@ it("loads an explicitly configured global skill source only in global scope", as
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, "SKILL.md"), metadata("review"));
   await writeFile(
-    join(home, "config.yaml"),
-    "schema_version: 1\nsettings:\n  skill_source: " +
+    join(home, "config.toml"),
+    "schema_version = 1\n[settings]\nskill_source = " +
       JSON.stringify(globalSkills) +
       "\n",
   );

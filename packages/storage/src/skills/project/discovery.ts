@@ -1,9 +1,9 @@
+import { readApplicationFile } from "@/filesystem/application-file";
 import {
   isExcludedArchiveSegment,
   isUnsafeArchiveSegment,
 } from "@/filesystem/archive-paths";
 import { ContextStoreError } from "@/filesystem/errors";
-import { exists, safePath } from "@/filesystem/paths";
 import { invalid, key, order } from "@/skills/package-resources";
 import {
   contextDirectory,
@@ -13,9 +13,8 @@ import {
 import {
   type SkillSourceSelection,
   object,
-  parseYaml,
+  parseConfigurationData,
 } from "@anything2context/core";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const canonicalSkillSource = ".agents/skills";
@@ -42,7 +41,7 @@ export const legacySkillSources = [
 ].flatMap((folder) => nestedSkillPaths.map((path) => folder + "/" + path));
 
 export const policyPath = (project: string) =>
-  join(projectContextHome(project), "skill-sources.yaml");
+  join(projectContextHome(project), "skill-sources.toml");
 
 export interface Policy extends SkillSourceSelection {
   custom: string[];
@@ -100,10 +99,11 @@ export function parsePolicy(input: Record<string, unknown>): Policy {
 }
 
 export async function settings(project: string) {
-  const path = await safePath(project, policyPath(project));
-  const source = (await exists(path)) ? await readFile(path, "utf8") : "";
+  const file = await readApplicationFile(project, policyPath(project));
+  const { path } = file;
+  const source = file.source ?? "";
   if (!source) return { path, source, policy: undefined };
-  const parsed = object(parseYaml(source));
+  const parsed = object(parseConfigurationData(source, file.format));
   if (parsed.schema_version !== 1)
     throw invalid("Unsupported skill source schema_version.");
   return {

@@ -1,3 +1,9 @@
+import {
+  globalPortableApplicationFiles,
+  isManagedMetadata,
+  legacyYamlPath,
+  projectApplicationFiles,
+} from "@/filesystem/application-file";
 import { readProjectContextSource } from "@/context/sources";
 import {
   decodeMarkdown,
@@ -8,17 +14,18 @@ import { ContextStoreError } from "@/filesystem/errors";
 import { exists, safePath } from "@/filesystem/paths";
 import { skillResourceHasSecret } from "@/skills/package-resources";
 import {
+  configurationValuesHaveSecrets,
   contextFolder,
   contextSegment,
   object,
-  parseConfiguration,
+  readConfiguration,
+  parseConfigurationData,
   parseContext,
   parseProfile,
   parseSkill,
-  parseYaml,
   resolveAiSettings,
   scanSecrets,
-  serializeYaml,
+  serializeApplicationData,
 } from "@anything2context/core";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -68,25 +75,36 @@ export function backupPath(path: string) {
   return parts;
 }
 
-export function portableCategory(scope: "global" | "project", path: string) {
+export function canonicalPortablePath(
+  scope: "global" | "project",
+  name: string,
+) {
+  const settings =
+    scope === "global"
+      ? globalPortableApplicationFiles
+      : projectApplicationFiles;
+  return settings.some((path) => legacyYamlPath(path) === name) ||
+    (scope === "global" && isManagedMetadata(name))
+    ? name.replace(/\.yaml$/, ".toml")
+    : name;
+}
+
+export function portableCategory(scope: "global" | "project", name: string) {
+  const path = canonicalPortablePath(scope, name);
   const parts = path.split("/");
   const filename = parts.at(-1)!;
-  if (path === "config.yaml") return "settings";
-  if (path === (scope === "global" ? "ai/providers.yaml" : "ai.yaml"))
+  if (path === "config.toml") return "settings";
+  if (path === (scope === "global" ? "ai/providers.toml" : "ai.toml"))
     return "provider-definitions";
   if (
-    path === "layout.yaml" ||
-    (scope === "project" && path === "profile.local.yaml")
+    path === "layout.toml" ||
+    (scope === "project" && path === "profile.local.toml")
   )
     return "project-metadata";
-  if (scope === "project" && path === "skill-sources.yaml")
+  if (scope === "project" && path === "skill-sources.toml")
     return "skill-source-selection";
-  if (
-    scope === "global" &&
-    /^managed-skill-metadata\/[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$/.test(path)
-  )
-    return "project-metadata";
-  if (scope === "global" && path === "registries.yaml") return "registries";
+  if (scope === "global" && isManagedMetadata(path)) return "project-metadata";
+  if (scope === "global" && path === "registries.toml") return "registries";
   if (scope === "global" && /^ai-history-[\w-]{1,128}\.json$/.test(path))
     return "enhancement-history";
   if (
@@ -187,12 +205,16 @@ function credentialField(value: unknown): boolean {
 
 export function destinationHasCredential(name: string, bytes: Uint8Array) {
   if (skillResourceHasSecret(bytes)) return true;
-  if (!/\.(?:ya?ml|json)$/i.test(name)) return false;
+  if (!/\.(?:ya?ml|json|toml)$/i.test(name)) return false;
   try {
     const source = decodeMarkdown(bytes);
-    return credentialField(
-      /\.json$/i.test(name) ? JSON.parse(source) : parseYaml(source),
-    );
+    const data: unknown = /\.json$/i.test(name)
+      ? JSON.parse(source)
+      : parseConfigurationData(
+          source,
+          name.endsWith(".toml") ? "toml" : "yaml",
+        );
+    return credentialField(data) || configurationValuesHaveSecrets(data);
   } catch {
     return false;
   }
@@ -260,10 +282,18 @@ export function validatePortableFile(
     return bytes;
   }
 
+  const canonical = canonicalPortablePath(scope, path);
+  const format = path.endsWith(".toml") ? "toml" : "yaml";
   const data = object(
-    category === "enhancement-history" ? JSON.parse(source) : parseYaml(source),
+    category === "enhancement-history"
+      ? JSON.parse(source)
+      : parseConfigurationData(source, format),
   );
-  if (credentialField(data))
+  const portableSource = () =>
+    collecting && format === "yaml"
+      ? Buffer.from(serializeApplicationData(data, canonical))
+      : bytes;
+  if (credentialField(data) || configurationValuesHaveSecrets(data))
     throw invalidBackup("Credential or unsafe field in " + path);
   if (category === "enhancement-history") {
     if (
@@ -307,7 +337,7 @@ export function validatePortableFile(
       throw invalidBackup(
         "Only the current empty registry configuration is portable.",
       );
-    return bytes;
+    return portableSource();
   }
   if (category === "project-metadata") {
     if (path.startsWith("managed-skill-metadata/")) {
@@ -337,21 +367,24 @@ export function validatePortableFile(
       }
       return collecting
         ? Buffer.from(
-            serializeYaml({
-              ...data,
-              ...(data.origin !== undefined ? { origin } : {}),
-            }),
+            serializeApplicationData(
+              {
+                ...data,
+                ...(data.origin !== undefined ? { origin } : {}),
+              },
+              canonical,
+            ),
           )
         : bytes;
     }
-    if (path === "profile.local.yaml") {
+    if (canonical === "profile.local.toml") {
       if (data.schema_version !== 1 || typeof data.profile !== "string")
         throw invalidBackup("Invalid project profile.");
       parseProfile(data.profile);
     } else if (data.schema_version !== 1 || data.layout !== 2) {
       throw invalidBackup("Invalid context layout marker.");
     }
-    return bytes;
+    return portableSource();
   }
   if (category === "skill-source-selection") {
     if (
@@ -374,9 +407,9 @@ export function validatePortableFile(
           ))
     )
       throw invalidBackup("Invalid portable skill source selection.");
-    return bytes;
+    return portableSource();
   }
-  const config = parseConfiguration(source);
+  const config = readConfiguration(data);
   let changed = false;
   const settings = object(data.settings ?? {});
   if ("skill_source" in settings) {
@@ -402,9 +435,9 @@ export function validatePortableFile(
     }
     const { ai: checked } = config.settings;
     if (scope === "global") {
-      // Dedicated definitions take precedence over legacy settings embedded in config.yaml.
+      // Dedicated definitions take precedence over legacy settings embedded in config.toml.
       const settingsForValidation =
-        path === "config.yaml" && ai.providers === undefined
+        canonical === "config.toml" && ai.providers === undefined
           ? { ...object(checked), provider: undefined }
           : checked;
       resolveAiSettings(
@@ -427,5 +460,7 @@ export function validatePortableFile(
   }
   if (changed && !collecting)
     throw invalidBackup("Machine-specific or trusted AI settings in " + path);
-  return changed ? Buffer.from(serializeYaml(data)) : bytes;
+  return changed
+    ? Buffer.from(serializeApplicationData(data, canonical))
+    : portableSource();
 }

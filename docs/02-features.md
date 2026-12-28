@@ -17,7 +17,7 @@ Source saat ini menyiapkan `anything2context@0.4.0-alpha.2`. Paket membawa CLI d
 - **Context** — kelola beberapa proyek, buat atau ganti nama dokumen dan folder dengan format otomatis, dan edit lewat mode Preview atau Markdown. Tinjau diff sebelum simpan. Penghapusan yang dikonfirmasi masuk ke Trash lokal.
 - **Skills** — deteksi sumber, cari dan filter paket, edit Markdown, dan tinjau konflik satu batch saat impor ZIP. Overwrite menyimpan backup saat penggantian tersedia. Tambah Duplikat membuat salinan nonaktif.
 - **ZIP** — impor dan ekspor Context serta Skills sebagai resource yang bisa dipilih terpisah. Ekspor mengecualikan konten privat secara default dan melewati temuan secret scanner.
-- **AI opsional** — pilih endpoint OpenAI-compatible dan model di Settings proyek. Kunci proyek disimpan terpisah dari YAML dan terikat pada endpoint yang disimpan. Tinjau tujuan dan isi sebelum mengirim, lalu tinjau diff sebelum menerapkan hasil.
+- **AI opsional** — pilih endpoint OpenAI-compatible dan model di Settings proyek. Kunci proyek disimpan terpisah dari TOML dan terikat pada endpoint yang disimpan. Tinjau tujuan dan isi sebelum mengirim, lalu tinjau diff sebelum menerapkan hasil.
 - **Alur offline** — gunakan `a2c handoff` untuk membuat serah terima Markdown lokal.
 
 Menu tindakan proyek, Context, dan skill memakai tombol tiga titik, klik kanan, serta `Shift+F10`. `F2` membuka penggantian nama file atau folder yang dapat diubah. Pemindahan menampilkan folder tujuan dalam pohon Context atau paket skill yang sama. Duplikat dokumen Context mendapat ID tersendiri. Menu `SKILL.md` di akar paket menyediakan **Open** dan **Copy Path**.
@@ -47,9 +47,10 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 
 ### Pembuatan dan Struktur Konteks
 - Nama folder dan dokumen Context diformat otomatis saat dibuat atau diganti. Contoh `Desain API.md` disimpan sebagai `desain-api.md`.
-- Editor WYSIWYG dengan toggle ke raw Markdown. Toolbar ringkas menyediakan gaya teks, format, daftar, tautan, dan menu **+ Insert**. Ketik `/` di awal blok atau setelah spasi untuk membuka menu yang sama. Pilih teks untuk membuka menu format dan, jika tersedia, aksi **Enhance selection**.
-- **+ Insert** menyediakan **Emoji** dan **Embed** untuk gambar, audio, video HTTPS, dan YouTube. Media baru dimuat setelah diklik. **Ask AI** di editor Context proyek memakai provider proyek. Tinjau prompt sebelum mengirim, lalu terima atau buang balasan di draf.
+- Editor WYSIWYG dengan toggle ke raw Markdown. Toolbar ringkas menyediakan gaya teks, format, daftar, tautan, dan menu **+ Insert**. Ketik `/` di awal blok atau setelah spasi untuk membuka menu yang sama. Pilih teks untuk membuka menu format dan **Ask AI** pada dokumen proyek.
+- **+ Insert** menyediakan **Emoji** dan **Embed** untuk gambar, audio, video HTTPS, dan YouTube. Media baru dimuat setelah diklik. **Ask AI** di editor Context proyek memakai provider proyek. Pilih sebagian teks atau seluruh dokumen di **Preview** untuk direvisi. Tinjau prompt sebelum mengirim, lalu terima atau buang balasan di draf. Tinjau diff Markdown untuk menyimpan ke disk.
 - Gunakan `Alt+F10` untuk fokus ke toolbar atau menu format seleksi. Kontrol yang melampaui lebar toolbar tersedia di **More formatting**. Pilihan **File** menyisipkan tautan dengan path relatif terhadap folder dokumen.
+- Pilih **Subscript** atau **Superscript** dari **More formatting**. Markdown menyimpan format ini sebagai `<sub>` dan `<sup>`.
 - Form khusus untuk bagian umum: tech stack, konvensi, larangan, perintah build/test.
 - Layering: **Global → Workspace → Project → Folder → Task**. Layer lebih bawah menimpa layer atas (seperti CSS).
 - Template bawaan (mis. pola Memory Bank: `projectbrief`, `activeContext`, `progress`).
@@ -85,7 +86,7 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 
 ## C. Skills Manager
 
-- **Skills Library → My Skills** mengelola paket internal di direktori `skills/` dalam Anything2Context home. Inventaris juga menampilkan skill dari proyek aktif dan sumber global yang dikonfigurasi dalam daftar yang sama. Skill proyek dibuka di editor proyek asal. Inventaris mendukung pencarian, filter, pilihan list/grid, validasi, dan operasi massal.
+- **Skills Library → My Skills** mengelola paket internal di direktori `skills/` dalam Anything2Context home, termasuk hasil impor dari GitHub dan Agent Sources. Inventaris juga menampilkan skill dari semua proyek terdaftar dan sumber global yang dikonfigurasi. Skill proyek dibuka di editor proyek asal. Inventaris mendukung pencarian, filter, pilihan list/grid, validasi, dan operasi massal.
 - Editor paket mencakup file pendukung, diff sebelum simpan, pemeriksaan revisi, dan pemulihan dari Trash. Impor ZIP, folder lokal, dan repositori GitHub publik memakai pratinjau serta pemeriksaan konflik yang sama. Ekspor ZIP tersedia untuk satu paket, pilihan, atau seluruh library.
 - **Skills Library → Agent Sources** mendeteksi executable dan direktori skill pengguna secara terpisah. Kelola direktori lokal melalui **Manage Sources**, periksa paket dalam pratinjau baca-saja, lalu tinjau impor ke My Skills untuk satu atau beberapa paket. Penghapusan sumber hanya menghapus referensinya.
 
@@ -139,7 +140,7 @@ Anything2Context mengelola enam tahapan siklus hidup konteks: **Develop → Orga
 
 Modul opsional untuk mengembangkan dan meningkatkan kualitas konteks menggunakan model AI pilihan pengguna sendiri (*Bring Your Own Model / Bring Your Own Key*).
 
-### Enhancement dan Mode Operasi
+### Rencana Pengembangan Context Intelligence
 - **AI Context Enhancement (P0):** memperbaiki dan menyusun ulang konteks sambil memisahkan secara eksplisit fakta yang berasal dari pengguna dengan *Suggested Additional Guidelines* yang memerlukan persetujuan agar AI tidak mengarang fakta arsitektur proyek.
 - **Enhance Modes:** `Enhance` (tingkatkan kejelasan), `Refine` (perbaiki kalimat tanpa ubah makna), `Expand` (kembangkan instruksi sederhana), `Compress` (kurangi token), `Restructure` (rapikan hierarki), `Generate` (draft dari repository), `Translate`, `Analyze` (analisis kelemahan), `Deduplicate`, `Resolve Conflicts`, `Update` (sesuaikan dengan perubahan repo), dan `Custom`.
 - **Cakupan Enhancement:** *selected text*, *current section*, *current context file*, *multiple context files*, *entire project context*, *global context*, dan *resolved context* sebagai preview.
@@ -151,17 +152,17 @@ Modul opsional untuk mengembangkan dan meningkatkan kualitas konteks menggunakan
 - **Abstraksi Provider (P0):** core Anything2Context menggunakan interface `AIProvider` (`id`, `name`, `testConnection`, `listModels`, `generate`, `stream`, `getCapabilities`) agar tidak bergantung langsung pada SDK tertentu.
 - **Target Integrasi Provider:** prioritas utama pada **OpenAI-compatible endpoint** (P0), diikuti adapter untuk OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, Ollama (lokal), LM Studio (lokal), vLLM (self-hosted), 9Router, dan Custom Provider.
 - **Konfigurasi Hybrid:**
-  - Global (`~/.a2c/ai/providers.yaml`): definisi provider, `baseUrl`, `apiKeyRef`, model default, parameter opsional (`temperature`, `maxOutputTokens`, `timeout`, `streaming`), serta aksi *Test Connection* dan *Fetch Models*.
-  - Project (`.a2c/ai.yaml`): mereferensikan provider global (`inheritGlobal`), kebijakan enhancement (`preserveMeaning`, `requireApproval`, `allowNewSuggestions`, `language`), dan kebijakan privasi proyek.
+  - Global (`~/.a2c/ai/providers.toml`): definisi provider, `baseUrl`, `apiKeyRef`, model default, parameter opsional (`temperature`, `maxOutputTokens`, `timeout`, `streaming`), serta aksi *Test Connection* dan *Fetch Models*.
+  - Project (`.a2c/ai.toml`): mereferensikan provider global (`inheritGlobal`), kebijakan enhancement (`preserveMeaning`, `requireApproval`, `allowNewSuggestions`, `language`), dan kebijakan privasi proyek.
 
 ### AI Privacy Controls
 - Empat mode privasi: **AI Disabled** (seluruh fungsi dasar berjalan tanpa AI), **Local Only** (hanya model lokal), **Ask Before Sending** (persetujuan sebelum kirim ke provider eksternal), dan **Trusted Providers** (hanya provider yang disetujui).
 - **Pre-flight Review:** sebelum request dikirim, tampilkan provider tujuan, model, file yang dikirim, estimasi token, estimasi biaya (jika tersedia), hasil secret scanning, dan informasi yang dikecualikan.
 - Larangan fallback otomatis dari model lokal ke cloud tanpa persetujuan eksplisit pengguna.
 
-Editor mendukung enhancement dokumen dan seleksi. Tombol **Enhance document** berada di kanan pemilih mode **Preview** dan **Markdown**. Setiap permintaan memakai pre-flight, persetujuan kirim, kebijakan privasi, dan tinjauan diff. Regenerasi meminta pre-flight baru. `AIProvider` di storage memakai Vercel AI SDK untuk Chat Completions OpenAI-compatible. Listing memakai `/models`. Model yang tercantum di `structured_models` memakai JSON Schema native. Model lain wajib mengembalikan JSON yang lolos validasi. Ringkasan, saran tambahan, peringatan, dan konflik tampil terpisah dari diff. Mode, cakupan, dan aksi lain di atas tetap bagian dari spesifikasi fitur.
+Editor memakai **Ask AI** untuk revisi dokumen dan seleksi. Setiap permintaan mengikuti kebijakan privasi provider, pemindaian rahasia, dan persetujuan kirim. Pratinjau permintaan menampilkan konteks yang dikirim, termasuk kode atau tautan yang tercakup. Hasil yang diterima masuk ke draf. Tinjauan diff memakai alur simpan Context. `AIProvider` di storage memakai Vercel AI SDK untuk Chat Completions OpenAI-compatible. Listing memakai `/models`.
 
-**Kriteria selesai:** pengguna dapat menghubungkan provider lokal maupun cloud lewat satu pengaturan, melakukan enhancement dengan pre-flight secret check dan diff preview, serta tetap menggunakan seluruh fungsi dasar Anything2Context saat AI dinonaktifkan.
+**Kriteria selesai:** pengguna dapat menghubungkan provider lokal maupun cloud lewat satu pengaturan, merevisi teks melalui Ask AI dengan pemindaian rahasia sebelum kirim, meninjau diff sebelum menyimpan, dan memakai seluruh fungsi dasar saat AI dinonaktifkan.
 
 ---
 

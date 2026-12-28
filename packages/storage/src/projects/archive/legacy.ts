@@ -15,6 +15,7 @@ import {
   legacyContextDirectory,
 } from "@/workspace/context-home";
 import {
+  convertYamlConfiguration,
   parseConfiguration,
   parseSkill,
 } from "@anything2context/core";
@@ -33,7 +34,8 @@ export function readLegacyProjectArchive(
 ) {
   const contextConfig = (name: string) =>
     [contextDirectory, legacyContextDirectory].some(
-      (folder) => name === folder + "/config.yaml",
+      (folder) =>
+        name === folder + "/config.yaml" || name === folder + "/config.toml",
     );
   const skillFolders = [...builtinSkillSources, ...legacySkillSources];
   function skillPrefix(path: string) {
@@ -59,7 +61,7 @@ export function readLegacyProjectArchive(
         )
           throw new ZipError(
             422,
-            "Context ZIP entries must be Markdown or .a2c/config.yaml.",
+            "Context ZIP entries must be Markdown or .a2c/config.toml.",
           );
         return true;
       },
@@ -81,7 +83,11 @@ export function readLegacyProjectArchive(
       if (!skillPrefix(name)) {
         try {
           const source = decodeMarkdown(bytes);
-          if (contextConfig(name)) parseConfiguration(source);
+          if (contextConfig(name))
+            parseConfiguration(
+              source,
+              name.endsWith(".yaml") ? "yaml" : "toml",
+            );
         } catch {
           throw new ContextStoreError(
             422,
@@ -104,11 +110,13 @@ export function readLegacyProjectArchive(
     }
     for (const [name, bytes] of contents) {
       const prefix = skillPrefix(name);
-      const path = prefix
+      const normalized = prefix
         ? canonicalSkillSource + name.slice(prefix.length)
         : name.startsWith(legacyContextDirectory + "/")
           ? contextDirectory + name.slice(legacyContextDirectory.length)
           : name;
+      const yaml = contextConfig(name) && name.endsWith(".yaml");
+      const path = yaml ? normalized.replace(/\.yaml$/, ".toml") : normalized;
       rememberArchivePath(destinationPaths, path.split("/"));
       if (prefix) {
         const parts = path.split("/");
@@ -129,7 +137,21 @@ export function readLegacyProjectArchive(
           skillNames.add(skill.name);
         }
       }
-      output.set(path, bytes);
+      if (yaml) {
+        try {
+          const source = convertYamlConfiguration(
+            decodeMarkdown(bytes),
+            "config.toml",
+          );
+          if (skillResourceHasSecret(Buffer.from(source))) throw new Error();
+          output.set(path, Buffer.from(source));
+        } catch {
+          throw new ContextStoreError(
+            422,
+            "Could not convert configuration in " + name,
+          );
+        }
+      } else output.set(path, bytes);
     }
     for (const folder of skillPackages)
       if (!output.has(folder + "/SKILL.md"))

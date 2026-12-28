@@ -243,7 +243,8 @@ export async function manageProjectSkills(project: string) {
   const selected = new Set(
     selectInventoryPackages(result, state.policy).map((item) => item.path),
   );
-  const activation = parseConfiguration(await configSource(project)).skills;
+  const config = await configSource(project);
+  const activation = parseConfiguration(config.source, config.format).skills;
   return {
     policy: state.policy,
     sources: [

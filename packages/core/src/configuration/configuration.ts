@@ -1,4 +1,7 @@
-import { parseYaml } from "@/configuration/yaml";
+import {
+  parseConfigurationData,
+  type ConfigurationFormat,
+} from "@/configuration/toml";
 
 export type Setting =
   string | number | boolean | null | Setting[] | { [key: string]: Setting };
@@ -14,9 +17,23 @@ export function object(value: unknown): Record<string, unknown> {
     throw new Error("Expected a mapping");
   return value as Record<string, unknown>;
 }
-export function parseConfiguration(source?: string): Configuration {
-  const data =
-    source === undefined ? { schema_version: 1 } : object(parseYaml(source));
+export function parseConfiguration(
+  source?: string,
+  format?: ConfigurationFormat,
+): Configuration {
+  if (source === undefined) return readConfiguration({ schema_version: 1 });
+  if (format) return readConfiguration(parseConfigurationData(source, format));
+  let data: unknown;
+  try {
+    data = parseConfigurationData(source, "toml");
+  } catch {
+    data = parseConfigurationData(source, "yaml");
+  }
+  return readConfiguration(data);
+}
+
+export function readConfiguration(input: unknown): Configuration {
+  const data = object(input);
   if (data.schema_version !== 1)
     throw new Error("Unsupported config schema_version");
   if (
@@ -35,7 +52,10 @@ export function parseConfiguration(source?: string): Configuration {
       value.forEach(validate);
       return;
     }
-    for (const [key, child] of Object.entries(object(value))) {
+    const table = object(value);
+    if (![null, Object.prototype].includes(Object.getPrototypeOf(table)))
+      throw new Error("Expected a plain configuration value.");
+    for (const [key, child] of Object.entries(table)) {
       if (["__proto__", "constructor", "prototype"].includes(key))
         throw new Error("Unsafe configuration key");
       validate(child);

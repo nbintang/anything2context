@@ -72,7 +72,7 @@ locations against managed packages, the active project's skills, and the
 configured global source.
 
 Custom paths and disabled sources live in the local, versioned
-`agent-sources.yaml` preferences file. Package reads accept IDs from the latest
+`agent-sources.toml` preferences file. Package reads accept IDs from the latest
 scan and revalidate the source. The existing managed import API accepts these
 IDs, rereads their contents when applying a review, and writes through the
 same validation, revision checks, and replacement backups used for ZIP and

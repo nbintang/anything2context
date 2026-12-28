@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,9 +44,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Item, ItemContent } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
-import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { contextRequest } from "@/context-api";
 import {
   ManagedActionDialog,
   ManagedDetailsDialog,
@@ -72,7 +69,6 @@ interface SkillRow {
   description?: string;
   category?: string;
   tags?: string[];
-  favorite?: boolean;
   modified?: string;
   added?: string;
   fileCount?: number;
@@ -88,13 +84,11 @@ type SkillIndexRow = SkillRow & { snapshot: string };
 export function MySkills({
   open,
   openProject,
-  projectId,
   scrollRef,
   refresh: outerRefresh,
 }: {
   open: (name: string, preview?: boolean) => void;
   openProject: (id: string, path?: string) => void;
-  projectId?: string;
   scrollRef: RefObject<HTMLDivElement | null>;
   refresh: number;
 }) {
@@ -105,7 +99,6 @@ export function MySkills({
   const [category, setCategory] = useState("");
   const [origin, setOrigin] = useState("");
   const [tag, setTag] = useState("");
-  const [favorites, setFavorites] = useState(false);
   const [sort, setSort] = useState("name");
   const [view, setView] = useState(() => preference("my-skills-view", "list"));
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -131,10 +124,7 @@ export function MySkills({
     unavailable: string[];
     configuredError?: string;
   }>(
-    managedApi("/project-inventory", {
-      view: "index",
-      ...(projectId ? { projectId } : {}),
-    }),
+    managedApi("/project-inventory", { view: "index" }),
     refresh + outerRefresh,
     true,
   );
@@ -169,7 +159,6 @@ export function MySkills({
       (!origin || origin === originOf(row)) &&
       (!category || row.category === category) &&
       (!tag || row.tags?.includes(tag)) &&
-      (!favorites || row.favorite) &&
       (!phrase ||
         [
           row.name,
@@ -278,15 +267,6 @@ export function MySkills({
       ...actions,
       preview: { run: () => open(row.name, true), disabled: busy },
       organize: { run: () => setDetails(row), disabled: busy },
-      [row.favorite ? "unfavorite" : "favorite"]: {
-        disabled: busy,
-        run: () => void run(async () => {
-          await contextRequest(managedApi("/organization"), json("PUT", {
-            name: row.name, organization: { favorite: !row.favorite },
-          }));
-          reload();
-        }),
-      },
       rename: { run: () => begin("rename", [row]), disabled: busy },
       duplicate: { run: () => begin("duplicate", [row]), disabled: busy },
       copyPath: { run: copyResourcePath(row.name, report) },
@@ -442,13 +422,6 @@ export function MySkills({
               ]}
             />
           ))}
-        <Toggle
-          variant="outline"
-          pressed={favorites}
-          onPressedChange={setFavorites}
-        >
-          Favorites
-        </Toggle>
         <ButtonGroup aria-label="Skill display options">
           <SkillFilterSelect
             label="Sort skills"
@@ -592,7 +565,6 @@ export function MySkills({
                 origin,
                 category,
                 tag,
-                favorites,
                 sort,
               ])}
               skills={visible}
@@ -624,9 +596,6 @@ export function MySkills({
                       >
                         {row.name}
                       </Button>
-                      {row.favorite && (
-                        <Badge variant="outline">Favorite</Badge>
-                      )}
                     </div>
                     {row.description && (
                       <p className="line-clamp-2 text-sm text-muted-foreground">

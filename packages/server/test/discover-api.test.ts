@@ -127,7 +127,7 @@ it("imports the exact catalog revision through existing authenticated review and
     });
     expect(
       await readFile(
-        join(home, "managed-skill-metadata", skill.name + ".yaml"),
+        join(home, "managed-skill-metadata", skill.name + ".toml"),
         "utf8",
       ),
     ).toContain(initial.manifest.catalogVersion);
@@ -143,6 +143,38 @@ it("imports the exact catalog revision through existing authenticated review and
     await request("/discover/sync", {});
     expect((await browse()).rows[0].relationship).toBe(
       "Different revision available",
+    );
+
+    const githubResponse = await request("/import", {
+      type: "github",
+      url: "https://github.com/owner/skills",
+      kind: "commit",
+      ref: fixtureCommit,
+    });
+    expect(githubResponse.status).toBe(200);
+    const github = await githubResponse.json();
+    const name = "frontend-design-from-github";
+    const imported = await request(
+      "/import",
+      {
+        id: github.id,
+        token: github.token,
+        decisions: [{ id: github.rows[0].id, action: "duplicate", name }],
+      },
+      "PUT",
+    );
+    expect(await imported.json()).toEqual([{ name, status: "completed" }]);
+    const managed = await app.request(base + "?view=index");
+    expect(await managed.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name,
+          origin: expect.objectContaining({
+            type: "github",
+            commit: fixtureCommit,
+          }),
+        }),
+      ]),
     );
   } finally {
     vi.unstubAllEnvs();

@@ -1,3 +1,4 @@
+import { renderDiff } from "@anything2context/core/diff";
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Shield, SlidersHorizontal, Sparkles } from "lucide-react";
 import type {
@@ -53,6 +54,8 @@ interface Snapshot {
 interface Review {
   changes: SettingsChange[];
   removedProviders: string[];
+  before: string;
+  after: string;
   token: string;
   continuation?: DraftContinuation;
 }
@@ -456,6 +459,11 @@ export function SettingsWorkspace({
                 </div>
               ))}
             </dl>
+            {review && (
+              <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border p-3 text-xs">
+                {renderDiff(review.before, review.after)}
+              </pre>
+            )}
           </div>
           {!!review?.removedProviders.length && (
             <p className="text-sm text-muted-foreground">

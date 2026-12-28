@@ -19,5 +19,6 @@ export {
   loadWorkspaceSummary,
 } from "@/workspace/loader";
 export { migrateContextDirectory } from "@/workspace/migration";
+export { migrateToml } from "@/workspace/toml-migration";
 export { setProjectProfile } from "@/workspace/profile";
 export { validateWorkspace } from "@/workspace/validation";

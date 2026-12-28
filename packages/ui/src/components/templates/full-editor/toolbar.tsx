@@ -62,13 +62,11 @@ export function FullEditorToolbar({
   markdownFilename,
   markdownSource,
   localDocument,
-  onEnhanceSelection,
 }: {
   editor: Editor;
   markdownFilename: string;
   markdownSource: boolean;
   localDocument: boolean;
-  onEnhanceSelection?: (text: string) => void;
 }) {
   const { slot, toolbar, width, dock } = useToolbarLayout(editor);
   const bubble = useRef<HTMLDivElement>(null);
@@ -527,20 +525,6 @@ export function FullEditorToolbar({
             </DropdownMenu>
           )}
           {hasAi && <AiBubbleButton editor={editor} />}
-          {onEnhanceSelection && (
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                const { from, to } = editor.state.selection;
-                onEnhanceSelection(
-                  editor.state.doc.textBetween(from, to, "\n"),
-                );
-              }}
-            >
-              Enhance selection
-            </button>
-          )}
         </div>
       </BubbleMenu>
       {dialog && (

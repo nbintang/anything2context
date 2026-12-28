@@ -1,3 +1,4 @@
+import { SkillActivationDialog, type SkillActivationReview } from "@/SkillActivationDialog";
 import { ResourceMenu } from "@/ResourceMenu";
 import { copyResourcePath } from "@/resource-actions";
 import { downloadResourceZip } from "@/resource-download";
@@ -104,7 +105,7 @@ function SkillConfiguration({
   saved: () => void;
 }) {
   const url = api("settings", id);
-  const config = useResource<{ source: string }>(url, 0);
+  const config = useResource<{ source: string; editableSource: string }>(url, 0);
   const [draft, setDraft] = useState<string>();
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -126,7 +127,7 @@ function SkillConfiguration({
           <DialogTitle>Skill Configuration</DialogTitle>
           <DialogDescription>
             Edit activation rules and version pins under skills in
-            .a2c/config.yaml.
+            .a2c/config.toml.
           </DialogDescription>
         </DialogHeader>
         {config.error && (
@@ -147,14 +148,14 @@ function SkillConfiguration({
             </pre>
           ) : (
             <Field>
-              <FieldLabel htmlFor="skill-config-yaml">
-                Project configuration YAML
+              <FieldLabel htmlFor="skill-config-toml">
+                Project configuration TOML
               </FieldLabel>
               <Textarea
-                id="skill-config-yaml"
+                id="skill-config-toml"
                 className="min-h-64 font-mono"
                 spellCheck={false}
-                value={draft ?? config.data.source}
+                value={draft ?? config.data.editableSource}
                 onChange={(event) => setDraft(event.target.value)}
               />
             </Field>
@@ -315,6 +316,11 @@ export function ProjectSkills({
                   )?.path ?? canonical),
             ]
           ).join(", ");
+  const [activation, setActivation] = useState<{
+    url: string;
+    enabled: boolean;
+    review: SkillActivationReview;
+  }>();
   function reload() {
     setRefresh((value) => value + 1);
   }
@@ -591,8 +597,13 @@ export function ProjectSkills({
                     [row.active ? "deactivate" : "activate"]: {
                       disabled: busy || (!row.canActivate && !row.active),
                       run: () => void run(async () => {
-                        await contextRequest(api("projects/skill/activation", id, { path: row.path }), json("PUT", { enabled: !row.active }));
-                        reload();
+                        const url = api("projects/skill/activation", id, { path: row.path });
+                        const enabled = !row.active;
+                        const { review } = await contextRequest<{
+                          review?: SkillActivationReview;
+                        }>(url, json("POST", { enabled }));
+                        if (review) setActivation({ url, enabled, review });
+                        else reload();
                       }),
                     },
                     [selected.includes(row.path) ? "deselect" : "select"]: {
@@ -791,6 +802,13 @@ export function ProjectSkills({
             reload();
             setNotice("Skill configuration saved.");
           }}
+        />
+      )}
+      {activation && (
+        <SkillActivationDialog
+          {...activation}
+          close={() => setActivation(undefined)}
+          saved={reload}
         />
       )}
     </section>

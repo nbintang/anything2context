@@ -98,6 +98,23 @@ it("uses a leading global option and keeps piped backup preview as JSON", () => 
   expect(existsSync(join(userHome, "anything2context-backup.zip"))).toBe(false);
 });
 
+it("previews and applies YAML to TOML migration through the CLI", () => {
+  const home = join(userHome, ".a2c");
+  mkdirSync(home);
+  const original = "schema_version: 1\ninherit_global: false\n";
+  const yaml = join(home, "config.yaml");
+  const toml = join(home, "config.toml");
+  writeFileSync(yaml, original);
+  const command = ["migrate", "--toml", "--global"];
+  const preview = runCli(command);
+  expect(preview.status).toBe(0);
+  expect(existsSync(toml)).toBe(false);
+  const { token } = JSON.parse(preview.stdout);
+  expect(runCli([...command, "--apply", token]).status).toBe(0);
+  expect(readFileSync(toml, "utf8")).toContain("inherit_global = false");
+  expect(readFileSync(yaml, "utf8")).toBe(original);
+});
+
 it("creates, inspects and restores a backup through the bundled CLI", () => {
   const source = join(userHome, "source");
   const target = join(userHome, "target");
@@ -119,11 +136,11 @@ it("creates, inspects and restores a backup through the bundled CLI", () => {
   expect(preview.status).toBe(0);
   const { token, canApply } = JSON.parse(preview.stdout);
   expect(canApply).toBe(true);
-  expect(existsSync(join(target, "config.yaml"))).toBe(false);
+  expect(existsSync(join(target, "config.toml"))).toBe(false);
 
   const applied = runCli([...restore, "--apply", token]);
   expect(applied.status).toBe(0);
-  expect(existsSync(join(target, "config.yaml"))).toBe(true);
+  expect(existsSync(join(target, "config.toml"))).toBe(true);
 });
 
 it("rejects piped and positional dashboard passwords without displaying them", () => {
@@ -219,7 +236,7 @@ it("setup uses the user home from any cwd without changing the project", () => {
   expect(result.status).toBe(0);
   const contextPath = join(userHome, ".a2c", "context", "preferences.md");
   expect(existsSync(contextPath)).toBe(false);
-  expect(existsSync(join(userHome, ".a2c", "projects.yaml"))).toBe(true);
+  expect(existsSync(join(userHome, ".a2c", "projects.toml"))).toBe(true);
   expect(existsSync(join(dir, ".a2c"))).toBe(false);
   expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("keep\n");
   const another = mkdtempSync(join(tmpdir(), "anything2context-another-"));

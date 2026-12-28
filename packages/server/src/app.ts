@@ -20,7 +20,7 @@ import { projectRequest } from "@/shared/project-request";
 import { createProjectSkillService } from "@/services/project-skills";
 import { createContextService } from "@/services/context";
 import { createAiProviderService } from "@/services/ai-provider";
-import { createEnhancementService } from "@/services/enhancement";
+import { createEditorAiService } from "@/services/editor-ai";
 export function createApp(
   contextHome: string,
   uiRoot: string,
@@ -51,7 +51,7 @@ export function createApp(
     contextHome,
     projects,
     ai,
-    createEnhancementService(contextHome, context, ai),
+    createEditorAiService(contextHome, context, ai),
   );
   registerSettings(app, projects, settings);
   registerProjectSkills(

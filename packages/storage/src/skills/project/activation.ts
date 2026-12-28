@@ -10,7 +10,11 @@ export async function changeManagedSkillActivation(
   project: string,
   path: string,
   enabled: boolean,
-  persist: (name: string, source: string) => Promise<void>,
+  persist: (
+    name: string,
+    source: string,
+    format: "toml" | "yaml",
+  ) => Promise<void>,
 ) {
   return withManagerLock(project, async () => {
     const state = await settings(project);
@@ -18,8 +22,9 @@ export async function changeManagedSkillActivation(
     const selected = await selectedPackages(project);
     const item = selected.find((item) => item.path === path);
     const identity = item?.skill.name ?? name;
-    const source = (await configSource(project)) ?? "schema_version: 1\n";
-    const config = parseConfiguration(source);
+    const file = await configSource(project);
+    const source = file.source ?? "schema_version = 1\n";
+    const config = parseConfiguration(source, file.format);
     if (
       enabled &&
       (!item ||
@@ -44,10 +49,8 @@ export async function changeManagedSkillActivation(
         throw invalid((error as Error).message);
       }
     }
-    if (enabled || config.skills[identity]?.enabled)
-      await persist(identity, source);
-    return (config.skills[identity]?.enabled === true) !== enabled
-      ? identity
-      : undefined;
+    if ((config.skills[identity]?.enabled === true) === enabled) return;
+    await persist(identity, source, file.format);
+    return identity;
   });
 }

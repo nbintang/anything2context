@@ -38,9 +38,9 @@ it("initializes independently, idempotently, supports environment and explicit h
   expect(resolveContextHome()).toBe(home);
   expect(resolveContextHome(project)).toBe(project);
   expect((await initialize(home, "global")).length).toBeGreaterThan(2);
-  const config = await readFile(join(home, "config.yaml"), "utf8");
+  const config = await readFile(join(home, "config.toml"), "utf8");
   expect(await initialize(home, "global")).toEqual([]);
-  expect(await readFile(join(home, "config.yaml"), "utf8")).toBe(config);
+  expect(await readFile(join(home, "config.toml"), "utf8")).toBe(config);
   expect(
     (await loadWorkspace({ home, global: true })).resolution.entries,
   ).toHaveLength(0);
@@ -92,12 +92,12 @@ it("resolves global and project context while keeping their skills isolated", as
     "---\nname: testing\ndescription: Test changes\n---\nTest context",
   );
   await writeFile(
-    join(home, "config.yaml"),
-    "schema_version: 1\nskills: { review: { enabled: true } }\n",
+    join(home, "config.toml"),
+    "schema_version = 1\n[skills.review]\nenabled = true\n",
   );
   await writeFile(
-    join(local, "config.yaml"),
-    "schema_version: 1\nskills: { testing: { enabled: true } }\n",
+    join(local, "config.toml"),
+    "schema_version = 1\n[skills.testing]\nenabled = true\n",
   );
   const ignoredCredential =
     '\napi_key = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"';

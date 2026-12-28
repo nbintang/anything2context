@@ -1,11 +1,13 @@
+import { readApplicationFile } from "@/filesystem/application-file";
 import { ContextStoreError } from "@/filesystem/errors";
-import { findMarkdownFiles, optional } from "@/filesystem/file-operations";
+import { findMarkdownFiles } from "@/filesystem/file-operations";
 import { exists, safePath } from "@/filesystem/paths";
 import { parseConfiguration } from "@anything2context/core";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export async function globalSkillDirectory(home: string) {
-  const config = parseConfiguration(await optional(join(home, "config.yaml")));
+  const file = await readApplicationFile(home, join(home, "config.toml"));
+  const config = parseConfiguration(file.source, file.format);
   const source = config.settings.skill_source;
   if (source !== undefined) {
     if (

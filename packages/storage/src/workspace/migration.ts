@@ -105,7 +105,13 @@ export async function migrateContextDirectory(
     // Older project layouts used nested skill locations. Keep those originals
     // in the legacy tree and move active packages with the reviewed layout migrator.
     if (scope === "project") {
-      for (const marker of ["projects.yaml", "global", "registries.yaml"]) {
+      for (const marker of [
+        "projects.toml",
+        "projects.yaml",
+        "global",
+        "registries.toml",
+        "registries.yaml",
+      ]) {
         if (await exists(await safePath(source, join(source, marker))))
           blocked("This is a shared home. Run a2c migrate --global.");
       }

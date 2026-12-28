@@ -30,7 +30,7 @@ TypeScript (strict), Node.js LTS, **pnpm** workspaces, Vite + React (SPA) untuk 
 
 ## Aturan kerja (wajib)
 
-1. **File-first.** File markdown/YAML di disk adalah sumber kebenaran. SQLite hanya indeks yang bisa dibangun ulang.
+1. **File-first.** File Markdown/TOML di disk adalah sumber kebenaran. SQLite hanya indeks yang bisa dibangun ulang.
 2. **Tanpa server pusat di jalur utama.** Fitur inti harus jalan sepenuhnya lokal. Cloud hanya opsional.
 3. **Core dulu.** Logika hidup di `packages/core`. CLI, UI, dan MCP hanya lapisan tipis di atasnya.
 4. **Arah ketergantungan satu arah:** `anything2context` → `cli/server/mcp/ui` → `storage` → `core`. `core` tidak boleh mengimpor package lain.

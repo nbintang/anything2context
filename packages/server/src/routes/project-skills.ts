@@ -191,21 +191,31 @@ export function registerProjectSkills(
       },
     );
   }
-  app.put(
-    "/api/projects/skill/activation",
-    bodyLimit({ maxSize: 4096 }),
-    async (c) => {
-      const project = await selectedRecord(c);
-      const input = await c.req.json().catch(() => null);
-      if (typeof input?.enabled !== "boolean")
-        throw new ContextStoreError(
-          400,
-          "Choose whether to activate this skill.",
+  for (const method of ["post", "put"] as const) {
+    app[method](
+      "/api/projects/skill/activation",
+      bodyLimit({ maxSize: 4096 }),
+      async (c) => {
+        const project = await selectedRecord(c);
+        const input = await c.req.json().catch(() => null);
+        if (typeof input?.enabled !== "boolean")
+          throw new ContextStoreError(
+            400,
+            "Choose whether to activate this skill.",
+          );
+        const review = await skills.activate(
+          project,
+          getPath(c),
+          input.enabled,
+          method === "put",
+          c.req.header("If-Match"),
         );
-      await skills.activate(project, getPath(c), input.enabled);
-      return c.json({ active: input.enabled });
-    },
-  );
+        return c.json(
+          method === "post" ? { review } : { active: input.enabled },
+        );
+      },
+    );
+  }
   app.post(
     "/api/projects/skill-sources/preview",
     bodyLimit({ maxSize: 128 * 1024 }),

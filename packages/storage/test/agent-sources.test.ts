@@ -327,7 +327,7 @@ it("rolls back a package when provenance cannot be written and completes the res
   const source = join(user, ".agents", "skills");
   await skill(source, "blocked");
   await skill(source, "healthy");
-  await mkdir(join(home, "managed-skill-metadata", "blocked.yaml"), {
+  await mkdir(join(home, "managed-skill-metadata", "blocked.toml"), {
     recursive: true,
   });
   const library = agentSourceLibrary(home, user, {});

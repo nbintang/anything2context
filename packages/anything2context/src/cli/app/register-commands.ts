@@ -180,7 +180,8 @@ export function registerCommands(
         "Preview legacy storage migration; apply using the reviewed token",
       )
       .option("--dry-run", "Preview migration")
-      .option("--layout", "Migrate the older nested Context and skills layout"),
+      .option("--layout", "Migrate the older nested Context and skills layout")
+      .option("--toml", "Migrate application YAML files to TOML"),
     runMigrate,
   );
   const exportCommand = program

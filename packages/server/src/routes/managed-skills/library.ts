@@ -17,17 +17,16 @@ export function registerLibrary(
   function organization(value: unknown): ManagedOrganization {
     if (value === undefined) return {};
     if (!value || typeof value !== "object") bad();
-    const { category, tags, favorite } = value as Record<string, unknown>;
+    const { category, tags } = value as Record<string, unknown>;
     if (
       (category !== undefined &&
         (typeof category !== "string" || category.length > 80)) ||
       (tags !== undefined &&
         (!Array.isArray(tags) ||
           tags.length > 30 ||
-          tags.some((tag) => typeof tag !== "string" || tag.length > 80))) ||
-      (favorite !== undefined && typeof favorite !== "boolean")
+          tags.some((tag) => typeof tag !== "string" || tag.length > 80)))
     )
-      bad("Invalid category, tags, or favorite.");
+      bad("Invalid category or tags.");
     return {
       ...(typeof category === "string" && { category: category.trim() }),
       ...(Array.isArray(tags) && {
@@ -35,7 +34,6 @@ export function registerLibrary(
           ...new Set(tags.map((tag: string) => tag.trim()).filter(Boolean)),
         ],
       }),
-      ...(typeof favorite === "boolean" && { favorite }),
     };
   }
   api.post("/inventory-page", jsonLimit, async (c) => {

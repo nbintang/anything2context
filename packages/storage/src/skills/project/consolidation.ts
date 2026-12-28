@@ -1,3 +1,4 @@
+import { legacyYamlPath } from "@/filesystem/application-file";
 import { isUnsafeArchiveSegment } from "@/filesystem/archive-paths";
 import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
@@ -27,7 +28,7 @@ import {
 import {
   object,
   selectSkillSources,
-  serializeYaml,
+  serializeToml,
   skillNamePattern as skillName,
 } from "@anything2context/core";
 import {
@@ -252,7 +253,7 @@ async function prepare(project: string, input: unknown, legacy = false) {
       ).values(),
     ];
   }
-  const source = serializeYaml({ schema_version: 1, ...policy, provenance });
+  const source = serializeToml({ schema_version: 1, ...policy, provenance });
   const preview = {
     destination: canonicalSkillSource,
     policy,
@@ -299,7 +300,10 @@ export async function applyProjectSkills(
   token: string,
   legacy = false,
 ) {
-  const lock = await safePath(project, policyPath(project) + ".lock");
+  const lock = await safePath(
+    project,
+    legacyYamlPath(policyPath(project)) + ".lock",
+  );
   await writeFile(lock, "", { flag: "wx" }).catch((error) => {
     if (error.code === "EEXIST") throw stale();
     throw error;

@@ -2,7 +2,11 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { parseConfiguration } from "@anything2context/core";
+import {
+  parseConfiguration,
+  parseToml,
+  serializeToml,
+} from "@anything2context/core";
 import { initialize, registerProject } from "@anything2context/storage";
 import { createApp } from "../src/index.js";
 
@@ -44,7 +48,7 @@ function request(url: string, method: string, body: unknown, token?: string) {
   });
 }
 
-it("explains why switching to a cloud provider is blocked before Enhance sends a request", async () => {
+it("explains why switching to a cloud provider is blocked before Ask AI sends a request", async () => {
   const records = await (
     await app.request(host + "/api/project-records")
   ).json();
@@ -63,18 +67,18 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   };
   const configure = (overrides: object = {}) =>
     writeFile(
-      join(home, "config.yaml"),
-      JSON.stringify({
+      join(home, "config.toml"),
+      serializeToml({
         schema_version: 1,
         settings: { ai: { ...settings, ...overrides } },
       }),
     );
   const explain = async (expected: string) => {
-    for (const route of ["preflight", "models"]) {
+    for (const route of ["editor/preflight", "models"]) {
       const response = await request(
         host + "/api/ai/" + route + "?" + query,
         "POST",
-        {},
+        { prompt: "Improve this draft." },
         revision,
       );
       expect(response.status).toBe(422);
@@ -91,9 +95,9 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   );
   await configure({ provider: "gemini", policy: "ask", model: undefined });
   const missingModel = await request(
-    host + "/api/ai/preflight?" + query,
+    host + "/api/ai/editor/preflight?" + query,
     "POST",
-    {},
+    { prompt: "Improve this draft." },
     revision,
   );
   expect((await missingModel.json()).error).toBe(
@@ -101,16 +105,13 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   );
   await configure({ provider: "gemini", policy: "ask" });
   await writeFile(
-    join(project, ".a2c", "ai.yaml"),
-    "schema_version: 1\nsettings: { ai: { policy: local-only } }\n",
+    join(project, ".a2c", "ai.toml"),
+    'schema_version = 1\n[settings.ai]\npolicy = "local-only"\n',
   );
   await explain(
     "Local Only blocks this external provider. Check the Global and Project AI privacy policies.",
   );
-  await writeFile(
-    join(project, ".a2c", "ai.yaml"),
-    "schema_version: 1\n",
-  );
+  await writeFile(join(project, ".a2c", "ai.toml"), "schema_version = 1\n");
   await configure({
     provider: "gemini",
     policy: "ask",
@@ -126,22 +127,18 @@ it("explains why switching to a cloud provider is blocked before Enhance sends a
   );
 });
 
-it("reviews exact setting changes and preserves existing configuration, comments and backup", async () => {
-  const file = join(project, ".a2c", "config.yaml");
+it("reviews exact setting changes and reviews normalization and preserves custom fields and original source", async () => {
+  const file = join(project, ".a2c", "config.toml");
   const initial = [
-    "schema_version: 1",
+    "schema_version = 1",
     "# Keep this project note",
-    "targets:",
-    "  - agents-md # Keep this target note",
-    "  - agents-md # Keep the duplicate target note",
-    "  - custom-agent",
-    "settings:",
-    "  custom: { nested: [null, false, 2] }",
-    "private_extension: keep # Keep this extension",
-    "skills:",
-    "  review:",
-    "    enabled: false",
-    "    custom: keep",
+    'targets = ["agents-md", "agents-md", "custom-agent"]',
+    'private_extension = "keep" # Keep this extension',
+    "[settings.custom]",
+    "nested = [false, 2]",
+    "[skills.review]",
+    "enabled = false",
+    'custom = "keep"',
     "",
   ].join("\r\n");
   await writeFile(file, initial);
@@ -168,36 +165,38 @@ it("reviews exact setting changes and preserves existing configuration, comments
   expect((await request(url, "PUT", draft, review.token)).status).toBe(200);
   expect((await request(url, "PUT", draft, review.token)).status).toBe(412);
   const updated = await readFile(file, "utf8");
-  expect(updated).toContain("# Keep this project note\r\n");
-  expect(updated).toContain("agents-md # Keep this target note");
-  expect(updated).toContain("agents-md # Keep the duplicate target note");
-  expect(updated).toContain("private_extension: keep # Keep this extension");
-  expect(updated).toContain("    custom: keep");
+  expect(review.before).toBe(initial);
+  expect(review.after).toBe(updated);
+  expect(parseToml(updated)).toMatchObject({
+    private_extension: "keep",
+    targets: ["agents-md", "agents-md", "custom-agent"],
+    skills: { review: { custom: "keep" } },
+  });
   expect(parseConfiguration(updated)).toMatchObject({
     inherit_global: false,
-    settings: { custom: { nested: [null, false, 2] } },
+    settings: { custom: { nested: [false, 2] } },
     skills: { review: { enabled: true, version: "2.0.0" } },
   });
   expect(await readFile(file + ".bak", "utf8")).toBe(initial);
   expect(
-    parseConfiguration(await readFile(join(home, "config.yaml"), "utf8"))
+    parseConfiguration(await readFile(join(home, "config.toml"), "utf8"))
       .inherit_global,
   ).toBe(true);
 });
 
 it("edits the active AI source and binds project reviews to the global provider revision", async () => {
-  const globalFile = join(home, "config.yaml");
-  const globalSource = [
-    "schema_version: 1",
-    "settings:",
-    "  ai:",
-    "    policy: ask",
-    "    provider: existing",
-    "    model: default-model",
-    "    providers:",
-    "      existing: { endpoint: 'http://127.0.0.1:4444/v1' }",
-    "",
-  ].join("\n");
+  const globalFile = join(home, "config.toml");
+  const globalSource = serializeToml({
+    schema_version: 1,
+    settings: {
+      ai: {
+        policy: "ask",
+        provider: "existing",
+        model: "default-model",
+        providers: { existing: { endpoint: "http://127.0.0.1:4444/v1" } },
+      },
+    },
+  });
   await writeFile(globalFile, globalSource);
   const globalUrl = form("ai");
   const global = await (await app.request(globalUrl)).json();
@@ -212,12 +211,12 @@ it("edits the active AI source and binds project reviews to the global provider 
     200,
   );
   await expect(
-    readFile(join(home, "ai", "providers.yaml"), "utf8"),
+    readFile(join(home, "ai", "providers.toml"), "utf8"),
   ).rejects.toMatchObject({ code: "ENOENT" });
 
   const url = form("ai", project);
   const local = await (await app.request(url)).json();
-  expect(local.path).toBe(join(await realpath(project), ".a2c", "ai.yaml"));
+  expect(local.path).toBe(join(await realpath(project), ".a2c", "ai.toml"));
   expect(local.globalProviders).toEqual(["existing"]);
   expect(local.globalDefaults).toEqual({
     policy: "ask",
@@ -246,8 +245,8 @@ it("edits the active AI source and binds project reviews to the global provider 
     200,
   );
   await writeFile(
-    join(project, ".a2c", "config.yaml"),
-    "schema_version: 1\nsettings: { ai: { model: legacy } }\n",
+    join(project, ".a2c", "config.toml"),
+    'schema_version = 1\n[settings.ai]\nmodel = "legacy"\n',
   );
   const effective = await (
     await app.request(
@@ -292,7 +291,7 @@ it("edits the active AI source and binds project reviews to the global provider 
 it("validates providers and rejects secrets before generating a preview", async () => {
   const url = form("ai");
   const snapshot = await (await app.request(url)).json();
-  expect(snapshot.path).toBe(join(home, "ai", "providers.yaml"));
+  expect(snapshot.path).toBe(join(home, "ai", "providers.toml"));
   const input = (endpoint: string, model?: string) => ({
     revision: snapshot.revision,
     values: {

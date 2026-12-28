@@ -1,3 +1,4 @@
+import { applicationFile } from "@/filesystem/application-file";
 import { projectContextSources } from "@/context/sources";
 import {
   decodeMarkdown,
@@ -16,7 +17,12 @@ import {
   legacyContextDirectory,
   projectContextHome,
 } from "@/workspace/context-home";
-import { scanSecrets } from "@anything2context/core";
+import {
+  configurationHasSecrets,
+  convertYamlConfiguration,
+  parseConfiguration,
+  scanSecrets,
+} from "@anything2context/core";
 import { type Zippable, zipSync } from "fflate";
 import { lstat, open, readdir } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
@@ -73,6 +79,10 @@ export async function createProjectArchive(
     options.mode === "skills"
       ? new Set<string>()
       : await skillSourcePaths(root);
+  const configFile =
+    options.mode &&
+    options.mode !== "skills" &&
+    (await applicationFile(root, join(contextRoot, "config.toml")));
   let scanned = 0;
   let readBytes = 0;
   let skippedSecrets = 0;
@@ -112,7 +122,7 @@ export async function createProjectArchive(
       const insideContext = relativeName
         .toLowerCase()
         .startsWith(basename(contextRoot).toLowerCase() + "/");
-      const config = options.mode && path === join(contextRoot, "config.yaml");
+      const config = configFile && path === configFile.sourcePath;
       if (
         !entry.isFile() ||
         (!config && !/\.(?:md|markdown)$/i.test(entry.name)) ||
@@ -121,7 +131,7 @@ export async function createProjectArchive(
       )
         continue;
       const name = config
-        ? contextDirectory + "/config.yaml"
+        ? contextDirectory + "/config.toml"
         : (contexts.get(path) ?? relativeName);
       const segments = name.split("/");
       if (segments.some(isUnsafeArchiveSegment))
@@ -188,6 +198,28 @@ export async function createProjectArchive(
         skippedSecrets++;
         continue;
       }
+      if (config) {
+        try {
+          parseConfiguration(source, configFile.format);
+          if (configurationHasSecrets(source, configFile.format)) {
+            skippedSecrets++;
+            continue;
+          }
+          if (configFile.format === "yaml") {
+            source = convertYamlConfiguration(source, "config.toml");
+            if (scanSecrets(source).length) {
+              skippedSecrets++;
+              continue;
+            }
+            bytes = Buffer.from(source);
+          }
+        } catch {
+          throw new ContextStoreError(
+            422,
+            "Could not export configuration: " + name,
+          );
+        }
+      }
       rememberArchivePath(paths, segments);
       files[name] = bytes;
     }
@@ -195,7 +227,10 @@ export async function createProjectArchive(
 
   if (options.mode !== "skills") await walk(options.mode ? contextRoot : root);
   if (options.mode === "skills" || options.mode === "both") {
-    const { resources, skipped } = await exportSkillPackages(project, options.skillPaths);
+    const { resources, skipped } = await exportSkillPackages(
+      project,
+      options.skillPaths,
+    );
     skippedSkillPackages = skipped;
     for (const file of resources) {
       readBytes += file.bytes.length;

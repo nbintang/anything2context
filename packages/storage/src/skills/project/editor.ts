@@ -220,9 +220,9 @@ export async function readManagedSkill(
   const selected = (await selectedPackages(project)).some(
     (pkg) => pkg.path === path,
   );
-  const rule = parseConfiguration(await configSource(project)).skills[
-    item.name
-  ];
+  const configuration = await configSource(project);
+  const rule = parseConfiguration(configuration.source, configuration.format)
+    .skills[item.name];
   const version =
     manifestText && !issue
       ? parseSkill(manifestText, filePath, "project").metadata.version
@@ -295,9 +295,9 @@ export async function updateSkillDocument(
     if (issue) throw invalid(issue);
     if (restrictedResource({ ...file, bytes }))
       throw invalid(`Possible secret or excluded resource: ${filePath}`);
-    const rule = parseConfiguration(await configSource(project)).skills[
-      item.name
-    ];
+    const configuration = await configSource(project);
+    const rule = parseConfiguration(configuration.source, configuration.format)
+      .skills[item.name];
     if (
       filePath === "SKILL.md" &&
       rule?.enabled &&

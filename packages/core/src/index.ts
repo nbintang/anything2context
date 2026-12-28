@@ -24,16 +24,13 @@ export {
 } from "@/context/resolution/resolve-project-context";
 export { renderContextMarkdown } from "@/context/render-context";
 export {
-  prepareMarkdownEnhancement,
   enhancementOutput,
-  enhancementResponseInstruction,
   type EnhancementOutput,
-  assembleEnhancedSections,
-  reviewMarkdownEnhancement,
 } from "@/context/markdown-enhancement";
 
 export * from "@/configuration/configuration";
 export * from "@/configuration/yaml";
+export * from "@/configuration/toml";
 export * from "@/configuration/settings-form";
 export { resolveAiSettings } from "@/configuration/ai-settings";
 

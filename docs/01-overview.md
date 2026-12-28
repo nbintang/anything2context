@@ -23,7 +23,7 @@ Backup ZIP dapat membawa satu proyek atau seluruh data portabel Anything2Context
 | ----------------- | ------------------------------------------------------ |
 | Open source       | Kode terbuka berlisensi MIT                            |
 | Decentralized     | Tanpa server pusat wajib, self-hosted dan portable     |
-| File-first        | Folder markdown/YAML biasa, tanpa lock-in              |
+| File-first        | Folder Markdown/TOML biasa, tanpa lock-in              |
 | Agent-agnostic    | Markdown dapat dibawa ke agent mana pun                       |
 | Ramah pemula      | Editor visual, bukan hanya raw markdown                |
 | Dimiliki pengguna | Konteks milik pengguna, dipakai bersama agent mana pun |

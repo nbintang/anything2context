@@ -1,4 +1,9 @@
 import {
+  globalPortableApplicationFiles,
+  legacyYamlPath,
+  projectApplicationFiles,
+} from "@/filesystem/application-file";
+import {
   backupPath,
   blockPath,
   blockPin,
@@ -9,6 +14,7 @@ import {
   readBackupFile,
   tooLarge,
   validatePortableFile,
+  canonicalPortablePath,
 } from "@/backup/files";
 import { legacyPrivateBackupFile } from "@/backup/legacy-visibility";
 import {
@@ -40,7 +46,7 @@ import {
   type BackupOptions,
   backupOptionsSchema,
   contextFolder,
-  serializeYaml,
+  serializeToml,
   legacyPrivateMarkdown,
 } from "@anything2context/core";
 import { unzipSync, type Zippable, zipSync } from "fflate";
@@ -141,13 +147,13 @@ export async function collectBackup(
     throw new ContextStoreError(404, "Unknown project.");
   const manifest: BackupManifest = {
     format: "anything2context-backup",
-    schema_version: 2,
+    schema_version: 3,
     app_version: version,
     backup_type: input.type,
     created_at: new Date().toISOString(),
     complete: true,
     includes_credentials: false,
-    compatibility: "anything2context-backup/2",
+    compatibility: "anything2context-backup/3",
     projects: [],
     unavailable: [],
     categories: [],
@@ -222,7 +228,12 @@ export async function collectBackup(
     const path = prefix + name;
     backupPath(path);
     if (++checked > maxArchiveFiles) throw tooLarge();
-    const source = await readBackupFile(root, name);
+    let sourceName = name;
+    let source = await readBackupFile(root, name);
+    if (!source && name.endsWith(".toml") && category !== "skills") {
+      sourceName = legacyYamlPath(name);
+      source = await readBackupFile(root, sourceName);
+    }
     if (!source) return false;
     checkedBytes += source.bytes.length;
     if (checkedBytes > maxArchiveBytes) throw tooLarge();
@@ -230,7 +241,7 @@ export async function collectBackup(
     try {
       bytes = validatePortableFile(
         scope,
-        name,
+        sourceName,
         category,
         source.bytes,
         true,
@@ -266,7 +277,8 @@ export async function collectBackup(
       );
       return false;
     }
-    if (bytes !== source.bytes)
+    if (sourceName !== name) warning("Converted legacy YAML to TOML: " + path);
+    else if (bytes !== source.bytes)
       warning(
         "Removed machine-specific bindings or prior AI approval from " + path,
       );
@@ -300,8 +312,8 @@ export async function collectBackup(
       if (!(await directory(root, folder)).length)
         addDirectory(prefix + folder);
     for (const name of scope === "global"
-      ? ["config.yaml", "layout.yaml", "registries.yaml", "ai/providers.yaml"]
-      : ["config.yaml", "layout.yaml", "ai.yaml", "profile.local.yaml"])
+      ? globalPortableApplicationFiles
+      : projectApplicationFiles.filter((path) => path !== "skill-sources.toml"))
       await collectFile(scope, root, name, prefix, project);
     if (scope !== "global") return;
     for (const entry of await directory(root, "templates"))
@@ -395,7 +407,7 @@ export async function collectBackup(
         await collectFile(
           "global",
           home,
-          "managed-skill-metadata/" + entry.name + ".yaml",
+          "managed-skill-metadata/" + entry.name + ".toml",
           "global/",
         );
     }
@@ -459,7 +471,7 @@ export async function collectBackup(
   ) {
     const { resources, omitted, warnings, selectedNames, hasPolicy } =
       await portableProjectSkillPackages(root);
-    for (const message of warnings) warning(id + " · " + message);
+    for (const message of warnings) warning(id + " Â· " + message);
     for (const name of omitted) {
       const path = prefix + "skills/" + name;
       manifest.omitted_paths.push(path);
@@ -530,8 +542,8 @@ export async function collectBackup(
           }
         : { schema_version: 1, mode: "skip" };
       add(
-        prefix + "skill-sources.yaml",
-        Buffer.from(serializeYaml(selection)),
+        prefix + "skill-sources.toml",
+        Buffer.from(serializeToml(selection)),
         "skill-source-selection",
         0,
         0,
@@ -649,7 +661,7 @@ export function inspectBackup(archive: Uint8Array) {
     if (!manifested) return adaptLegacy(archive);
 
     const raw: unknown = JSON.parse(decodeMarkdown(header[manifestName]!));
-    if (objectVersion(raw) !== 1 && objectVersion(raw) !== 2)
+    if (![1, 2, 3].includes(objectVersion(raw) as number))
       throw invalidBackup("Unsupported backup schema version.");
     const parsed = backupManifestSchema.safeParse(raw);
     if (!parsed.success)
@@ -682,10 +694,23 @@ export function inspectBackup(archive: Uint8Array) {
       backupDirectory(archiveFile(path, ids, manifest.backup_type));
     }
     let total = 0;
+    const canonicalFiles = new Set<string>();
     for (const file of manifest.files) {
       rememberArchivePath(paths, backupPath(file.path));
       const mapped = archiveFile(file.path, ids, manifest.backup_type);
       const category = backupFileCategory(mapped);
+      const canonical = canonicalPortablePath(mapped.scope, mapped.name);
+      const destination =
+        file.path.slice(0, -mapped.name.length) +
+        canonical.normalize("NFC").toLowerCase();
+      if (
+        canonicalFiles.has(destination) ||
+        (manifest.schema_version === 3 && canonical !== mapped.name)
+      )
+        throw invalidBackup(
+          "Conflicting or obsolete configuration path: " + file.path,
+        );
+      canonicalFiles.add(destination);
       if (
         file.executable & ~0o111 ||
         (file.executable && category !== "skills")
@@ -782,7 +807,8 @@ export function inspectBackup(archive: Uint8Array) {
       }
     }
     if (
-      (manifest.schema_version === 1 && privateData !== manifest.includes_private) ||
+      (manifest.schema_version === 1 &&
+        privateData !== manifest.includes_private) ||
       JSON.stringify([...categories].sort()) !==
         JSON.stringify([...manifest.categories].sort())
     )

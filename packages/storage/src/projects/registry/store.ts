@@ -1,3 +1,7 @@
+import {
+  applicationFile,
+  readApplicationFile,
+} from "@/filesystem/application-file";
 import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
 import { canonicalLocalPath, exists, safePath } from "@/filesystem/paths";
@@ -18,18 +22,12 @@ import { initialize } from "@/workspace/initialization";
 import {
   object,
   parseConfiguration,
-  parseYaml,
+  parseConfigurationData,
   scanSecrets,
-  serializeYaml,
+  serializeToml,
 } from "@anything2context/core";
 import { createHash, randomUUID } from "node:crypto";
-import {
-  constants,
-  copyFile,
-  lstat,
-  readFile,
-  realpath,
-} from "node:fs/promises";
+import { constants, copyFile, lstat, realpath } from "node:fs/promises";
 import {
   basename,
   dirname,
@@ -77,15 +75,15 @@ function validateName(value: unknown) {
 }
 
 export async function readProjectRegistry(home: string) {
-  const path = await safePath(home, join(home, "projects.yaml"));
-  if (!(await exists(path)))
+  const file = await readApplicationFile(home, join(home, "projects.toml"));
+  if (file.source === undefined)
     return { version: 2, projects: [] as ProjectRecord[] };
-  const data = object(parseYaml(await readFile(path, "utf8")));
+  const data = object(parseConfigurationData(file.source, file.format));
   if (
     (data.schema_version !== 1 && data.schema_version !== 2) ||
     !Array.isArray(data.projects)
   )
-    invalid("Invalid projects.yaml. Restore a valid project registry.");
+    invalid("Invalid project registry. Restore a valid project registry.");
   const registryHome = await canonicalLocalPath(home);
   const legacyImports = importedProjectsPath(
     join(dirname(registryHome), legacyContextDirectory),
@@ -146,15 +144,18 @@ async function editRegistry<T>(
   change: (rows: ProjectRecord[]) => Promise<T>,
 ) {
   return withProjectRegistryLock(home, async () => {
-    const path = await safePath(home, join(home, "projects.yaml"));
+    const { path, sourcePath } = await applicationFile(
+      home,
+      join(home, "projects.toml"),
+    );
     const { version, projects } = await readProjectRegistry(home);
     const before = JSON.stringify(projects);
     const result = await change(projects);
     if (version !== 2 || before !== JSON.stringify(projects)) {
-      if (version === 1 && (await exists(path))) {
-        const backup = await safePath(home, path + ".v1.bak");
+      if (version === 1 && sourcePath) {
+        const backup = await safePath(home, sourcePath + ".v1.bak");
         try {
-          await copyFile(path, backup, constants.COPYFILE_EXCL);
+          await copyFile(sourcePath, backup, constants.COPYFILE_EXCL);
         } catch (error) {
           if (!(
             error instanceof Error &&
@@ -166,7 +167,7 @@ async function editRegistry<T>(
       }
       await writeFileAtomic(
         path,
-        serializeYaml({ schema_version: 2, projects }),
+        serializeToml({ schema_version: 2, projects }),
         0o600,
       );
     }
@@ -246,10 +247,11 @@ export async function inspectProject(home: string, input: string) {
   const initialized = await exists(folder);
   if (initialized && (await discoverProject(path, home)) !== path)
     invalid("This directory contains a global or invalid .a2c folder.");
-  const configPath = await safePath(path, join(folder, "config.yaml"));
-  const config = parseConfiguration(
-    (await exists(configPath)) ? await readFile(configPath, "utf8") : undefined,
+  const configFile = await readApplicationFile(
+    path,
+    join(folder, "config.toml"),
   );
+  const config = parseConfiguration(configFile.source, configFile.format);
   return {
     path,
     initialized,

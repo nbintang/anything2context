@@ -1,4 +1,8 @@
-import { isMap, isSeq, parseDocument } from "yaml";
+import {
+  parseConfigurationData,
+  serializeToml,
+  type ConfigurationFormat,
+} from "@/configuration/toml";
 import { z } from "@/schema/validator";
 import { object, parseConfiguration } from "@/configuration/configuration";
 
@@ -51,8 +55,9 @@ export function readSettingsForm(
   source: string,
   section: SettingsForm["section"],
   project: boolean,
+  format?: ConfigurationFormat,
 ): SettingsForm {
-  const configuration = parseConfiguration(source);
+  const configuration = parseConfiguration(source, format);
   if (section === "general")
     return generalSettingsForm.parse({ ...configuration, section });
   const ai = object(configuration.settings.ai ?? {});
@@ -81,8 +86,9 @@ export function updateSettingsForm(
   before: SettingsForm,
   after: SettingsForm,
   project: boolean,
+  format: ConfigurationFormat = "toml",
 ) {
-  const doc = parseDocument(source, { prettyErrors: false });
+  const data = object(parseConfigurationData(source, format));
   const changes: SettingsChange[] = [];
   const removedProviders: string[] = [];
 
@@ -95,33 +101,17 @@ export function updateSettingsForm(
   ) {
     if (JSON.stringify(previous) === JSON.stringify(value)) return;
     changes.push({ field, before: format(previous), after: format(value) });
-    if (value === undefined) {
-      if (doc.hasIn(path)) doc.deleteIn(path);
-    } else {
-      const sequence = doc.getIn(path);
-      if (Array.isArray(value) && isSeq(sequence)) {
-        const indices = new Map<unknown, number[]>();
-        for (let index = sequence.items.length - 1; index >= 0; index--) {
-          const key = sequence.get(index);
-          const matches = indices.get(key);
-          if (matches) matches.push(index);
-          else indices.set(key, [index]);
-        }
-        sequence.items = value.map((item) => {
-          const index = indices.get(item)?.pop();
-          return index === undefined
-            ? doc.createNode(item)
-            : sequence.items[index];
-        });
-        return;
+    let parent = data;
+    for (const part of path.slice(0, -1)) {
+      if (!Object.hasOwn(parent, part) || parent[part] == null) {
+        if (value === undefined) return;
+        parent[part] = Object.create(null);
       }
-      // The parser accepts null as an empty optional mapping.
-      for (let length = 1; length < path.length; length++) {
-        const parent = path.slice(0, length);
-        if (doc.getIn(parent) === null) doc.setIn(parent, {});
-      }
-      doc.setIn(path, value);
+      parent = object(parent[part]);
     }
+    const key = path.at(-1)!;
+    if (value === undefined) delete parent[key];
+    else parent[key] = value;
   }
 
   function rows<T extends object>(
@@ -155,8 +145,8 @@ export function updateSettingsForm(
       if (oldRow && !newRow) {
         if (label === "Provider") removedProviders.push(name);
         // Keep custom fields on a skill or provider that the form cannot edit.
-        const row = doc.getIn([...path, name]);
-        if (isMap(row) && row.items.length === 0) doc.deleteIn([...path, name]);
+        const table = path.reduce((parent, key) => object(parent[key]), data);
+        if (Object.keys(object(table[name])).length === 0) delete table[name];
         else
           throw new Error(
             `${label} ${name} contains custom fields and cannot be removed here.`,
@@ -226,10 +216,10 @@ export function updateSettingsForm(
     throw new Error("Settings section does not match the form.");
   }
 
-  let nextSource = changes.length ? doc.toString() : source;
-  if (changes.length && source.match(/\r?\n/)?.[0] === "\r\n")
-    nextSource = nextSource.replace(/\n/g, "\r\n");
-  if (source.startsWith("\uFEFF") && !nextSource.startsWith("\uFEFF"))
-    nextSource = "\uFEFF" + nextSource;
+  if (changes.length && format === "yaml") {
+    for (const key of ["settings", "skills"])
+      if (data[key] === null) data[key] = {};
+  }
+  const nextSource = changes.length ? serializeToml(data) : source;
   return { source: nextSource, changes, removedProviders };
 }

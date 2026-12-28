@@ -1,3 +1,7 @@
+import {
+  legacyYamlPath,
+  readApplicationFile,
+} from "@/filesystem/application-file";
 import { maxArchiveBytes, maxArchiveFiles } from "@/filesystem/archive-paths";
 import { ContextStoreError } from "@/filesystem/errors";
 import { exists, safePath } from "@/filesystem/paths";
@@ -6,6 +10,8 @@ import {
   type ManagedOrganization,
   managedOrganization,
   putManagedOrganization,
+  removeManagedOrganization,
+  serializeManagedOrganization,
 } from "@/skills/managed/metadata";
 import {
   managedDigest,
@@ -26,13 +32,12 @@ import {
   readPackageResources,
   resourceRevision,
 } from "@/skills/package-resources";
-import { parseYaml, serializeYaml } from "@anything2context/core";
+import { parseConfigurationData, serializeYaml } from "@anything2context/core";
 import { randomUUID } from "node:crypto";
 import {
   lstat,
   mkdir,
   readdir,
-  readFile,
   rename,
   rmdir,
   unlink,
@@ -153,17 +158,22 @@ export async function restoreMySkill(
     const plan = await prepare(root);
     if (plan.token !== approval) throw managedStale();
     const batch = dirname(plan.source);
-    const sidecar = await safePath(batch, join(batch, "metadata.yaml"));
-    const metadata = await readFile(sidecar, "utf8").then(
-      (source) => parseYaml(source) as ManagedOrganization,
-      (error) => {
-        if (error.code !== "ENOENT") throw error;
-      },
+    const sidecar = await readApplicationFile(
+      batch,
+      join(batch, "metadata.toml"),
     );
+    const metadata =
+      sidecar.source === undefined
+        ? undefined
+        : (parseConfigurationData(
+            sidecar.source,
+            sidecar.format,
+          ) as ManagedOrganization);
     await rename(plan.source, plan.destination);
     if (metadata) {
       await putManagedOrganization(home, plan.item.name, metadata);
-      await unlink(sidecar);
+      for (const path of [legacyYamlPath(sidecar.path), sidecar.path])
+        if (await exists(await safePath(batch, path))) await unlink(path);
     }
     await rmdir(batch);
     return { name: plan.item.name };
@@ -310,16 +320,12 @@ export async function changeMySkill(
       );
       await mkdir(batch, { recursive: true, mode: 0o700 });
       await writeFile(
-        join(batch, "metadata.yaml"),
-        serializeYaml({ ...metadata, schema_version: 1 }),
+        join(batch, "metadata.toml"),
+        serializeManagedOrganization(metadata),
         { flag: "wx", mode: 0o600 },
       );
       await rename(plan.folder, join(batch, name));
-      const oldMetadata = await safePath(
-        home,
-        join(home, "managed-skill-metadata", name + ".yaml"),
-      );
-      if (await exists(oldMetadata)) await unlink(oldMetadata);
+      await removeManagedOrganization(home, name);
     } else if (operation === "rename" || operation === "duplicate") {
       const next = to!;
       await stageManagedPackage(
@@ -342,11 +348,7 @@ export async function changeMySkill(
         );
         await mkdir(batch, { recursive: true, mode: 0o700 });
         await rename(plan.folder, join(batch, name));
-        const oldMetadata = await safePath(
-          home,
-          join(home, "managed-skill-metadata", name + ".yaml"),
-        );
-        if (await exists(oldMetadata)) await unlink(oldMetadata);
+        await removeManagedOrganization(home, name);
       }
     } else if (operation === "move") {
       await rename(

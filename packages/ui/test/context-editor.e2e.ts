@@ -108,24 +108,8 @@ test("edits in both modes and only writes after diff confirmation", async ({
       "2026-12-07",
     );
     const modes = editor.getByRole("group", { name: "Mode editor" });
-    await expect(enhance).toBeVisible();
+    await expect(enhance).toHaveCount(0);
     await expect(modes.getByRole("button", { name: "Preview" })).toBeVisible();
-    const [buttonBox, modesBox, editorBox] = await Promise.all([
-      enhance.boundingBox(),
-      modes.boundingBox(),
-      editor.boundingBox(),
-    ]);
-    if (!buttonBox || !modesBox || !editorBox)
-      throw new Error("Missing document toolbar bounds");
-    expect(buttonBox.x).toBeGreaterThanOrEqual(modesBox.x + modesBox.width);
-    expect(buttonBox.y + buttonBox.height / 2).toBeCloseTo(
-      modesBox.y + modesBox.height / 2,
-      0,
-    );
-    expect(buttonBox.x + buttonBox.width).toBeCloseTo(
-      editorBox.x + editorBox.width,
-      0,
-    );
     const toolbar = page.getByRole("toolbar", { name: "Editor toolbar" });
     const surface = page.getByRole("textbox", { name: "Visual editor" });
     const menu = page.getByRole("menu", { name: "Insert", exact: true });
@@ -265,13 +249,23 @@ test("edits in both modes and only writes after diff confirmation", async ({
       } });
     });
     await page.route("**/api/ai/proposal/editor-fixture?*", async (route) => {
+      if (route.request().method() === "DELETE") {
+        await route.fulfill({ status: 204 });
+        return;
+      }
       sends++;
       await route.fulfill({ json: { text: "Suggested paragraph." } });
     });
     await surface.press("Control+Home");
     await surface.press("Shift+End");
-    await insert.click();
-    await menu.getByRole("menuitem", { name: "Ask AI" }).click();
+    const selectionToolbar = page.getByRole("toolbar", {
+      name: "Selection formatting",
+    });
+    await expect(selectionToolbar).toBeVisible();
+    await expect(
+      selectionToolbar.getByRole("button", { name: "Enhance selection" }),
+    ).toHaveCount(0);
+    await selectionToolbar.getByRole("button", { name: "Ask AI" }).click();
     const ask = page.getByRole("dialog", { name: "Ask AI" });
     await ask.getByRole("menuitem", { name: "Improve writing", exact: true }).click({ timeout: 10_000 });
     const approval = page.getByRole("alertdialog", { name: "Review AI request" });
@@ -284,6 +278,11 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await expect(surface).toContainText("Suggested paragraph.");
     expect(sends).toBe(1);
     expect(await readFile(path, "utf8")).toBe(original);
+    await markdownMode.click();
+    await expect(enhance).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Enhance selection" }),
+    ).toHaveCount(0);
     await page.reload();
     await openContext();
     const notes = files.getByRole("link", { name: "notes.md", exact: true });
@@ -347,6 +346,33 @@ test("edits in both modes and only writes after diff confirmation", async ({
     await visual.pressSequentially("Visual addition");
     await page.getByRole("button", { name: "Markdown", exact: true }).click();
     await expect(markdown).toHaveValue(/Visual addition/);
+    await markdown.fill(
+      `${(await markdown.inputValue()).trimEnd()}\n\nH2O\n\nx2\n\nNested<sup>1**2**3</sup>\n`,
+    );
+    await page.getByRole("button", { name: "Preview", exact: true }).click();
+    await visual.getByText("H2O", { exact: true }).click();
+    await visual.press("End");
+    await visual.press("ArrowLeft");
+    await visual.press("Shift+ArrowLeft");
+    await more.click();
+    await page.getByRole("menuitemcheckbox", { name: /^Subscript/ }).click();
+    await expect(visual.locator("sub")).toHaveText("2");
+    await page.keyboard.press("Escape");
+    await visual.getByText("x2", { exact: true }).click();
+    await visual.press("End");
+    await visual.press("Shift+ArrowLeft");
+    await more.click();
+    await page.getByRole("menuitemcheckbox", { name: /^Superscript/ }).click();
+    const exponent = visual
+      .locator("p")
+      .filter({ hasText: /^x2$/ })
+      .locator("sup");
+    const nestedBold = visual.locator("sup strong, strong sup");
+    await expect(exponent).toHaveText("2");
+    await expect(nestedBold).toHaveText("2");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+    await expect(markdown).toHaveValue(/H<sub>2<\/sub>O\s+x<sup>2<\/sup>/);
     await page.getByRole("button", { name: "Tinjau & simpan" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("+# Edited heading");
@@ -363,6 +389,9 @@ test("edits in both modes and only writes after diff confirmation", async ({
       page.getByRole("heading", { name: "Edited heading" }),
     ).toBeVisible();
     await expect(page.getByText("Visual addition")).toBeVisible();
+    await expect(visual.locator("sub")).toHaveText("2");
+    await expect(exponent).toHaveText("2");
+    await expect(nestedBold).toHaveText("2");
     await expect(
       page.getByRole("button", { name: "Form", exact: true }),
     ).toHaveCount(0);

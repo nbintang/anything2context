@@ -2,7 +2,7 @@
 
 In **Settings → Backup & Restore**, select a full application backup or a registered project. Project Settings opens the same workflow for the current project. Review the inventory and exclusions before downloading. Full backups reach projects registered outside the Anything2Context home. If a project is unavailable, correct its location or explicitly allow a partial backup. The manifest records unavailable projects.
 
-Project backups include supported Context, YAML settings, the active profile, managed skill packages, selected external skill packages, and opted-in enhancement history. Include pinned shared blocks when moving a project on its own. The preview lists omitted and unavailable pins. Full backups also carry supported global Context, templates, shared blocks, global skills, and provider definitions.
+Project backups include supported Context, TOML settings, the active profile, managed skill packages, selected external skill packages, and opted-in enhancement history. Include pinned shared blocks when moving a project on its own. The preview lists omitted and unavailable pins. Full backups also carry supported global Context, templates, shared blocks, global skills, and provider definitions.
 
 Portable Context and skill packages follow the same rules regardless of legacy visibility. Enable **Include enhancement history** to carry the AI request history. Anyone with the ZIP can read its contents. Anything2Context scans for known credential patterns and reports exclusions. Credentials, dashboard password hashes, session state, environment secrets, caches, and private runtime files stay on the original installation. Provider definitions omit credential environment bindings and prior trust approvals. Restore keeps the destination password and credentials. Reconnect credentials and review AI settings on the destination.
 
@@ -44,16 +44,16 @@ Use the same options for preview and apply. A token binds the archive, restore o
 
 For merge conflicts, set the file names in the optional `conflicts` map to `keep` or `replace` and run a new preview. Use `--allow-partial` for a full backup after reviewing the unavailable projects.
 
-Use **Project Settings → Backup & Restore** for project ZIP downloads and restores. For resource-only ZIPs, use `a2c export`. Use `a2c migrate --layout` for the older nested layout. The restore inspector accepts Contextant v1 backups and compatible legacy project ZIPs. Their source dates, versions, and manifest checksums are unavailable. Use the existing resource importer for skill ZIPs and legacy archives outside the portable restore layout. Structured data and agent context exports remain separate workflows.
+Use **Project Settings → Backup & Restore** for project ZIP downloads and restores. For resource-only ZIPs, use `a2c export`. Use `a2c migrate --layout` for the older nested layout. New backups use manifest v3 and TOML settings. The restore inspector still accepts Anything2Context v2, v1 and compatible legacy project ZIPs. It verifies original entries before converting YAML settings to TOML for restore. Unmanifested ZIPs lack source dates, versions, and original manifest checksums. Use the existing resource importer for skill ZIPs and legacy archives outside the portable restore layout. Structured data and agent context exports remain separate workflows.
 
-## Format v1
+## Archive format
 
-The archive uses stored ZIP entries and a root `manifest.json`. The manifest identifies `anything2context-backup`, schema version 1, the creating application version, scope, date, compatibility, completeness, privacy status, projects and exclusions. Each file has a path, byte size, SHA-256 digest, modification time in Unix milliseconds, and portable executable bits for skill files. Empty directories are listed separately. Digests verify integrity and provide no authenticity guarantee.
+The archive uses stored ZIP entries and a root `manifest.json`. The manifest identifies `anything2context-backup`, schema version 3, the creating application version, scope, date, compatibility, completeness, projects and exclusions. Each file has a path, byte size, SHA-256 digest, modification time in Unix milliseconds, and portable executable bits for skill files. Empty directories are listed separately. Digests verify integrity and provide no authenticity guarantee.
 
 - `global/` contains supported global files in a full backup.
 - `projects/<id>/` contains project files. Context, settings, and profiles restore to .a2c/. The project's skills subtree restores to .agents/skills/. Its enhancement history is mapped to the destination project ID.
 - `dependencies/blocks/` holds pinned shared blocks in project archives.
-- Markdown, YAML, scripts, and binary assets retain their bytes except where portability requires removing machine or credential bindings. JSON stores the manifest and existing JSON data such as enhancement history.
+- Markdown, TOML, scripts and binary assets retain their bytes where portable. Backup converts older application YAML to TOML and removes machine or credential bindings. JSON stores the manifest and existing JSON data such as enhancement history.
 
 The reader checks that the manifest inventory matches the ZIP. It rejects traversal, absolute paths, links, duplicate entries and case or Unicode aliases. It limits uploads to 72 MiB, manifest data to 4 MiB, each payload file to 16 MiB, and the archive to 5,000 files and empty directories with at most 64 MiB of payload. Legacy ZIPs use the older bounded reader. Validation runs before restore preview and confirmation.
 

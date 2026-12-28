@@ -1,6 +1,7 @@
+import { hasLayoutMarker } from "@/context/sources";
 import { projectContextSources } from "@/context/sources";
 import { ContextStoreError } from "@/filesystem/errors";
-import { exists, safePath } from "@/filesystem/paths";
+import { safePath } from "@/filesystem/paths";
 import { contextFolder, contextSegment } from "@anything2context/core";
 import { createHash } from "node:crypto";
 import { lstat, readdir } from "node:fs/promises";
@@ -80,8 +81,7 @@ export function contextAccess(root: string) {
     if (
       parts.length > 1 &&
       parts[0]!.toLowerCase() === "context" &&
-      (parts[0] !== "context" ||
-        (await exists(await safePath(root, join(root, "layout.yaml")))))
+      (parts[0] !== "context" || (await hasLayoutMarker(root)))
     )
       throw new ContextStoreError(404, "Legacy Context is no longer active.");
   }

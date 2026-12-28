@@ -1,3 +1,4 @@
+import { applicationFile } from "@/filesystem/application-file";
 import { exists, safePath } from "@/filesystem/paths";
 import {
   contextFolder,
@@ -7,7 +8,11 @@ import {
 import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
-export const layoutMarker = "layout.yaml";
+export const layoutMarker = "layout.toml";
+
+export async function hasLayoutMarker(home: string) {
+  return !!(await applicationFile(home, join(home, layoutMarker))).sourcePath;
+}
 
 export const legacyContext = "context";
 
@@ -72,7 +77,7 @@ export async function projectContextSources(
     const old = join(home, legacyContext);
     if (
       includeLegacy &&
-      !(await exists(await safePath(home, join(home, layoutMarker)))) &&
+      !(await hasLayoutMarker(home)) &&
       (await exists(old)) &&
       (await lstat(old)).isDirectory()
     ) {

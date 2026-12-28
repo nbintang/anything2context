@@ -117,6 +117,20 @@ export const moreFormatting: ToolbarAction[] = [
     shortcut: "Mod+E",
   },
   highlight,
+  {
+    label: "Subscript",
+    icon: Subscript,
+    command: (c) => c.toggleSubscript(),
+    active: mark("subscript"),
+    shortcut: "Mod+,",
+  },
+  {
+    label: "Superscript",
+    icon: Superscript,
+    command: (c) => c.toggleSuperscript(),
+    active: mark("superscript"),
+    shortcut: "Mod+.",
+  },
   { label: "Clear formatting", icon: Eraser, command: (c) => c.unsetAllMarks() },
 ];
 
@@ -148,20 +162,6 @@ export const extraFormatting: ToolbarAction[] = [
     command: (c) => c.setTextAlign("justify"),
     active: alignment("justify"),
     shortcut: "Mod+Shift+J",
-  },
-  {
-    label: "Subscript",
-    icon: Subscript,
-    command: (c) => c.toggleSubscript(),
-    active: mark("subscript"),
-    shortcut: "Mod+,",
-  },
-  {
-    label: "Superscript",
-    icon: Superscript,
-    command: (c) => c.toggleSuperscript(),
-    active: mark("superscript"),
-    shortcut: "Mod+.",
   },
 ];
 

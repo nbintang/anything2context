@@ -81,18 +81,18 @@ Changesets mengelola versi dan changelog. GitHub Actions memvalidasi tarball Win
 
 ### Enhancement AI (pengembangan v0.4)
 
-Di Settings global, buka **Manage AI provider settings**, lalu **Edit configuration**. Tinjau diff sebelum menyimpan ke `ai/providers.yaml`. Pengaturan AI proyek berada di `.a2c/ai.yaml`. Jika file AI belum ada, editor membaca `settings.ai` dari konfigurasi umum. Contoh untuk server model pada mesin yang sama:
+Di Settings global, buka **Manage AI provider settings**, lalu **Edit configuration**. Tinjau diff sebelum menyimpan ke `ai/providers.toml`. Pengaturan AI proyek berada di `.a2c/ai.toml`. Jika file AI belum ada, editor membaca `settings.ai` dari konfigurasi umum. Contoh untuk server model pada mesin yang sama:
 
-```yaml
-schema_version: 1
-settings:
-  ai:
-    policy: local-only
-    provider: local
-    model: example-model
-    providers:
-      local:
-        endpoint: http://127.0.0.1:1234/v1
+```toml
+schema_version = 1
+
+[settings.ai]
+policy = "local-only"
+provider = "local"
+model = "example-model"
+
+[settings.ai.providers.local]
+endpoint = "http://127.0.0.1:1234/v1"
 ```
 
 Isi `model` dengan ID persis dari endpoint, termasuk alias kustom. Gunakan **Test connection and list models** di pengaturan proyek untuk melihat ID. HTTP `localhost` terhubung ke `127.0.0.1`. Untuk endpoint eksternal gunakan HTTPS dan kebijakan `ask`. Tambahkan `credential_env` pada entri provider jika perlu autentikasi. Nilainya nama variabel lingkungan proses CLI. Kebijakan `trusted` memerlukan ID provider dalam daftar global `settings.ai.trusted`. Proyek dapat memilih provider, model dan mempersempit kebijakan.

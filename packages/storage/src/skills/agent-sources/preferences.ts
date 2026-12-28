@@ -1,3 +1,4 @@
+import { applicationFile } from "@/filesystem/application-file";
 import {
   isExcludedArchiveSegment,
   isUnsafeArchiveSegment,
@@ -17,7 +18,7 @@ import {
   managedError,
   physicalPackageKey,
 } from "@/skills/managed/paths";
-import { parseYaml, serializeYaml } from "@anything2context/core";
+import { parseConfigurationData, serializeToml } from "@anything2context/core";
 import { randomUUID } from "node:crypto";
 import { lstat, opendir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, parse, relative, sep } from "node:path";
@@ -116,9 +117,10 @@ export function sourcePreferences(
     process.platform === "win32"
       ? canonicalLocalPath(path).catch(() => path)
       : path;
-  const configured = () => safePath(home, join(home, "agent-sources.yaml"));
+  const configured = () => safePath(home, join(home, "agent-sources.toml"));
   async function preferences() {
-    const path = await configured();
+    const file = await applicationFile(home, await configured());
+    const path = file.sourcePath ?? file.path;
     const stat = await lstat(path).catch((error) => {
       if (!missing(error)) throw error;
     });
@@ -126,7 +128,10 @@ export function sourcePreferences(
       return { custom: [] as CustomSource[], disabled: [] as string[] };
     if (!stat.isFile() || stat.size > 128 * 1024)
       throw managedError("Agent source configuration exceeds its file limits.");
-    const value = parseYaml(await readFile(path, "utf8")) as {
+    const value = parseConfigurationData(
+      await readFile(path, "utf8"),
+      file.format,
+    ) as {
       schema_version?: number;
       custom?: CustomSource[];
       disabled?: string[];
@@ -333,7 +338,7 @@ export function sourcePreferences(
       );
       await writeFileAtomic(
         await configured(),
-        serializeYaml({ ...config, schema_version: 1 }),
+        serializeToml({ ...config, schema_version: 1 }),
         0o600,
       );
     });

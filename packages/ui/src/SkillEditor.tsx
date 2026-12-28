@@ -1,3 +1,4 @@
+import { SkillActivationDialog, type SkillActivationReview } from "@/SkillActivationDialog";
 import {
   useCallback,
   useEffect,
@@ -453,15 +454,23 @@ function SkillDocument({
     },
   }));
 
+  const [activation, setActivation] = useState<{
+    url: string;
+    enabled: boolean;
+    review: SkillActivationReview;
+  }>();
   async function changeActivation() {
     if (!source) return;
     setError("");
+    const enabled = !source.active;
+    const url = api("projects/skill/activation", id, { path });
     try {
-      const { active } = await contextRequest<{ active: boolean }>(
-        api("projects/skill/activation", id, { path }),
-        json("PUT", { enabled: !source.active }),
+      const { review } = await contextRequest<{ review?: SkillActivationReview }>(
+        url,
+        json("POST", { enabled }),
       );
-      setSource({ ...source, active });
+      if (review) setActivation({ url, enabled, review });
+      else setSource({ ...source, active: enabled });
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -1102,6 +1111,13 @@ function SkillDocument({
             if (destination) openSkill(destination);
             else back();
           }}
+        />
+      )}
+      {activation && (
+        <SkillActivationDialog
+          {...activation}
+          close={() => setActivation(undefined)}
+          saved={(active) => setSource((current) => current && { ...current, active })}
         />
       )}
     </section>

@@ -21,7 +21,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FullEditor } from "@/components/templates/full-editor";
 import { contextRequest, type ContextSource } from "@/context-api";
 
-import { EnhanceDocument } from "@/EnhanceDocument";
 import { useEditorAiApproval } from "@/EditorAiApproval";
 import { scanSecrets } from "@anything2context/core";
 
@@ -43,7 +42,6 @@ export function ContextEditor({
   const [load, setLoad] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [selection, setSelection] = useState<{ start: number; end: number }>();
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState<{
     diff: string;
@@ -187,16 +185,6 @@ export function ContextEditor({
                 <Braces data-icon="inline-start" /> Markdown
               </ToggleGroupItem>
             </ToggleGroup>
-            {projectId && !dirty && (
-              <EnhanceDocument
-                key={url + source.revision}
-                projectId={projectId}
-                path={path}
-                revision={source.revision}
-                selection={mode === "markdown" ? selection : undefined}
-                onSaved={reload}
-              />
-            )}
             <p
               className="basis-full text-sm text-muted-foreground empty:hidden"
               role="status"
@@ -210,21 +198,6 @@ export function ContextEditor({
                 Isi Markdown
               </FieldLabel>
               <Textarea
-                onSelect={(event) => {
-                  const { selectionStart: start, selectionEnd: end } =
-                    event.currentTarget;
-                  const offset = (index: number) => {
-                    let raw = 0;
-                    for (let i = 0; i < index; i++, raw++)
-                      if (draft.startsWith("\r\n", raw)) raw++;
-                    return raw;
-                  };
-                  setSelection(
-                    end > start
-                      ? { start: offset(start), end: offset(end) }
-                      : undefined,
-                  );
-                }}
                 id="markdown"
                 className="min-h-[29rem] bg-card p-5 font-mono text-sm"
                 spellCheck={false}
@@ -245,38 +218,6 @@ export function ContextEditor({
                       if (scanSecrets(draft).length)
                         throw new Error("Secret detected.");
                       return ai.transport(request, options);
-                    }
-                  : undefined
-              }
-              onEnhanceSelection={
-                projectId && !dirty
-                  ? (text) => {
-                      const start = draft.indexOf(text);
-                      setMode("markdown");
-                      if (
-                        !text ||
-                        start < 0 ||
-                        draft.indexOf(text, start + 1) !== -1
-                      ) {
-                        setSelection(undefined);
-                        setNotice(
-                          "Select the exact Markdown range to enhance.",
-                        );
-                        return;
-                      }
-                      setSelection({ start, end: start + text.length });
-                      requestAnimationFrame(() => {
-                        const input = document.getElementById("markdown");
-                        if (input instanceof HTMLTextAreaElement) {
-                          const index = (n: number) =>
-                            draft.slice(0, n).replace(/\r\n?/g, "\n").length;
-                          input.focus();
-                          input.setSelectionRange(
-                            index(start),
-                            index(start + text.length),
-                          );
-                        }
-                      });
                     }
                   : undefined
               }

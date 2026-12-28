@@ -1,4 +1,10 @@
 import {
+  applicationFile,
+  globalPortableApplicationFiles,
+  legacyYamlPath,
+  projectApplicationFiles,
+} from "@/filesystem/application-file";
+import {
   archiveFile,
   backupDirectory,
   backupFileCategory,
@@ -7,6 +13,7 @@ import {
 import {
   backupPath,
   blockPath,
+  canonicalPortablePath,
   destinationHasCredential,
   hashBackupBytes,
   invalidBackup,
@@ -37,7 +44,8 @@ import {
   renderDiff,
   type RestoreOptions,
   restoreOptionsSchema,
-  serializeYaml,
+  convertYamlConfiguration,
+  serializeToml,
   legacyPrivateMarkdown,
 } from "@anything2context/core";
 import { randomUUID } from "node:crypto";
@@ -59,6 +67,7 @@ interface Change {
   root: string;
   name: string;
   before?: Data;
+  legacy?: { name: string; before?: Data };
   after?: Data;
   action: Action;
   directory?: boolean;
@@ -148,16 +157,14 @@ async function existingPortable(
   const { canonical, legacy } = await projectContextSources(own);
   for (const path of [...canonical, ...legacy])
     paths.add(relative(own, path).split(sep).join("/"));
-  for (const path of scope === "project"
-    ? [
-        "config.yaml",
-        "layout.yaml",
-        "ai.yaml",
-        "profile.local.yaml",
-        "skill-sources.yaml",
-      ]
-    : ["config.yaml", "layout.yaml", "registries.yaml", "ai/providers.yaml"])
+  const configurationFiles =
+    scope === "project"
+      ? projectApplicationFiles
+      : globalPortableApplicationFiles;
+  for (const path of configurationFiles) {
     paths.add(path);
+    paths.add(legacyYamlPath(path));
+  }
   async function walk(relativePath: string, mapped: string, depth: number) {
     const folder = await safePath(own, join(own, relativePath));
     if (!(await exists(folder))) return;
@@ -178,6 +185,7 @@ async function existingPortable(
   if (scope === "global") {
     await walk("blocks", "blocks", 0);
     await walk("templates", "templates", 0);
+    await walk("managed-skill-metadata", "managed-skill-metadata", 0);
     if (includeSkills) await walk("skills", "skills", 0);
   }
   if (scope === "project" && includeSkills) {
@@ -363,6 +371,7 @@ async function planRestore(
     name: string,
     after: Data | undefined,
     kind: "file" | "dependency" | "registry" | "remove" = "file",
+    configuration = false,
   ) {
     const target = portableKey(join(root, name));
     if (targets.has(target)) {
@@ -373,14 +382,22 @@ async function planRestore(
     targets.add(target);
     await checkDestination(root, name);
     const before = await readBackupFile(root, name);
-    beforeBytes += before?.bytes.length ?? 0;
+    const legacy =
+      after && configuration && !before
+        ? {
+            name: legacyYamlPath(name),
+            before: await readBackupFile(root, legacyYamlPath(name)),
+          }
+        : undefined;
+    const current = before ?? legacy?.before;
+    beforeBytes += current?.bytes.length ?? 0;
     if (beforeBytes > maxArchiveBytes) throw tooLarge();
     if (!before && !after && kind !== "registry") return;
     let action: Action;
     if (
-      before &&
+      current &&
       kind !== "registry" &&
-      destinationHasCredential(name, before.bytes)
+      destinationHasCredential(before ? name : legacy!.name, current.bytes)
     ) {
       warnings.push(
         "Destination file with possible credentials will be kept: " + label,
@@ -395,7 +412,7 @@ async function planRestore(
       action = "skip";
     } else if (!after) {
       action = "delete";
-    } else if (!before) {
+    } else if (!current) {
       action = "create";
     } else if (kind === "dependency") {
       warnings.push(
@@ -403,24 +420,42 @@ async function planRestore(
       );
       action = "keep";
     } else if (kind === "registry" || options.mode === "replace") {
-      action = "update";
+      action = before ? "update" : "create";
     } else {
       const choice = options.conflicts?.[label];
       action =
         choice === "replace"
-          ? "update"
+          ? before
+            ? "update"
+            : "create"
           : choice === "keep"
             ? "keep"
             : "conflict";
     }
-    changes.push({ label, root, name, before, after, action });
+    changes.push({ label, root, name, before, legacy, after, action });
   }
 
   for (const entry of manifest.files) {
     const file = archiveFile(entry.path, reviewedIds, manifest.backup_type);
     const category = backupFileCategory(file);
     const project = file.project && mappings.get(file.project);
-    const bytes = files.get(entry.path)!;
+    const canonical = canonicalPortablePath(file.scope, file.name);
+    const configuration = canonical.endsWith(".toml") && category !== "skills";
+    const source = files.get(entry.path)!;
+    let bytes = source;
+    if (canonical !== file.name) {
+      try {
+        const converted = convertYamlConfiguration(
+          decodeMarkdown(source),
+          canonical,
+        );
+        bytes = Buffer.from(converted);
+      } catch {
+        throw invalidBackup("Could not convert configuration in " + entry.path);
+      }
+      if (destinationHasCredential(canonical, bytes))
+        throw invalidBackup("Possible credential in " + entry.path);
+    }
     if (!file.project && file.name.startsWith("skills/"))
       await writableManagedRoot(home);
     if (project && category === "enhancement-history") {
@@ -460,10 +495,11 @@ async function planRestore(
         entry.path,
         project ? project.root : home,
         project
-          ? pathInProject(project.root, file.name)
-          : pathInHome(file.name),
+          ? pathInProject(project.root, canonical)
+          : pathInHome(canonical),
         archiveData(bytes, 0o600 | entry.executable, entry.mtime),
         file.dependency ? "dependency" : "file",
+        configuration,
       );
   }
   for (const path of [...manifest.directories].sort()) {
@@ -492,18 +528,19 @@ async function planRestore(
 
   for (const [id, project] of mappings) {
     const name =
-      contextBasename(projectContextHome(project.root)) + "/config.yaml";
+      contextBasename(projectContextHome(project.root)) + "/config.toml";
     if (
       !targets.has(portableKey(join(project.root, name))) &&
-      !(await exists(await safePath(project.root, join(project.root, name))))
+      !(await applicationFile(project.root, join(project.root, name)))
+        .sourcePath
     )
       await change(
-        "projects/" + id + "/config.yaml",
+        "projects/" + id + "/config.toml",
         project.root,
         name,
         archiveData(
           Buffer.from(
-            serializeYaml({
+            serializeToml({
               schema_version: 1,
               inherit_global: !legacy,
               settings: {},
@@ -535,7 +572,8 @@ async function planRestore(
         try {
           if (
             skillResourceHasSecret(file.bytes) ||
-            (manifest.schema_version === 1 && legacyPrivateMarkdown(decodeMarkdown(file.bytes)))
+            (manifest.schema_version === 1 &&
+              legacyPrivateMarkdown(decodeMarkdown(file.bytes)))
           )
             protectedSkills.add(name.split("/")[1]!);
         } catch {
@@ -544,16 +582,46 @@ async function planRestore(
       }
       for (const name of candidates) {
         const dest = scope === "project" ? pathInProject(root, name) : name;
+        const canonical = canonicalPortablePath(scope, name);
+        const canonicalDest =
+          scope === "project" ? pathInProject(root, canonical) : canonical;
+        if (
+          targets.has(portableKey(join(root, canonicalDest))) &&
+          name !== canonical
+        ) {
+          // A restored TOML file supersedes legacy input. Keep its original YAML.
+          if (
+            changes.some(
+              (row) =>
+                row.root === root && row.name === canonicalDest && row.after,
+            )
+          )
+            continue;
+        }
         if (targets.has(portableKey(join(root, dest)))) continue;
         const current = await readBackupFile(root, dest);
         if (!current) continue;
         const category = portableCategory(scope, name);
         const omitted = portableKey(prefix + name);
+        const canonicalOmission = portableKey(prefix + canonical);
+        const aliasOmission = portableKey(prefix + legacyYamlPath(canonical));
+        if (canonical.endsWith(".toml") && category !== "skills") {
+          const alias =
+            name === canonical ? legacyYamlPath(canonicalDest) : canonicalDest;
+          const counterpart = await readBackupFile(root, alias);
+          if (counterpart && destinationHasCredential(alias, counterpart.bytes))
+            continue;
+        }
         const skillPackage =
           category === "skills"
             ? portableKey(prefix + name.split("/").slice(0, 2).join("/"))
             : "";
-        if (omissions.has(omitted) || omissions.has(skillPackage)) continue;
+        if (
+          [omitted, canonicalOmission, aliasOmission, skillPackage].some(
+            (path) => omissions.has(path),
+          )
+        )
+          continue;
         if (
           category === "skills" &&
           (!managedSkills.has(name.split("/")[1]!) ||
@@ -562,8 +630,7 @@ async function planRestore(
           continue;
         if (category && manifest.schema_version === 1) {
           try {
-            if (legacyPrivateBackupFile(category, current.bytes))
-              continue;
+            if (legacyPrivateBackupFile(category, current.bytes)) continue;
           } catch {
             continue;
           }
@@ -605,11 +672,12 @@ async function planRestore(
     await change(
       "project-registry",
       home,
-      "projects.yaml",
+      "projects.toml",
       archiveData(
-        Buffer.from(serializeYaml({ schema_version: 2, projects: records })),
+        Buffer.from(serializeToml({ schema_version: 2, projects: records })),
       ),
       "registry",
+      true,
     );
 
   for (const dependency of manifest.dependencies) {
@@ -629,12 +697,13 @@ async function planRestore(
       options,
       registry,
       [...mappings],
-      changes.map(({ label, root, name, action, before, after }) => [
+      changes.map(({ label, root, name, action, before, legacy, after }) => [
         label,
         root,
         name,
         action,
         describe(before),
+        legacy && [legacy.name, describe(legacy.before)],
         describe(after),
       ]),
     ]),
@@ -654,36 +723,41 @@ async function planRestore(
       token,
       writeCount,
       canApply: !changes.some((row) => row.action === "conflict"),
-      files: changes.map(({ label, root, name, action, before, after }) => {
-        let diff: string | undefined;
-        if (
-          (action === "update" ||
-            action === "delete" ||
-            action === "conflict") &&
-          before &&
-          remainingDiff > 0 &&
-          before.bytes.length + (after?.bytes.length ?? 0) <=
-            Math.min(32 * 1024, remainingDiff)
-        ) {
-          try {
-            remainingDiff -= before.bytes.length + (after?.bytes.length ?? 0);
-            diff = renderDiff(
-              decodeMarkdown(before.bytes),
-              after ? decodeMarkdown(after.bytes) : "",
-            ).slice(0, 32 * 1024);
-          } catch {
-            /* Binary files have a checksum and byte count in the review. */
+      files: changes.map(
+        ({ label, root, name, action, before, legacy, after }) => {
+          const previous = before ?? legacy?.before;
+          let diff: string | undefined;
+          if (
+            (action === "update" ||
+              action === "delete" ||
+              action === "conflict" ||
+              (action === "create" && legacy?.before)) &&
+            previous &&
+            remainingDiff > 0 &&
+            previous.bytes.length + (after?.bytes.length ?? 0) <=
+              Math.min(32 * 1024, remainingDiff)
+          ) {
+            try {
+              remainingDiff -=
+                previous.bytes.length + (after?.bytes.length ?? 0);
+              diff = renderDiff(
+                decodeMarkdown(previous.bytes),
+                after ? decodeMarkdown(after.bytes) : "",
+              ).slice(0, 32 * 1024);
+            } catch {
+              /* Binary files have a checksum and byte count in the review. */
+            }
           }
-        }
-        return {
-          name: label,
-          destination: join(root, name),
-          action,
-          before: describe(before),
-          after: describe(after),
-          diff,
-        };
-      }),
+          return {
+            name: label,
+            destination: join(root, name),
+            action,
+            before: describe(previous),
+            after: describe(after),
+            diff,
+          };
+        },
+      ),
     },
   };
 }
@@ -889,6 +963,14 @@ export async function applyRestore(
           entry.name,
           staged && { ...entry.after!, bytes: staged.bytes },
           async () => {
+            if (
+              entry.legacy &&
+              !sameRevision(
+                await readBackupFile(entry.root, entry.legacy.name),
+                describe(entry.legacy.before),
+              )
+            )
+              throw stale();
             if (
               !sameRevision(
                 await readBackupFile(entry.root, entry.name),

@@ -758,9 +758,13 @@ export default function App() {
 }
 
 function SkillsLibrary({
+  projectId,
   refreshed,
   ...props
-}: React.ComponentProps<typeof MySkills> & { refreshed: () => void }) {
+}: React.ComponentProps<typeof MySkills> & {
+  projectId: string;
+  refreshed: () => void;
+}) {
   const [tab, setTab] = useState("mine");
   const [visitedDiscover, setVisitedDiscover] = useState(false);
   return (
@@ -778,8 +782,8 @@ function SkillsLibrary({
       </TabsContent>
       <TabsContent value="sources">
         <AgentSources
-          key={props.projectId}
-          projectId={props.projectId}
+          key={projectId}
+          projectId={projectId}
           scrollRef={props.scrollRef}
           refreshed={refreshed}
           view={(name) => {

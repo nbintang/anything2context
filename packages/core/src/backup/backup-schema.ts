@@ -67,6 +67,11 @@ export const backupManifestSchema = z
       schema_version: z.literal(2),
       compatibility: z.literal("anything2context-backup/2"),
     }),
+    backupManifestFields.extend({
+      format: z.literal("anything2context-backup"),
+      schema_version: z.literal(3),
+      compatibility: z.literal("anything2context-backup/3"),
+    }),
   ])
   .refine(
     ({ format, compatibility, schema_version }) =>

@@ -1,23 +1,25 @@
+import { readApplicationFile } from "@/filesystem/application-file";
 import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
-import { exists, safePath } from "@/filesystem/paths";
+import { safePath } from "@/filesystem/paths";
 import { projectContextHome } from "@/workspace/context-home";
 import {
   aiSettingsForm,
+  convertYamlConfiguration,
   generalSettingsForm,
   parseConfiguration,
   policyNames,
   readSettingsForm,
   resolveAiSettings,
-  scanSecrets,
+  configurationHasSecrets,
   updateSettingsForm,
   type SettingsForm,
 } from "@anything2context/core";
 import { createHash } from "node:crypto";
-import { constants, copyFile, readFile } from "node:fs/promises";
+import { constants, copyFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const initial = "schema_version: 1\n";
+const initial = "schema_version = 1\n";
 
 function revision(...values: unknown[]) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");
@@ -33,25 +35,21 @@ export function createSettingsStore(home: string) {
   }
 
   async function file(root: string, name: string) {
-    const path = await safePath(root, join(root, name));
-    const present = await exists(path);
-    return {
-      path,
-      present,
-      source: present ? await readFile(path, "utf8") : initial,
-    };
+    const current = await readApplicationFile(root, join(root, name));
+    return { ...current, name, source: current.source ?? initial };
   }
 
   function configFile(root: string, ai: boolean) {
     return file(
       root,
-      ai ? (root === home ? "ai/providers.yaml" : "ai.yaml") : "config.yaml",
+      ai ? (root === home ? "ai/providers.toml" : "ai.toml") : "config.toml",
     );
   }
 
   function read(settingsFile: Awaited<ReturnType<typeof file>>) {
     try {
-      return parseConfiguration(settingsFile.source).settings;
+      return parseConfiguration(settingsFile.source, settingsFile.format)
+        .settings;
     } catch {
       throw new ContextStoreError(
         422,
@@ -62,7 +60,7 @@ export function createSettingsStore(home: string) {
 
   async function aiFile(root: string) {
     const dedicated = await configFile(root, true);
-    if (dedicated.present) return dedicated;
+    if (dedicated.sourcePath) return dedicated;
     const general = await configFile(root, false);
     return read(general).ai === undefined ? dedicated : general;
   }
@@ -72,7 +70,7 @@ export function createSettingsStore(home: string) {
     current: Awaited<ReturnType<typeof file>>,
     source: string,
   ) {
-    if (current.present) {
+    if (current.sourcePath && current.format === "toml") {
       await safePath(root, current.path + ".bak");
       await copyFile(
         current.path,
@@ -82,7 +80,24 @@ export function createSettingsStore(home: string) {
         if (error.code !== "EEXIST") throw error;
       });
     }
-    await writeFileAtomic(current.path, source);
+    await writeFileAtomic(
+      current.path,
+      source,
+      0o600,
+      async () => {
+        const latest = await file(root, current.name);
+        if (
+          latest.sourcePath !== current.sourcePath ||
+          latest.source !== current.source
+        )
+          throw new ContextStoreError(
+            412,
+            "Configuration changed; reload before saving",
+          );
+      },
+      undefined,
+      current.format !== "toml" || !current.sourcePath,
+    );
   }
 
   function rootFor(project?: string) {
@@ -103,7 +118,7 @@ export function createSettingsStore(home: string) {
     const global = project && section === "ai" ? await aiFile(home) : undefined;
     const version = (entry: typeof current) => [
       entry.path,
-      entry.present,
+      entry.sourcePath,
       entry.source,
     ];
     return {
@@ -120,8 +135,14 @@ export function createSettingsStore(home: string) {
     project: boolean,
   ) {
     try {
-      const values = readSettingsForm(current.source, section, project);
-      if (scanSecrets(current.source).length) throw new Error();
+      const values = readSettingsForm(
+        current.source,
+        section,
+        project,
+        current.format,
+      );
+      if (configurationHasSecrets(current.source, current.format))
+        throw new Error();
       if (values.section === "ai") {
         for (const { endpoint } of Object.values(values.providers ?? {})) {
           const url = URL.parse(endpoint);
@@ -174,15 +195,22 @@ export function createSettingsStore(home: string) {
         before,
         after.data,
         !!project,
+        state.current.format,
       );
-      if (scanSecrets(update.source).length)
+      if (
+        configurationHasSecrets(
+          update.source,
+          update.changes.length ? "toml" : state.current.format,
+        )
+      )
         throw new Error("Secrets are not allowed in configuration.");
+      const format = update.changes.length ? "toml" : state.current.format;
       if (section === "ai") {
-        const settings = parseConfiguration(update.source).settings;
+        const settings = parseConfiguration(update.source, format).settings;
         if (state.global) resolveAiSettings(read(state.global), settings);
         else resolveAiSettings(settings, {});
       } else {
-        parseConfiguration(update.source);
+        parseConfiguration(update.source, format);
       }
       return {
         ...state,
@@ -203,8 +231,19 @@ export function createSettingsStore(home: string) {
   return {
     readAi,
     async getRaw(project: string | undefined, ai: boolean) {
-      const { source, path } = await configFile(rootFor(project), ai);
-      return { source, path };
+      const current = await configFile(rootFor(project), ai);
+      const { source, path, format, name } = current;
+      try {
+        if (configurationHasSecrets(source, format)) throw new Error();
+        const editableSource =
+          format === "yaml" ? convertYamlConfiguration(source, name) : source;
+        return { source, editableSource, path };
+      } catch {
+        throw new ContextStoreError(
+          422,
+          "Check configuration in " + current.sourcePath,
+        );
+      }
     },
     putRaw(
       project: string | undefined,
@@ -224,7 +263,7 @@ export function createSettingsStore(home: string) {
             error instanceof Error ? error.message : "Invalid configuration",
           );
         }
-        if (scanSecrets(source).length)
+        if (configurationHasSecrets(source, "toml"))
           throw new ContextStoreError(
             422,
             "Secrets are not allowed in configuration",
@@ -269,12 +308,15 @@ export function createSettingsStore(home: string) {
       section: SettingsForm["section"],
       input: unknown,
     ) {
-      const { changes, removedProviders, token } = await prepare(
-        project,
-        section,
-        input,
-      );
-      return { changes, removedProviders, token };
+      const { changes, removedProviders, token, current, source } =
+        await prepare(project, section, input);
+      return {
+        changes,
+        removedProviders,
+        token,
+        before: current.source,
+        after: source,
+      };
     },
     apply(
       project: string | undefined,

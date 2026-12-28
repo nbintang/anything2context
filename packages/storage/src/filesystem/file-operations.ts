@@ -7,6 +7,7 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   mkdir,
+  link,
   open,
   readdir,
   readFile,
@@ -73,6 +74,7 @@ export async function writeFileAtomic(
   mode?: number,
   beforeReplace?: () => Promise<void>,
   modifiedAt?: number,
+  exclusive = false,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${randomUUID()}`;
@@ -83,7 +85,8 @@ export async function writeFileAtomic(
       await utimes(tmp, modified, modified);
     }
     await beforeReplace?.();
-    await rename(tmp, path);
+    if (exclusive) await link(tmp, path);
+    else await rename(tmp, path);
   } finally {
     await rm(tmp, { force: true });
   }

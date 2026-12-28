@@ -258,8 +258,8 @@ it("backs up managed identity and external packages separately without resolving
     manifest("review", "External review"),
   );
   await writeFile(
-    join(managed, "config.yaml"),
-    "schema_version: 1\nsettings:\n  skill_source: " +
+    join(managed, "config.toml"),
+    "schema_version = 1\n[settings]\nskill_source = " +
       JSON.stringify(external) +
       "\n",
   );
@@ -268,7 +268,7 @@ it("backs up managed identity and external packages separately without resolving
   expect([...inspectBackup(zip).files.keys()]).toEqual(
     expect.arrayContaining([
       "global/skills/review/SKILL.md",
-      "global/managed-skill-metadata/review.yaml",
+      "global/managed-skill-metadata/review.toml",
       "global/external-skills/review/SKILL.md",
     ]),
   );
@@ -294,8 +294,8 @@ it("backs up managed identity and external packages separately without resolving
     ),
   ).toContain("External review");
   await writeFile(
-    join(managed, "config.yaml"),
-    "schema_version: 1\nsettings:\n  skill_source: " +
+    join(managed, "config.toml"),
+    "schema_version = 1\n[settings]\nskill_source = " +
       JSON.stringify(home) +
       "\n",
   );
@@ -318,8 +318,8 @@ it.skipIf(process.platform !== "win32")("deduplicates a configured skill root re
 
   const managed = join(home, "managed");
   await mkdir(managed);
-  await writeFile(join(managed, "config.yaml"),
-    "schema_version: 1\nsettings:\n  skill_source: " + JSON.stringify(alias) + "\n");
+  await writeFile(join(managed, "config.toml"),
+    "schema_version = 1\n[settings]\nskill_source = " + JSON.stringify(alias) + "\n");
   expect(await inventoryConfiguredSkills(managed)).toMatchObject([{ name: "review" }]);
   expect(await inventoryConfiguredSkills(managed, [await realpath(packagePath)])).toEqual([]);
 });

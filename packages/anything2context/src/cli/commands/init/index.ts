@@ -20,7 +20,7 @@ export const runInit: CommandHandler = async (options, { io }) => {
       home,
       resolve(options.dir ?? process.cwd()),
     );
-    if (created.includes(join(root, "config.yaml"))) {
+    if (created.includes(join(root, "config.toml"))) {
       const project = await findRegisteredProject(home, { path });
       if (project)
         await recordWorkspaceActivity(home, "project-initialized", project);

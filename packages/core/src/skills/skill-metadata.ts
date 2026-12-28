@@ -1,4 +1,9 @@
 import { parseDocument } from "yaml";
+import {
+  parseConfigurationData,
+  serializeToml,
+  type ConfigurationFormat,
+} from "@/configuration/toml";
 import { object } from "@/configuration/configuration";
 import { splitSkillMarkdown } from "@/skills/skill-document";
 
@@ -28,10 +33,14 @@ export function setSkillActivation(
   source: string,
   name: string,
   enabled: boolean,
+  format: ConfigurationFormat = "toml",
 ) {
-  const document = parseDocument(source);
-  if (document.errors.length) throw new Error("Invalid project configuration.");
-  document.toJS({ maxAliasCount: 0 });
-  document.setIn(["skills", name, "enabled"], enabled);
-  return document.toString();
+  const data = object(parseConfigurationData(source, format));
+  const skills = object(data.skills ?? {});
+  if (["__proto__", "constructor", "prototype"].includes(name))
+    throw new Error("Unsafe skill name.");
+  skills[name] = { ...object(skills[name] ?? {}), enabled };
+  data.skills = skills;
+  if (data.settings === null) data.settings = {};
+  return serializeToml(data);
 }

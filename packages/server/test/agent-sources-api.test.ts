@@ -111,6 +111,13 @@ it("guards source requests and requires a fresh import review after external cha
     expect(await applied.json()).toEqual([
       { name: "fixture-review", status: "completed" },
     ]);
+    const managed = await app.request(base + "?view=index");
+    expect(await managed.json()).toEqual([
+      expect.objectContaining({
+        name: "fixture-review",
+        origin: expect.objectContaining({ type: "custom-source" }),
+      }),
+    ]);
     expect(await readFile(file, "utf8")).toBe(
       manifest + "\nChanged after review.",
     );

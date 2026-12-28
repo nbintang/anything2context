@@ -19,7 +19,7 @@ Bring your own AI. Own your context. Use any agent.
 - **Reusable Context** — Share versioned context blocks across projects.
 - **Skills Management** — Discover sources, search packages, edit skill Markdown, and review ZIP conflicts.
 - **Context Validation** — Detect duplicate instructions, ambiguous overrides, and overlapping content.
-- **AI Enhancement** — Improve context using your preferred AI provider, with request approval and diff previews.
+- **Ask AI** — Revise Context in your editor using your preferred AI provider, with request approval and a diff before saving.
 - **Backup & Restore** — Move one project or an entire portable A2C installation with a reviewed ZIP restore.
 - **Offline Handoff** — Generate a Markdown handoff from approved text and local Git status.
 - **MCP Server** — Give local MCP clients read access to registered projects, resolved context, and project skills. See the [MCP setup guide](docs/18-mcp.md).
@@ -71,11 +71,11 @@ Context documents live directly in each scope's A2C directory. The shared home a
 ```text
 ~/.a2c/
 ├── preferences.md
-├── config.yaml
+├── config.toml
 ├── templates/
 ├── blocks/
-├── registries.yaml
-├── projects.yaml
+├── registries.toml
+├── projects.toml
 └── cache/
 ```
 
@@ -88,7 +88,7 @@ The shared home stores project registration, reusable blocks, templates, skills,
 ├── .a2c/
 │   ├── project.md
 │   ├── backend/api.md
-│   ├── config.yaml
+│   ├── config.toml
 │   └── profiles/
 └── .agents/
     └── skills/
@@ -162,7 +162,7 @@ Open **Skills Library → My Skills** to manage packages owned by A2C.
 
 Create a package, edit its files with diff review, or import selected packages from a ZIP, a local folder, or a public GitHub repository. Use the inventory to validate, export, and organize individual packages or a selection. Deleted packages can be restored from **Trash**.
 
-Managed packages live in the A2C home under `skills/`. My Skills also lists packages from the active project and the resolver's configured global source in the same inventory. Open a project package to edit it in its project. Managed export and Trash actions apply to packages in A2C home.
+Managed packages live in the A2C home under `skills/`, including imports from GitHub and Agent Sources. My Skills lists those packages alongside skills from all registered projects and the resolver's configured global source. Open a project package to edit it in its project. Managed export and Trash actions apply to packages in A2C home.
 
 Open **Skills Library → Agent Sources** to find skills in known local agent directories or add a dedicated folder through **Manage Sources**. Browse files in a read-only preview, select packages, and review imports into My Skills.
 
@@ -186,25 +186,17 @@ Discovery paths are candidates. Verify the directories supported by the agent yo
 
 On the project **Skills** page, choose **Add Skills** to import a ZIP or create a skill. The ZIP drop area appears in the import dialog and on an empty Skills page. If any package conflicts, review the entire batch before changes are written. **Overwrite** previews the Markdown and supporting files and keeps a private backup when replacement is available. **Add Duplicate** imports under a unique name and leaves the copy inactive. If the ZIP or a package changes during review, select the ZIP again.
 
-## AI Enhancement
+## Ask AI
 
 Anything2Context supports OpenAI-compatible AI providers, including local and external endpoints.
 
-AI enhancement is optional and uses your own provider, model, and API key.
-
-The enhancement workflow includes:
-
-- Provider and model configuration.
-- Privacy controls and request approval.
-- Context enhancement with diff previews.
-- Selective approval of proposed changes.
-- Preservation of document headings, Markdown code, and links. Enhance withholds protected code and links from the provider and restores the originals before review.
+Ask AI is optional and uses your own provider, model, and API key.
 
 Open **Project Settings → AI Providers** to configure the endpoint, test the connection, list models, and choose the project's model.
 
-Projects can inherit a global provider or use their own configuration. A project API key is stored separately from YAML and only used for its saved endpoint. AI is disabled by default. Choose a privacy policy before enabling it.
+Projects can inherit a global provider or use their own configuration. A project API key is stored separately from TOML and only used for its saved endpoint. AI is disabled by default. Choose a privacy policy before enabling it.
 
-Open a Context document and choose **Enhance document** to the right of **Preview** and **Markdown**. Approve the request before sending it, then review the diff before applying changes.
+Open a project's Context document in **Preview**. Select the text to revise, or select all to revise the whole document. Open **Ask AI** from the selection toolbar or **+ Insert**, then choose **Improve writing** or enter your own prompt. Review the outgoing prompt before sending it. The preview can include surrounding text, code, and links. Accept the reply into the draft, then review the Markdown diff to save it.
 
 ## Download & Import
 
@@ -228,6 +220,8 @@ Archives exclude possible secrets and skip unsafe paths. A skill with an exclude
 Run `a2c migrate --dir <project> --dry-run` and apply the reviewed token to copy the legacy storage. For the older nested layout, add `--layout` to preview and apply. See the [migration guide](docs/16-migrate-from-contextant.md).
 
 If a legacy package needs a conflict decision, pass a JSON file with `--plan <file>` on both runs. See the [data model](docs/04-data-model.md) for the fields.
+
+To convert application YAML, review `a2c migrate --toml --global` or `a2c migrate --toml --dir <project>`. Apply with the reviewed `--apply <token>`. The original YAML remains available for recovery and TOML takes precedence.
 
 Cleanup is optional. Preview `a2c migrate --cleanup` and use its token to move reviewed legacy directories to local Trash.
 

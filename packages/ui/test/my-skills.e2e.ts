@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 test("My Skills manages a local package through export and Trash", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const root = await mkdtemp(join(tmpdir(), "anything2context-my-skills-"));
   const home = join(root, "home");
   const cli = fileURLToPath(
@@ -47,27 +48,50 @@ test("My Skills manages a local package through export and Trash", async ({
       data: { name: "Fixture Project", path: project, initialize: true },
     });
     expect(registered.status()).toBe(201);
-    await page.reload();
-    await expect(page.getByText("No skills yet")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "project-review", exact: true }),
-    ).toHaveCount(0);
     const { id } = await registered.json();
-    await page.request.put(url + "/api/active-project", {
-      data: { projectId: id },
+    const otherProject = join(root, "other-project");
+    const otherPackage = join(otherProject, ".agents", "skills", "other-review");
+    await mkdir(otherPackage, { recursive: true });
+    await writeFile(
+      join(otherPackage, "SKILL.md"),
+      "---\nname: other-review\ndescription: Other project skill\n---\n",
+    );
+    const other = await page.request.post(url + "/api/project-records", {
+      data: { name: "Other Project", path: otherProject, initialize: true },
     });
+    expect(other.status()).toBe(201);
+    const { id: otherId } = await other.json();
     await page.reload();
-    await expect(
-      page.getByText("Fixture Project · .agents/skills"),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "project-review", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/skills\?skill=/);
-    await page.goto(url + "/skills");
-    await expect(
-      page.getByRole("button", { name: "project-review", exact: true }),
-    ).toBeVisible();
+    const projectReview = page.getByRole("button", {
+      name: "project-review",
+      exact: true,
+    });
+    const otherReview = page.getByRole("button", {
+      name: "other-review",
+      exact: true,
+    });
+    await expect(projectReview).toBeVisible();
+    await expect(otherReview).toBeVisible();
+    const library = page.getByRole("link", {
+      name: "Skills Library",
+      exact: true,
+    });
+    for (const [from, to, skill] of [
+      [id, otherId, otherReview],
+      [otherId, id, projectReview],
+    ] as const) {
+      await page.goto(url + "/projects/" + from + "/skills");
+      await library.click();
+      await expect(projectReview).toBeVisible();
+      await expect(otherReview).toBeVisible();
+      await skill.click();
+      await expect(page).toHaveURL(
+        (location) =>
+          location.pathname === "/projects/" + to + "/skills" &&
+          location.searchParams.has("skill"),
+      );
+    }
+    await library.click();
 
     await page.getByRole("button", { name: "New Skill" }).click();
     await page.getByLabel("Skill name").fill("review");
@@ -76,6 +100,13 @@ test("My Skills manages a local package through export and Trash", async ({
       .fill("Review changes");
     await page.getByRole("button", { name: "Create Skill" }).click();
     await expect(page.getByText("Review changes")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Favorites", exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Actions for review" }).click();
+    await expect(page.getByRole("menuitem", { name: "Organize" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /favorites/i })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Validate Managed" })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Status filter" })).toHaveCount(0);
     await page.getByRole("button", { name: "Grid view" }).click();
@@ -157,8 +188,8 @@ test("My Skills manages a local package through export and Trash", async ({
     ).toBeVisible();
     const configure = (path: string) =>
       writeFile(
-        join(home, "config.yaml"),
-        "schema_version: 1\nsettings:\n  skill_source: " +
+        join(home, "config.toml"),
+        "schema_version = 1\n[settings]\nskill_source = " +
           JSON.stringify(path) +
           "\n",
       );

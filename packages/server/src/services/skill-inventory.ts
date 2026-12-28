@@ -24,14 +24,25 @@ export function createSkillInventory(home: string) {
   }
 
   async function projectInventory(id?: string) {
+    if (!id) return inventoryProjects([]);
+    const project = (await projectRecords(home)).find(
+      (record) => record.id === id,
+    );
+    if (!project) throw new ContextStoreError(404, "Unknown project.");
+    return inventoryProjects([project]);
+  }
+
+  async function allProjectsInventory() {
+    return inventoryProjects(await projectRecords(home));
+  }
+
+  async function inventoryProjects(
+    projects: Awaited<ReturnType<typeof projectRecords>>,
+  ) {
     const rows = [];
     const unavailable = [];
     const projectPackages: string[] = [];
-    const project = id
-      ? (await projectRecords(home)).find((record) => record.id === id)
-      : undefined;
-    if (id && !project) throw new ContextStoreError(404, "Unknown project.");
-    if (project) {
+    for (const project of projects) {
       if (!project.available) {
         unavailable.push(project.name);
       } else
@@ -109,6 +120,7 @@ export function createSkillInventory(home: string) {
   return {
     index: indexInventory,
     projectInventory,
+    allProjectsInventory,
     selectedProjectPaths,
     page,
   };

@@ -138,8 +138,8 @@ test("bundled CLI serves registered projects, context, skills and resources over
     );
     await put(
       dir,
-      ".a2c/config.yaml",
-      "schema_version: 1\nskills:\n  review:\n    enabled: true\n",
+      ".a2c/config.toml",
+      "schema_version = 1\n[skills.review]\nenabled = true\n",
     );
     await setProjectProfile(dir, home, "deployment");
     await put(home, "skills/global-only/SKILL.md", skill("global-only"));

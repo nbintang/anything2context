@@ -1,19 +1,25 @@
+import {
+  legacyYamlPath,
+  readApplicationFile,
+} from "@/filesystem/application-file";
 import { writeFileAtomic } from "@/filesystem/file-operations";
-import { safePath } from "@/filesystem/paths";
+import { exists, safePath } from "@/filesystem/paths";
 import {
   managedDigest,
   managedError,
   managedRelative,
 } from "@/skills/managed/paths";
-import { parseYaml, serializeYaml } from "@anything2context/core";
-import { readFile } from "node:fs/promises";
+import {
+  parseConfigurationData,
+  serializeApplicationData,
+} from "@anything2context/core";
+import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface ManagedOrganization {
   id?: string;
   category?: string;
   tags?: string[];
-  favorite?: boolean;
   added?: string;
   origin?: {
     type:
@@ -34,20 +40,28 @@ export interface ManagedOrganization {
 async function organizationPath(home: string, name: string) {
   managedRelative(name);
   if (name.includes("/")) throw managedError("Invalid package directory.");
-  return safePath(home, join(home, "managed-skill-metadata", name + ".yaml"));
+  return safePath(home, join(home, "managed-skill-metadata", name + ".toml"));
 }
 
 export async function managedOrganization(home: string, name: string) {
-  const path = await organizationPath(home, name);
-  const source = await readFile(path, "utf8").catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  const previous = source
-    ? (parseYaml(source) as ManagedOrganization & { schema_version: number })
-    : undefined;
+  const file = await readApplicationFile(
+    home,
+    await organizationPath(home, name),
+  );
+  const previous =
+    file.source === undefined
+      ? undefined
+      : (parseConfigurationData(
+          file.source,
+          file.format,
+        ) as ManagedOrganization & {
+          schema_version: number;
+          favorite?: unknown;
+        });
   if (previous && previous.schema_version !== 1)
     throw managedError("Unsupported managed metadata version.");
-  return { ...previous, id: previous?.id ?? managedDigest("managed:" + name) };
+  const { favorite: _favorite, ...metadata } = previous ?? {};
+  return { ...metadata, id: previous?.id ?? managedDigest("managed:" + name) };
 }
 
 export async function putManagedOrganization(
@@ -57,7 +71,22 @@ export async function putManagedOrganization(
 ) {
   await writeFileAtomic(
     await organizationPath(home, name),
-    serializeYaml({ ...metadata, schema_version: 1 }),
+    serializeManagedOrganization(metadata),
     0o600,
   );
+}
+
+export function serializeManagedOrganization(metadata: ManagedOrganization) {
+  return serializeApplicationData(
+    { ...metadata, schema_version: 1 },
+    "metadata.toml",
+  );
+}
+
+export async function removeManagedOrganization(home: string, name: string) {
+  const path = await organizationPath(home, name);
+  for (const target of [legacyYamlPath(path), path]) {
+    const file = await safePath(home, target);
+    if (await exists(file)) await unlink(file);
+  }
 }

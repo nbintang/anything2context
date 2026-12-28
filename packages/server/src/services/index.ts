@@ -13,4 +13,4 @@ export {
   type ImportSource,
 } from "@/services/skill-import";
 export { createAiProviderService } from "@/services/ai-provider";
-export { createEnhancementService } from "@/services/enhancement";
+export { createEditorAiService } from "@/services/editor-ai";

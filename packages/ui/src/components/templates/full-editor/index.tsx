@@ -29,8 +29,6 @@ import { CharacterCount } from "@tiptap/extension-character-count";
 import { Color } from "@tiptap/extension-color";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extension-placeholder";
-import { Subscript } from "@tiptap/extension-subscript";
-import { Superscript } from "@tiptap/extension-superscript";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TextAlign } from "@tiptap/extension-text-align";
@@ -49,6 +47,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { scriptMarks } from "@/components/templates/full-editor/script-marks";
 import { FullEditorToolbar } from "@/components/templates/full-editor/toolbar";
 
 import "@/components/editor/style.css";
@@ -68,7 +67,6 @@ export interface FullEditorProps {
   editorProps?: EditorOptions["editorProps"];
   footerContent?: ReactNode;
   markdownFilename?: string;
-  onEnhanceSelection?: (text: string) => void;
   onChange?: (content: JSONContent, editor: Editor) => void;
   onReady?: (editor: Editor) => void;
   readOnly?: boolean;
@@ -85,7 +83,6 @@ const FullEditorInner = ({
   contentType,
   editorProps = {},
   footerContent,
-  onEnhanceSelection,
   markdownFilename = "document.md",
   onChange,
   onReady,
@@ -120,13 +117,12 @@ const FullEditorInner = ({
       Link,
       Underline,
       Highlight.configure({ multicolor: !markdownSource }),
+      ...scriptMarks,
       ...(markdownSource
         ? [TaskList, TaskItem.configure({ nested: true })]
         : [
             TextStyle,
             Color.configure({ types: ["textStyle"] }),
-            Subscript,
-            Superscript,
             TwitterEmbed,
             YouTubeEmbed,
             TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -178,7 +174,6 @@ const FullEditorInner = ({
             markdownFilename={markdownFilename}
             markdownSource={markdownSource}
             localDocument={localDocument}
-            onEnhanceSelection={onEnhanceSelection}
           />
         )}
         <RichTextEditor.Content className="px-2 [&_.ProseMirror]:min-h-[27rem]" />

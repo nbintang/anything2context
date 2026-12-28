@@ -10,6 +10,7 @@ export interface CommandOptions {
   destination?: string;
   cleanup?: boolean;
   layout?: boolean;
+  toml?: boolean;
   consolidate?: boolean;
   objective?: string;
   summary?: string;

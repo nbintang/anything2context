@@ -1,16 +1,12 @@
 import { bodyLimit } from "hono/body-limit";
-import {
-  ContextStoreError,
-  validAiKey,
-  aiHistory,
-} from "@anything2context/storage";
+import { validAiKey, aiHistory } from "@anything2context/storage";
 import { type Hono, type Context } from "hono";
 import {
   readProjectSelection,
   type ProjectRequest,
 } from "@/shared/project-request";
 import type { AiProviderService } from "@/services/ai-provider";
-import type { EnhancementService } from "@/services/enhancement";
+import type { EditorAiService } from "@/services/editor-ai";
 function target(c: Context) {
   return {
     project: readProjectSelection(c),
@@ -23,7 +19,7 @@ export function registerAi(
   contextHome: string,
   { selection }: ProjectRequest,
   ai: AiProviderService,
-  enhancement: EnhancementService,
+  editorAi: EditorAiService,
 ) {
   app.post("/api/ai/models", async (c) => {
     const project = await selection(c);
@@ -32,63 +28,27 @@ export function registerAi(
       await ai.models(project, c.req.query("projectId"), c.req.raw.signal),
     );
   });
-  app.post("/api/ai/preflight", bodyLimit({ maxSize: 2048 }), async (c) => {
-    if (!enhancement.hasCapacity())
-      return c.json({ error: "Too many pending requests." }, 429);
-    const input = await c.req.json().catch(() => null);
-    if (
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      (input.start === undefined) !== (input.end === undefined) ||
-      input.start === null ||
-      input.end === null
-    )
-      return c.json({ error: "Invalid selection." }, 400);
-    return c.json(
-      await enhancement.preflight(target(c), input.start, input.end),
-    );
-  });
   app.post(
     "/api/ai/editor/preflight",
     bodyLimit({ maxSize: 64 * 1024 }),
     async (c) => {
-      if (!enhancement.hasCapacity())
+      if (!editorAi.hasCapacity())
         return c.json({ error: "Too many pending requests." }, 429);
       const input = await c.req.json().catch(() => null);
       if (typeof input?.prompt !== "string" || !input.prompt.trim())
         return c.json({ error: "Enter a writing prompt." }, 400);
-      return c.json(
-        await enhancement.preflight(
-          target(c),
-          undefined,
-          undefined,
-          input.prompt,
-        ),
-      );
+      return c.json(await editorAi.preflight(target(c), input.prompt));
     },
   );
   app.use("/api/ai/proposal/:token", bodyLimit({ maxSize: 8192 }));
-  app.on(["POST", "PUT", "DELETE"], "/api/ai/proposal/:token", async (c) => {
+  app.on(["POST", "DELETE"], "/api/ai/proposal/:token", async (c) => {
     const request = target(c),
       token = c.req.param("token");
     if (c.req.method === "DELETE") {
-      await enhancement.cancel(request, token);
+      await editorAi.cancel(request, token);
       return c.body(null, 204);
     }
-    if (c.req.method === "PUT")
-      return c.json(
-        await enhancement.apply(request, token, async () => {
-          const raw = await c.req.text();
-          if (!raw) return undefined;
-          try {
-            return JSON.parse(raw) as unknown;
-          } catch {
-            throw new ContextStoreError(400, "Invalid review.");
-          }
-        }),
-      );
-    return c.json(await enhancement.generate(request, token, c.req.raw.signal));
+    return c.json(await editorAi.generate(request, token, c.req.raw.signal));
   });
   app.on(
     ["GET", "PUT", "DELETE"],

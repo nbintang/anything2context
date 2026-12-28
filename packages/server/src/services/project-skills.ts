@@ -1,9 +1,14 @@
+import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { setSkillActivation } from "@anything2context/core";
+import {
+  configurationHasSecrets,
+  setSkillActivation,
+} from "@anything2context/core";
 import {
   applyProjectSkills,
   changeManagedSkillActivation,
   copyManagedSkill,
+  ContextStoreError,
   importSkillArchive,
   recordWorkspaceActivity,
   type createSettingsStore,
@@ -43,26 +48,48 @@ export function createProjectSkillService(
     project: ProjectRecord,
     path: string,
     enabled: boolean,
+    apply: boolean,
+    approval?: string,
   ) {
+    let review: { before: string; after: string; token: string } | undefined;
     const changed = await changeManagedSkillActivation(
       project.path,
       path,
       enabled,
-      (name, before) =>
-        settings.putRaw(
-          project.path,
-          false,
-          setSkillActivation(before, name, enabled),
-          before,
-        ),
+      async (name, before, format) => {
+        if (configurationHasSecrets(before, format))
+          throw new ContextStoreError(
+            422,
+            "Remove possible secrets from configuration.",
+          );
+        const after = setSkillActivation(before, name, enabled, format);
+        if (configurationHasSecrets(after, "toml"))
+          throw new ContextStoreError(
+            422,
+            "Remove possible secrets from configuration.",
+          );
+        const token = createHash("sha256")
+          .update(JSON.stringify([project.id, path, format, before, after]))
+          .digest("hex");
+        review = { before, after, token };
+        if (apply) {
+          if (approval !== token)
+            throw new ContextStoreError(
+              412,
+              "Review skill activation before saving.",
+            );
+          await settings.putRaw(project.path, false, after, before);
+        }
+      },
     );
-    if (changed)
+    if (apply && changed)
       await recordWorkspaceActivity(
         contextHome,
         enabled ? "skill-activated" : "skill-deactivated",
         project,
         [changed],
       );
+    return review;
   }
 
   async function consolidate(

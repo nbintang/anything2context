@@ -1,4 +1,5 @@
 import {
+  hasLayoutMarker,
   layoutMarker,
   legacyContext,
   projectContextSources,
@@ -16,7 +17,7 @@ import {
   contextFolder,
   object,
   scanSecrets,
-  serializeYaml,
+  serializeToml,
 } from "@anything2context/core";
 import { createHash } from "node:crypto";
 import {
@@ -125,7 +126,7 @@ export async function migrate(
   }
   const project = dirname(home);
   const sources: string[] = [];
-  if (scope === "project" && !(await exists(marker))) {
+  if (scope === "project" && !(await hasLayoutMarker(home))) {
     for (const path of legacySkillSources.filter((path) =>
       path.startsWith(basename(home) + "/"),
     )) {
@@ -195,8 +196,8 @@ export async function migrate(
       await utimes(destination, mtime, mtime);
     }
     if (skills) await applyProjectSkills(project, input, skills.token, true);
-    if (!(await exists(marker)))
-      await writeFile(marker, serializeYaml({ schema_version: 1, layout: 2 }), {
+    if (!(await hasLayoutMarker(home)))
+      await writeFile(marker, serializeToml({ schema_version: 1, layout: 2 }), {
         flag: "wx",
       });
   } catch (error) {
@@ -213,7 +214,7 @@ export async function cleanLegacyLayout(
   token?: string,
   scope: "project" | "global" = "project",
 ) {
-  if (!(await exists(await safePath(home, join(home, layoutMarker)))))
+  if (!(await hasLayoutMarker(home)))
     throw new ContextStoreError(
       422,
       "Apply the layout migration before cleanup.",

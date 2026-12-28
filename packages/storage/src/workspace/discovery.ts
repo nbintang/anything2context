@@ -1,3 +1,4 @@
+import { applicationFile } from "@/filesystem/application-file";
 import { canonicalLocalPath, exists, safePath } from "@/filesystem/paths";
 import {
   projectContextHome,
@@ -14,9 +15,11 @@ export async function discoverProject(
   while (true) {
     const candidate = projectContextHome(current);
     const globalDirectory =
-      (await exists(join(candidate, "projects.yaml"))) ||
+      !!(await applicationFile(candidate, join(candidate, "projects.toml")))
+        .sourcePath ||
       (await exists(join(candidate, "global"))) ||
-      (await exists(join(candidate, "registries.yaml")));
+      !!(await applicationFile(candidate, join(candidate, "registries.toml")))
+        .sourcePath;
     if (!globalDirectory && (await exists(candidate))) {
       await safePath(candidate);
       if (!(await lstat(candidate)).isDirectory())

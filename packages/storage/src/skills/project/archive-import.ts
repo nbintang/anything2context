@@ -218,7 +218,10 @@ export async function installSkillArchivePackages(
     const configuration = await configSource(project);
     let activation;
     try {
-      activation = parseConfiguration(configuration).skills;
+      activation = parseConfiguration(
+        configuration.source,
+        configuration.format,
+      ).skills;
     } catch {
       // Imports that do not replace a skill can still proceed.
     }
@@ -373,7 +376,12 @@ export async function installSkillArchivePackages(
     try {
       for (const copy of copies) {
         if (copy.previous) {
-          if ((await configSource(project)) !== configuration) throw stale();
+          const latest = await configSource(project);
+          if (
+            latest.source !== configuration.source ||
+            latest.format !== configuration.format
+          )
+            throw stale();
           await replaceImportedSkill(project, copy.previous, copy.item);
         } else await writePackage(project, copy.path, copy.item);
         applied.push(copy.path);

@@ -197,7 +197,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     const profilePicker = content.getByRole("combobox", { name: "Context profile", exact: true });
     await profilePicker.selectOption("debugging");
     await expect(page.getByText("Active profile updated", { exact: true })).toBeVisible();
-    expect(await readFile(join(first, ".a2c/profile.local.yaml"), "utf8")).toContain("profile: debugging");
+    expect(await readFile(join(first, ".a2c/profile.local.toml"), "utf8")).toContain('profile = "debugging"');
     await expect(profilePicker).toHaveValue("debugging");
     await projectPage("Service API", "Overview");
     const openContextEditor = async (name: string) => {
@@ -336,13 +336,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
         choices: [
           {
             message: {
-              content: JSON.stringify({
-                edits: [text],
-                summary: "Copy edit",
-                recommendations: ["Review the rollout checklist."],
-                warnings: [],
-                conflicts: [],
-              }),
+              content: text,
             },
             finish_reason: "stop",
           },
@@ -355,7 +349,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
           )
         : createServer((_req, res) => res.end(responseBody));
       await new Promise<void>((r) => model.listen(0, "127.0.0.1", r));
-      const config = join(home, "ai", "providers.yaml");
+      const config = join(home, "ai", "providers.toml");
       await mkdir(join(home, "ai"), { recursive: true });
       try {
         const addr = model.address();
@@ -367,67 +361,65 @@ test("workspace shell manages two isolated projects and preserves the active pro
           "/v1";
         await writeFile(
           config,
-          JSON.stringify({
-            schema_version: 1,
-            settings: {
-              ai: {
-                policy: external ? "ask" : "local-only",
-                provider: "fixture",
-                model: "fixture",
-                providers: { fixture: { endpoint } },
-              },
-            },
-          }),
+          [
+            "schema_version = 1",
+            "[settings.ai]",
+            'policy = "' + (external ? "ask" : "local-only") + '"',
+            'provider = "fixture"',
+            'model = "fixture"',
+            "[settings.ai.providers.fixture]",
+            "endpoint = " + JSON.stringify(endpoint),
+            "",
+          ].join("\n"),
         );
-        await content.getByRole("button", { name: "Enhance document" }).click();
-        await expect(
-          content.getByText(endpoint, { exact: false }),
-        ).toBeVisible();
-        await expect(
-          content.getByRole("heading", { name: "Review AI request" }),
-        ).toBeVisible();
-        await expect(
-          content.getByRole("region", { name: "Outgoing messages" }),
-        ).toContainText("Document excerpt");
-        await content.getByRole("button", { name: "Approve and send" }).click();
-        await expect(content.getByLabel("Diff for change 1")).toContainText(
-          text,
-        );
-        await expect(
-          content.getByText("Review the rollout checklist."),
-        ).toBeVisible();
-        if (!external) {
-          await content.getByRole("button", { name: "Regenerate" }).click();
-          await expect(
-            content.getByRole("heading", { name: "Review AI request" }),
-          ).toBeVisible();
-          await content
-            .getByRole("button", { name: "Approve and send" })
-            .click();
-          await expect(content.getByLabel("Diff for change 1")).toContainText(
-            text,
-          );
-        }
-        const include = content.getByRole("checkbox", {
-          name: "Include change 1",
+        const surface = content.getByRole("textbox", {
+          name: "Visual editor",
         });
-        await include.uncheck();
-        await expect(
-          content.getByRole("button", { name: "Apply selected changes" }),
-        ).toBeDisabled();
-        await include.check();
-        await expect(
-          content.getByRole("button", { name: "Apply reviewed changes" }),
-        ).toBeVisible();
-        const target = join(second, ".a2c/project.md");
-        expect(await readFile(target, "utf8")).not.toContain(text);
-        await content
-          .getByRole("button", { name: "Apply reviewed changes" })
+        await surface.click();
+        await surface.press("ControlOrMeta+a");
+        const toolbar = content.getByRole("toolbar", {
+          name: "Editor toolbar",
+        });
+        await toolbar.getByRole("button", { name: "Insert" }).click();
+        await page
+          .getByRole("menu", { name: "Insert", exact: true })
+          .getByRole("menuitem", { name: "Ask AI" })
           .click();
-        await expect.poll(() => readFile(target, "utf8")).toContain(text);
+        const ask = page.getByRole("dialog", { name: "Ask AI" });
+        await ask
+          .getByRole("menuitem", { name: "Improve writing", exact: true })
+          .click();
+        const approval = page.getByRole("alertdialog", {
+          name: "Review AI request",
+        });
         await expect(
-          page.getByText("Enhanced document saved", { exact: true }).last(),
+          approval.getByText(endpoint, { exact: false }),
         ).toBeVisible();
+        const messages = approval.getByRole("region", {
+          name: "Outgoing messages",
+        });
+        await expect(messages).toContainText("<selection>");
+        await expect(messages).toContainText(
+          external ? "Reviewed local fixture" : "Project Context",
+        );
+        await approval.getByRole("button", { name: "Approve and send" }).click();
+        await expect(surface.locator(".ext-ai-preview")).toContainText(text);
+        const target = join(second, ".a2c/project.md");
+        const before = await readFile(target, "utf8");
+        await ask.getByRole("menuitem", { name: /^Accept/ }).click();
+        await expect(surface).toHaveText(text);
+        expect(await readFile(target, "utf8")).toBe(before);
+        await content.getByRole("button", { name: "Tinjau & simpan" }).click();
+        const review = page.getByRole("alertdialog", {
+          name: "Tinjau perubahan",
+        });
+        await expect(review.getByLabel("Diff Markdown")).toContainText(text);
+        expect(await readFile(target, "utf8")).toBe(before);
+        await review.getByRole("button", { name: "Simpan ke disk" }).click();
+        await expect.poll(() => readFile(target, "utf8")).toContain(text);
+        await expect(content.getByRole("status")).toContainText(
+          "Tersimpan di disk.",
+        );
       } finally {
         model.closeAllConnections();
         await new Promise<void>((r) => model.close(() => r()));
@@ -607,7 +599,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       page.getByRole("alertdialog", { name: "Review configuration" }),
     ).toBeHidden();
     expect(
-      await readFile(join(home, "ai", "providers.yaml"), "utf8"),
+      await readFile(join(home, "ai", "providers.toml"), "utf8"),
     ).toContain("A2C_TEST_KEY");
     await expect(content.getByLabel("API key provider")).toHaveValue("local");
     const globalKey = content.getByLabel("API key", { exact: true });
@@ -641,15 +633,15 @@ test("workspace shell manages two isolated projects and preserves the active pro
       "Inherit shared settings and skills",
     );
     await expect(
-      readFile(join(first, ".a2c/config.yaml"), "utf8"),
-    ).resolves.toContain("inherit_global: true");
+      readFile(join(first, ".a2c/config.toml"), "utf8"),
+    ).resolves.toContain("inherit_global = true");
     await page.getByRole("button", { name: "Back to settings" }).click();
     await expect(inherit).not.toBeChecked();
     await content.getByRole("button", { name: "Review changes" }).click();
     await page.getByRole("button", { name: "Save Configuration" }).click();
     await expect
-      .poll(() => readFile(join(first, ".a2c/config.yaml"), "utf8"))
-      .toContain("inherit_global: false");
+      .poll(() => readFile(join(first, ".a2c/config.toml"), "utf8"))
+      .toContain("inherit_global = false");
     await capture("07-settings");
     await content.getByRole("tab", { name: "AI Providers" }).click();
     await expect(page).toHaveURL(projectSettingsUrl + "/ai");
@@ -669,7 +661,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
       page.getByRole("alertdialog", { name: "Review configuration" }),
     ).toBeHidden();
     expect(
-      await readFile(join(first, ".a2c/ai.yaml"), "utf8"),
+      await readFile(join(first, ".a2c/ai.toml"), "utf8"),
     ).toContain("local-model");
     await expect(
       content.getByText("AI enabled", { exact: true }),
@@ -694,7 +686,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await content.getByRole("button", { name: "Review changes" }).click();
     await expect(page.getByLabel("Configuration diff")).toContainText("Use global setting");
     await page.getByRole("button", { name: "Save Configuration" }).click();
-    await expect.poll(() => readFile(join(first, ".a2c/ai.yaml"), "utf8")).not.toContain("local-model");
+    await expect.poll(() => readFile(join(first, ".a2c/ai.toml"), "utf8")).not.toContain("local-model");
     await expect(content.getByLabel("Model override")).toHaveValue("");
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 375, height: 812 });
@@ -762,7 +754,7 @@ test("workspace shell manages two isolated projects and preserves the active pro
     expect(files[prefix + "skills/fixture/SKILL.md"]).toContain("# Skill");
     expect(files[prefix + "README.md"]).toBeUndefined();
     expect(files[prefix + "docs/notes.md"]).toBeUndefined();
-    expect(files[prefix + "config.yaml"]).toContain("schema_version");
+    expect(files[prefix + "config.toml"]).toContain("schema_version");
     expect(await readFile(contextPath, "utf8")).toBe(contextBefore);
     await expect(readFile(join(first, "AGENTS.md"))).rejects.toMatchObject({
       code: "ENOENT",
@@ -997,6 +989,8 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await page.reload();
     await expect(skillEditor.getByLabel("Description")).toHaveValue("Review API guides");
     await properties.getByRole("button", { name: "Activate", exact: true }).click();
+    await page.getByRole("dialog", { name: "Review skill activation" })
+      .getByRole("button", { name: "Apply Activation" }).click();
     await expect(properties.getByText("Active", { exact: true })).toBeVisible();
     await expect(properties.getByRole("button", { name: "Deactivate", exact: true })).toBeEnabled();
     await page.setViewportSize({ width: 390, height: 844 });

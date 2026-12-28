@@ -1,9 +1,9 @@
+import { readApplicationFile } from "@/filesystem/application-file";
 import { expandBlocks } from "@/context/blocks";
 import {
   projectContextSources,
   readProjectContextSource,
 } from "@/context/sources";
-import { optional } from "@/filesystem/file-operations";
 import { safePath } from "@/filesystem/paths";
 import {
   globalSkillDirectory,
@@ -21,7 +21,7 @@ import {
   parseConfiguration,
   parseProfile,
   parseSkill,
-  parseYaml,
+  parseConfigurationData,
   resolveContext,
   resolveSkills,
 } from "@anything2context/core";
@@ -32,7 +32,8 @@ export async function loadLayer(
   home: string,
   scope: ContextLayer["scope"],
 ): Promise<ContextLayer> {
-  const config = parseConfiguration(await optional(join(home, "config.yaml")));
+  const file = await readApplicationFile(home, join(home, "config.toml"));
+  const config = parseConfiguration(file.source, file.format);
   const entries: ContextLayer["entries"] = [];
   const { canonical, legacy } = await projectContextSources(home);
   const slots = new Map<string, Buffer>();
@@ -127,14 +128,15 @@ export async function loadWorkspace(
   ];
   const saved =
     project && options.profile === undefined
-      ? await optional(
-          await safePath(
-            project,
-            join(projectContextHome(project), "profile.local.yaml"),
-          ),
+      ? await readApplicationFile(
+          project,
+          join(projectContextHome(project), "profile.local.toml"),
         )
       : undefined;
-  const state = saved === undefined ? undefined : object(parseYaml(saved));
+  const state =
+    saved?.source === undefined
+      ? undefined
+      : object(parseConfigurationData(saved.source, saved.format));
   if (state && state.schema_version !== 1)
     throw new Error("Unsupported profile schema_version");
   const profile = parseProfile(

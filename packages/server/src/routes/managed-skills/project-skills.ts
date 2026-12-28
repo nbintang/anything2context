@@ -10,8 +10,11 @@ export function registerProjectInventory(
   inventory: SkillInventory,
 ) {
   api.get("/project-inventory", async (c) => {
+    const projectId = c.req.query("projectId");
     const { rows, unavailable, projectPackages } =
-      await inventory.projectInventory(c.req.query("projectId"));
+      projectId
+        ? await inventory.projectInventory(projectId)
+        : await inventory.allProjectsInventory();
     let configuredError: string | undefined;
     const configured = await inventoryConfiguredSkills(
       home,

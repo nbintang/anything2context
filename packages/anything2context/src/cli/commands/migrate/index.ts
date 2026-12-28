@@ -9,6 +9,7 @@ import {
   legacyContextDirectory,
   migrate,
   migrateContextDirectory,
+  migrateToml,
   projectContextHome,
   resolveContextHome,
 } from "@anything2context/storage";
@@ -22,6 +23,21 @@ export const runMigrate: CommandHandler = async (args, { io }) => {
   const scope = args.global ? "global" : "project";
   if (args.dryRun && (args.apply || args.assumeYes))
     throw new Error("Choose preview or apply.");
+  if (args.toml) {
+    if (args.layout || args.cleanup || args.plan || args.assumeYes)
+      throw new Error(
+        "Use --toml with --global or --dir and a reviewed --apply token.",
+      );
+    if (!args.global && !project)
+      throw new Error("Select a project to migrate configuration files.");
+    const result = await migrateToml(
+      project ? projectContextHome(project) : home,
+      scope,
+      args.apply,
+    );
+    io.stdout(JSON.stringify(result, null, 2) + "\n");
+    return result.conflicts.length ? 1 : 0;
+  }
   const configured = args.global ? configuredContextHome(args.home) : undefined;
   const standardName =
     configured &&

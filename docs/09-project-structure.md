@@ -95,9 +95,9 @@ Dibuat oleh `anything2context setup` di komputer pengguna. `anything2context ini
 
 ```
 ~/.a2c/
-├── config.yaml
+├── config.toml
 ├── preferences.md
-├── projects.yaml
+├── projects.toml
 └── cache/              # terpisah dari sumber kanonis
 ```
 

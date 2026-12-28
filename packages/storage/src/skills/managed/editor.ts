@@ -1,3 +1,4 @@
+import { readApplicationFile } from "@/filesystem/application-file";
 import { ContextStoreError } from "@/filesystem/errors";
 import { writeFileAtomic } from "@/filesystem/file-operations";
 import { safePath } from "@/filesystem/paths";
@@ -85,13 +86,10 @@ export async function checkManagedReferences(
   version?: unknown,
   editing = false,
 ) {
-  const config = await readFile(
-    await safePath(home, join(home, "config.yaml")),
-    "utf8",
-  ).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  const activation = parseConfiguration(config ?? undefined).skills[name];
+  const config = await readApplicationFile(home, join(home, "config.toml"));
+  const activation = parseConfiguration(config.source, config.format).skills[
+    name
+  ];
   if (
     activation?.enabled &&
     (!editing || (activation.version && activation.version !== version))
