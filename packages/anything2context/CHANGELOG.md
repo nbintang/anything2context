@@ -1,5 +1,50 @@
 # anything2context
 
+## 0.4.0-alpha.3
+
+### Minor Changes
+
+- 2e90f6b: Store Anything2Context configuration, registries, profile selections, and skill metadata in TOML. Existing YAML remains readable. Use `a2c migrate --toml` to review and apply an in-place conversion that preserves YAML originals. New backup ZIPs use v3, and earlier ZIPs can be restored into TOML.
+- 30b61bb: Add `a2c mcp` to serve registered projects, resolved context, and project skills over STDIO. The read-only MCP server honors context visibility and project skill selection.
+- 3f6ab67: Manage project Agent Instructions in their native locations through the Dashboard and CLI. Discover them over MCP and select them for ZIP exports and backups. Project to Context verifies the intended repository before analysis and can review a separate native instruction proposal.
+
+  Choose an agent format and edit the file path when creating an instruction. Open an existing instruction and choose Edit to change it in the visual editor or Markdown. Review a diff before saving or moving a file to recoverable Trash.
+
+- 3f6ab67: Add Project to Context for local MCP agents. Analyze one authorized repository, review evidence-backed context, and save approved documents to the existing project workspace.
+- ed95868: Synchronize Discover from the public skills registry by default. Keep a validated offline catalog and record the catalog version when importing a pinned skill.
+- 64ba9c0: Remove document visibility from Context, skill distribution, AI, and local MCP. Files previously marked private follow the usual eligibility and secret-scanning rules in ZIP downloads, backups, and local MCP. AI still requires request approval. Use `--include-enhancement-history` to opt in to AI history in a backup. Older backup versions remain readable.
+- ed95868: Show recent workspace activity in Overview. Record successful context edits, skill imports and activation changes, project initialization, and CLI validation in local history.
+
+### Patch Changes
+
+- 30b61bb: Redesign Agent Sources as a three-panel skill explorer with responsive source navigation and a skill details drawer. Keep preview and reviewed import available from the selected skill.
+- 2e90f6b: Use Ask AI for whole-document and selection edits in the Context editor. Accept suggestions into the draft and review the Markdown diff before saving.
+- 30b61bb: Add command-specific CLI help and argument validation with Commander, masked Clack password prompts, and terminal progress for longer operations. Keep existing command syntax and automation output.
+- 5d52026: Show one My Skills entry when a configured source and the active project refer
+  to the same package through different Windows path aliases.
+- dc1d77b: Show Agents and Claude as skill source badges while retaining their filesystem paths for file operations.
+- dc1d77b: Redesign dashboard sign-in and password setup with a responsive layout and larger form controls.
+- ed95868: Simplify the workspace Overview with three summary counts, clickable project rows, and a single Add project action.
+- 30b61bb: Refactor the CLI into application, domain command, and shared modules while preserving the command interface and bundled entry points.
+- 30b61bb: Refactor the dashboard server into domain routes, reusable application services, and dedicated authentication modules while preserving the existing dashboard API.
+- 2e90f6b: Show skills from all registered projects in My Skills alongside imported and configured packages. Remove skill favorites.
+- 30b61bb: Organize the bundled Core around context, configuration, skills, security, backup, and workspace while preserving its APIs and file formats.
+- 30b61bb: Resolve extensionless package-local imports during builds of the CLI, MCP server, and dashboard.
+- dc1d77b: Preview complete skill packages across the dashboard with local syntax highlighting, raster images, and binary file details. Copy source text and download original files while keeping existing Markdown editing and import review workflows.
+- ed95868: Remove document validation filters, badges, reports, and manual checks from the dashboard. Keep format and safety checks during file operations.
+- dc1d77b: Make My Skills easier to scan in grid and list views with clearer spacing,
+  dedicated skill metadata, and a layout that adapts to narrow screens.
+- dc1d77b: Use the project skill detail layout for My Skills packages, including read-only previews of skills imported from GitHub.
+- ed95868: Keep Project Skill Properties and Explorer visible below the editor header
+  while scrolling in the three-column layout.
+- dc1d77b: Simplify My Skills by removing the Origin filter and keeping the Scope filter for Global and Project skills.
+- 1340f02: Resolve Windows short paths consistently for project and agent source lookup.
+  Protect private dashboard, migration, and restore directories on elevated
+  Windows accounts that create directories with an Administrators group owner.
+- 64ba9c0: Add media embeds, emoji, and optional Ask AI to the visual editor. Review the provider request before sending, then accept or discard the reply in the draft.
+- 2e90f6b: Add subscript and superscript to the WYSIWYG editor and preserve both formats
+  when switching to Markdown or saving documents.
+
 ## 0.4.0-alpha.2
 
 ### Minor Changes
