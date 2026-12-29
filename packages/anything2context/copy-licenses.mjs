@@ -11,7 +11,7 @@ const notices = [`Anything2Context\n\n${rootLicense.trim()}`];
 
 async function addNotice(dependency, directory) {
   const filename = (await readdir(directory)).find((file) =>
-    /^licen[cs]e(?:\.md|\.txt)?$/i.test(file),
+    /^licen[cs]e(?:-mit|\.md|\.txt)?$/i.test(file),
   );
   if (!filename) throw new Error(`LICENSE missing for ${dependency}`);
   const license = await readFile(new URL(filename, directory), "utf8");

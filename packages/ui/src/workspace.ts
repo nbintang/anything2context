@@ -9,6 +9,7 @@ export interface ProjectRecord {
 }
 export type Page =
   | "overview"
+  | "instructions"
   | "context"
   | "skills"
   | "settings"
@@ -17,6 +18,7 @@ export interface Location {
   id: string;
   page: Page;
   file?: string;
+  newInstruction?: boolean;
   skill?: string;
   preview?: boolean;
   settingsTab?: SettingsTab;
@@ -44,6 +46,7 @@ export interface DraftContinuation {
 }
 export const pageNames: Record<Page, string> = {
   overview: "Overview",
+  instructions: "Instructions",
   context: "Context Editor",
   skills: "Skills",
   settings: "Settings",

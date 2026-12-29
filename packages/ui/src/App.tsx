@@ -1,3 +1,4 @@
+import { InstructionEditor, InstructionsWorkspace } from "@/InstructionsWorkspace";
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { Moon, Plus, Sun } from "lucide-react";
@@ -136,6 +137,7 @@ export default function App() {
   const globalOverview =
     matchedLocation && !location.id && location.page === "overview";
   const editor = isContextPage(location.page);
+  const instructionPath = location.page === "instructions" ? location.file : undefined;
   const unavailable = Boolean(location.id && !record?.available);
   useBlocker({
     shouldBlockFn: ({ current, next }) => {
@@ -213,7 +215,7 @@ export default function App() {
   }, [expanded]);
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
-  }, [location.id, location.page]);
+  }, [location.id, location.page, instructionPath, location.newInstruction]);
   function guard(action: () => void) {
     if (!started || pendingDraft.current) return;
     if (dirty) requestDraftReview({ saved: action, cancelled: () => {} });
@@ -381,6 +383,19 @@ export default function App() {
           addDocument={newDocument}
           refresh={() => refreshProject(record)}
         />
+      );
+    if (record && location.page === "instructions")
+      return instructionPath ? (
+        <InstructionEditor
+          key={JSON.stringify([record.id, instructionPath, location.newInstruction])}
+          projectId={record.id}
+          path={instructionPath}
+          creating={location.newInstruction === true}
+          onDirtyChange={setDirty}
+          draftHandle={draft}
+        />
+      ) : (
+        <InstructionsWorkspace key={record.id} projectId={record.id} />
       );
     if (location.page === "templates")
       return <TemplateLibrary refresh={viewRefresh} />;
@@ -575,9 +590,22 @@ export default function App() {
                       <BreadcrumbSeparator className="hidden sm:block" />
                     </>
                   )}
+                  {record && instructionPath && (
+                    <>
+                      <BreadcrumbItem>
+                        <Link
+                          {...workspaceLink({ id: record.id, page: "instructions" })}
+                          className={buttonVariants({ variant: "ghost", size: "xs" })}
+                        >
+                          Instructions
+                        </Link>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator />
+                    </>
+                  )}
                   <BreadcrumbItem className="min-w-0">
                     <BreadcrumbPage className="truncate">
-                      {label}
+                      {instructionPath?.split("/").at(-1) ?? label}
                     </BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
@@ -604,7 +632,7 @@ export default function App() {
               {!globalOverview && registryError && (
                 <InlineError>{registryError}</InlineError>
               )}
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              {location.page !== "instructions" && <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className={globalOverview ? "min-w-0 flex-1" : "min-w-0"}>
                   <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-[1.8rem]">
                     {title}
@@ -621,7 +649,7 @@ export default function App() {
                     Add project
                   </Button>
                 )}
-              </div>
+              </div>}
               {pageContent()}
             </div>
           </div>

@@ -134,8 +134,21 @@ export async function resolvedContext(
         404,
         "The selected project is no longer initialized.",
       );
+    const deliver = <T extends { frontmatter: Record<string, unknown> }>(document: T) => {
+      const { generated_by: _generated, ...frontmatter } = document.frontmatter;
+      return { ...document, frontmatter };
+    };
+    const entry = <T extends { document: { frontmatter: Record<string, unknown> } }>(value: T) =>
+      ({ ...value, document: deliver(value.document) });
     return {
       ...workspace,
+      layers: workspace.layers.map((layer) => ({ ...layer, entries: layer.entries.map(entry) })),
+      resolution: {
+        ...workspace.resolution,
+        documents: workspace.resolution.documents.map(deliver),
+        entries: workspace.resolution.entries.map(entry),
+        overridden: workspace.resolution.overridden.map(entry),
+      },
       markdown: renderContextMarkdown(workspace.resolution),
     };
   } catch (error) {

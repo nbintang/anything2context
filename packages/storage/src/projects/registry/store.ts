@@ -51,6 +51,7 @@ export interface ProjectRegistration {
   initialize?: boolean;
   inheritGlobal?: boolean;
   template?: string;
+  defaultContext?: boolean;
 }
 
 export const importedProjectsPath = (home: string) =>
@@ -294,6 +295,7 @@ export async function addProject(
         invalid("Project changed. Inspect the directory again.");
       await initialize(folder, "project", {
         inheritGlobal: options.inheritGlobal,
+        defaultContext: options.defaultContext,
         body,
       });
       initialized = true;

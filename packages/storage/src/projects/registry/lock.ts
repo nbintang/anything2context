@@ -9,10 +9,18 @@ export async function withProjectRegistryLock<T>(
   run: () => Promise<T>,
   recoverInterrupted = false,
 ) {
+  return withFileLock(home, "projects.yaml.lock", run, recoverInterrupted);
+}
+
+export async function withFileLock<T>(
+  home: string,
+  name: string,
+  run: () => Promise<T>,
+  recoverInterrupted = false,
+) {
   await safePath(home);
   await mkdir(home, { recursive: true });
-  const path = await safePath(home, join(home, "projects.yaml")),
-    lock = await safePath(home, path + ".lock");
+  const lock = await safePath(home, join(home, name));
   for (let attempt = 0; ; attempt++) {
     try {
       await writeFile(lock, JSON.stringify({ pid: process.pid }), {

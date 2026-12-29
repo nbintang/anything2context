@@ -16,6 +16,7 @@ import {
 } from "@/workspace/context-home";
 import {
   convertYamlConfiguration,
+  nativeInstruction, portableInstruction, legacyPrivateMarkdown,
   parseConfiguration,
   parseSkill,
 } from "@anything2context/core";
@@ -31,6 +32,7 @@ export const maxProjectImportBytes = maxArchiveDownloadBytes;
 export function readLegacyProjectArchive(
   archive: Uint8Array,
   mode: ResourceMode | "managed",
+  includeInstructions = false,
 ) {
   const contextConfig = (name: string) =>
     [contextDirectory, legacyContextDirectory].some(
@@ -49,6 +51,11 @@ export function readLegacyProjectArchive(
       skipExcluded: mode === "managed",
       maxFileBytes: mode === "managed" ? maxArchiveFileBytes : undefined,
       select(name, directory) {
+        if (mode !== "managed") {
+          const native = !directory && nativeInstruction(name);
+          if (native) return portableInstruction(name) && (mode === "instructions" || includeInstructions);
+          if (mode === "instructions") return false;
+        }
         const skill = skillPrefix(name);
         if (skill ? mode === "context" : mode === "skills") return false;
         if (directory)
@@ -83,6 +90,8 @@ export function readLegacyProjectArchive(
       if (!skillPrefix(name)) {
         try {
           const source = decodeMarkdown(bytes);
+          if (nativeInstruction(name) && legacyPrivateMarkdown(source))
+            throw new Error("Private instruction.");
           if (contextConfig(name))
             parseConfiguration(
               source,

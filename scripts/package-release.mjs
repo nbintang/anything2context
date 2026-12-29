@@ -69,6 +69,7 @@ for (const name of [
   "dist/LICENSES.txt",
   "dist/cli.js",
   "dist/legacy-cli.js",
+  "dist/skills/project-to-context/SKILL.md",
   "dist/ui/index.html",
   "dist/ui/favicon.svg",
 ])
@@ -87,6 +88,7 @@ for (const name of files) {
       "dist/ui/index.html",
       "dist/ui/favicon.svg",
       "dist/ui/icons.svg",
+      "dist/skills/project-to-context/SKILL.md",
     ].includes(name) ||
       /^dist\/[\w-]+\.js$/.test(name) ||
       /^dist\/ui\/assets\/[\w.-]+\.(?:js|css|woff2|wasm|svg)$/.test(name),

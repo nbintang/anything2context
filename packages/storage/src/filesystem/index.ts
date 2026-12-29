@@ -4,3 +4,4 @@ export {
   writeFileAtomic,
 } from "@/filesystem/file-operations";
 export { exists, safePath } from "@/filesystem/paths";
+export { restrictPrivateDirectory } from "@/filesystem/private-directory";

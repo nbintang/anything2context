@@ -116,6 +116,7 @@ export function ImportProjectDialog({
   const [archive, setArchive] = useState<File>();
   const [context, setContext] = useState(true);
   const [skills, setSkills] = useState(false);
+  const [instructions, setInstructions] = useState(false);
   const [name, setName] = useState("");
   const { busy, error, run, setError } = useOperation();
 
@@ -129,12 +130,13 @@ export function ImportProjectDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (busy || !archive || !name.trim() || !context && !skills) return;
+          if (busy || !archive || !name.trim() || !context && !skills && !instructions) return;
           void run(async () => {
             const record = await contextRequest<ProjectRecord>(
               api("projects/import", "", {
                 name: name.trim(),
-                mode: context ? skills ? "both" : "context" : "skills",
+                mode: context ? skills ? "both" : "context" : skills ? "skills" : "instructions",
+                includeInstructions: String(instructions),
               }),
               {
                 method: "POST",
@@ -191,6 +193,10 @@ export function ImportProjectDialog({
             <Checkbox id="import-skills" checked={skills} disabled={busy} onCheckedChange={setSkills} />
             <FieldLabel htmlFor="import-skills">Skills · .agents/skills/</FieldLabel>
           </Field>
+          <Field orientation="horizontal">
+            <Checkbox id="import-instructions" checked={instructions} disabled={busy} onCheckedChange={setInstructions} />
+            <FieldLabel htmlFor="import-instructions">Native instructions</FieldLabel>
+          </Field>
           {error && <InlineError>{error}</InlineError>}
           <DialogFooter>
             <Button
@@ -201,7 +207,7 @@ export function ImportProjectDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || !archive || !name.trim() || !context && !skills}>
+            <Button type="submit" disabled={busy || !archive || !name.trim() || !context && !skills && !instructions}>
               {busy ? <Spinner data-icon="inline-start" /> : <Upload data-icon="inline-start" aria-hidden="true" />}
               {busy ? "Importing…" : "Import and open"}
             </Button>

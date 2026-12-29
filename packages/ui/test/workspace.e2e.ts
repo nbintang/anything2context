@@ -934,9 +934,9 @@ test("workspace shell manages two isolated projects and preserves the active pro
     await expect(sourceValue).toHaveText("All sources");
     await sourceFilter.click();
     await page
-      .getByRole("option", { name: ".agents/skills", exact: true })
+      .getByRole("option", { name: "Agents", exact: true })
       .click();
-    await expect(sourceValue).toHaveText(".agents/skills");
+    await expect(sourceValue).toHaveText("Agents");
     const sortOrder = content.getByRole("combobox", { name: "Sort by" });
     await sortOrder.click();
     await page.getByRole("option", { name: "Last modified" }).click();

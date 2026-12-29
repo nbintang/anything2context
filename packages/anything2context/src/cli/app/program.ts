@@ -50,6 +50,8 @@ export function createProgram(
       "Direktori sumber (default: ~/.a2c)",
       requiredValue("--home"),
     )
+    .option("--include-instructions", "Include portable native instructions in exports or backups")
+    .option("--instructions-only", "Export native instructions only")
     .option("--dir <path>", "Project root", requiredValue("--dir"))
     .option(
       "--output <zip>",

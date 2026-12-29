@@ -22,6 +22,8 @@ Swarm, intelligence lanjutan, provider tambahan, A/B dan Model Routing memiliki 
 
 ### Status dan batas keamanan
 
+- Project to Context menambah analisis repositori dan penyimpanan Markdown melalui MCP STDIO dengan scope satu proyek per proses dan persetujuan pengguna. Lihat [panduan MCP](18-mcp.md#project-to-context).
+
 - MVP [MCP STDIO lokal](18-mcp.md) dimajukan dari v0.8. Klien lokal dapat membaca konten yang memenuhi syarat dari semua proyek terdaftar.
 
 - Backup ZIP proyek dan aplikasi tersedia dengan pratinjau restore, pemetaan ulang directory dan snapshot lokal. Lihat [panduan backup](14-backup-restore.md). Enkripsi tetap direncanakan untuk rilis berikutnya.

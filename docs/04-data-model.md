@@ -68,6 +68,12 @@ Markdown with detected secrets is omitted from the archive. The archive retains 
 
 Deleting a Context document or folder moves it intact to a unique directory under `.a2c/private/trash/`. The confirmation names the original path and the success message shows the recovery path. Move the item back to its original location to restore it. The Trash directory is outside Context resolution and ZIP export.
 
+Project to Context stores generated documents under `.a2c/generated/`. Existing schema v2 frontmatter has an optional `generated_by` record with workflow version, body digest, and relative evidence paths and fingerprints. The private analysis cache is disposable and excluded from portable data. Interrupted batch writes leave a private recovery journal.
+
+## Agent Instructions
+
+Native instruction files stay in the repository at their original paths. Project settings can add local paths under settings.instructions.paths. Reviewed synchronization preserves target content around a managed block. Project backups with selected instructions use format version 4 and store them separately from Context and Skills. See the [Instructions guide](22-agent-instructions.md).
+
 ## Skills
 
 `SKILL.md` requires `name` and `description`. Discovery compares sorted resource paths and file contents, including scripts and binary assets. Each archive or consolidation copies the complete accepted package. Skills are untrusted data and Anything2Context never executes them.

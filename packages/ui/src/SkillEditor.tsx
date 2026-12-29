@@ -51,7 +51,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { FullEditor } from "@/components/templates/full-editor";
+import { VisualMarkdownEditor } from "@/VisualMarkdownEditor";
 import { ContextRequestError, contextRequest } from "@/context-api";
 import {
   api,
@@ -93,8 +93,6 @@ interface SkillFile {
 }
 
 type Mode = "visual" | "raw" | "preview";
-const leadingBlankLines = /^(?:[ \t]*\r?\n)+/;
-const trailingNewlines = /(?:\r?\n)+$/;
 
 interface SkillEditorProps {
   id: string;
@@ -206,7 +204,6 @@ function SkillDocument({
     initialPreview && /\.(md|markdown)$/i.test(file) ? "preview" : file === "SKILL.md" ? "visual" : "raw",
   );
   const [editingSource, setEditingSource] = useState(false);
-  const [visualUnsafe, setVisualUnsafe] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -302,7 +299,6 @@ function SkillDocument({
     setMissing(false);
     setError("");
     setNotice("");
-    setVisualUnsafe(false);
     setGeneration((current) => current + 1);
   }, []);
 
@@ -506,7 +502,6 @@ function SkillDocument({
               next === "preview" ||
               next === "visual"
             ) {
-              setVisualUnsafe(false);
               setMode(next);
             }
           }}
@@ -730,78 +725,14 @@ function SkillDocument({
                     />
                   </Field>
                 ) : (
-                  <>
-                    {visualUnsafe && (
-                      <Alert>
-                        <AlertDescription>
-                          This Markdown cannot round-trip through the visual
-                          editor. Use Markdown to preserve its original
-                          syntax.
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                    <FullEditor
-                      key={mode + generation}
-                      localDocument
-                      content={bodyForView}
-                      contentType="markdown"
-                      variant="subtle"
-                      readOnly={
-                        !writable ||
-                        mode === "preview" ||
-                        visualUnsafe ||
-                        busy ||
-                        !!review
-                      }
-                      editorProps={{
-                        attributes: {
-                          "aria-label": "Visual skill Markdown",
-                          role: "textbox",
-                          "aria-multiline": "true",
-                        },
-                      }}
-                      onReady={(editor) => {
-                        const normalize = (text: string) =>
-                          text
-                            .replace(leadingBlankLines, "")
-                            .replace(trailingNewlines, "")
-                            .replaceAll("\r\n", "\n");
-                        if (
-                          normalize(editor.getMarkdown()) !==
-                          normalize(bodyForView)
-                        ) {
-                          setVisualUnsafe(true);
-                          editor.setEditable(false, false);
-                        }
-                      }}
-                      onChange={(_, editor) => {
-                        if (
-                          writable &&
-                          mode === "visual" &&
-                          editor.isEditable &&
-                          !visualUnsafe
-                        ) {
-                          const leading =
-                            leadingBlankLines.exec(body)?.[0] ?? "";
-                          const trailing =
-                            trailingNewlines.exec(
-                              body.slice(leading.length),
-                            )?.[0] ?? "";
-                          const text = editor
-                            .getMarkdown()
-                            .replace(trailingNewlines, "");
-                          setDraft(
-                            prefix +
-                              leading +
-                              (prefix.endsWith("\r\n")
-                                ? text.replaceAll("\n", "\r\n")
-                                : text) +
-                              trailing,
-                          );
-                        }
-                      }}
-                    />
-                  </>
+                  <VisualMarkdownEditor
+                    key={mode + generation}
+                    body={bodyForView}
+                    prefix={prefix}
+                    label="Visual skill Markdown"
+                    readOnly={!writable || mode === "preview" || busy || !!review}
+                    onChange={setDraft}
+                  />
                 )}
               </div>
             </ResizablePanel>

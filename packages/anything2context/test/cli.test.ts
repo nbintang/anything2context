@@ -48,6 +48,24 @@ it("prints the package version", () => {
   expect(result.stdout.trim()).toBe(manifest.version);
 });
 
+it("previews native instructions without writing and exports them separately", () => {
+  const project = join(userHome, "repo");
+  const draft = join(userHome, "draft.md");
+  const zip = join(userHome, "instructions.zip");
+  mkdirSync(project);
+  expect(runCli(["init"], project).status).toBe(0);
+  const file = join(project, "AGENTS.md");
+  writeFileSync(file, "# Before\n");
+  writeFileSync(draft, "# After\n");
+  const preview = runCli(["instructions", "edit", "AGENTS.md", draft, "--dry-run"], project);
+  expect(preview.status, preview.stderr).toBe(0);
+  expect(JSON.parse(preview.stdout).diff).toContain("+# After");
+  expect(readFileSync(file, "utf8")).toBe("# Before\n");
+  const exported = runCli(["export", "--instructions-only", "--output", zip], project);
+  expect(exported.status, exported.stderr).toBe(0);
+  expect(archiveText(readFileSync(zip))).toEqual({ "AGENTS.md": "# Before\n" });
+});
+
 it("prints usage with --help", () => {
   const result = runCli(["--help"]);
 

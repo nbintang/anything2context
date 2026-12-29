@@ -1,3 +1,4 @@
+export * from "@/instructions/native";
 export { legacyPrivateMarkdown } from "@/context/document/legacy-markdown-visibility";
 export * from "@/context/profiles";
 export type { ContextDocument } from "@/context/document/context-document";

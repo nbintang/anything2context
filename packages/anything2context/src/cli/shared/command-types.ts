@@ -15,12 +15,15 @@ export interface CommandOptions {
   objective?: string;
   summary?: string;
   dir?: string;
+  projectRoot?: string;
+  clientReview?: boolean;
   home?: string;
   port?: string;
   output?: string;
   profile?: string;
   assumeYes?: boolean;
   includeDependencies?: boolean;
+  includeInstructions?: boolean;
   allowPartial?: boolean;
   dryRun?: boolean;
   restoreMode?: RestoreOptions["mode"];

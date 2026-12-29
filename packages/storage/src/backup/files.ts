@@ -10,6 +10,7 @@ import {
   isExcludedArchiveSegment,
   isUnsafeArchiveSegment,
 } from "@/filesystem/archive-paths";
+import { legacyPrivateMarkdown } from "@anything2context/core";
 import { ContextStoreError } from "@/filesystem/errors";
 import { exists, safePath } from "@/filesystem/paths";
 import { skillResourceHasSecret } from "@/skills/package-resources";
@@ -249,6 +250,10 @@ export function validatePortableFile(
     throw invalidBackup(
       "Possible credential (" + findings[0]!.rule + ") in " + path,
     );
+  if (category === "instructions") {
+    if (legacyPrivateMarkdown(source)) throw invalidBackup("Private native instruction: " + path);
+    return bytes;
+  }
   if (
     category === "context" ||
     category === "blocks" ||

@@ -134,10 +134,10 @@ export function registerProjects(
       if (!name?.trim()) return c.json({ error: "Enter a project name." }, 400);
       const archive = new Uint8Array(await c.req.arrayBuffer());
       const mode = c.req.query("mode") ?? "context";
-      if (mode !== "context" && mode !== "skills" && mode !== "both")
+      if (mode !== "context" && mode !== "skills" && mode !== "both" && mode !== "instructions")
         return c.json({ error: "Choose context, skills, or both." }, 400);
       return c.json(
-        await importProjectArchive(contextHome, name, archive, mode),
+        await importProjectArchive(contextHome, name, archive, mode, c.req.query("includeInstructions") === "true"),
         201,
       );
     },
@@ -210,12 +210,14 @@ export function registerProjects(
         mode !== undefined &&
         mode !== "context" &&
         mode !== "skills" &&
-        mode !== "both"
+        mode !== "both" && mode !== "instructions"
       )
         return c.json({ error: "Choose context, skills, or both." }, 400);
       const { zip, skippedSecrets, skippedSkillPackages } =
         await createProjectArchive(project, {
           mode,
+          home: contextHome,
+          includeInstructions: "includeInstructions" in input && input.includeInstructions === true,
           exclude: [contextHome, ...(await registeredProjects(contextHome))],
           skillPaths:
             mode === "skills" && "skillPaths" in input

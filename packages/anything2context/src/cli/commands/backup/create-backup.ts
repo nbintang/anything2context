@@ -41,6 +41,7 @@ export async function createBackup(
         project,
         includeEnhancementHistory: args.includeEnhancementHistory,
         includeDependencies: args.includeDependencies,
+        includeInstructions: args.includeInstructions,
         allowPartial: args.allowPartial,
       },
       version,

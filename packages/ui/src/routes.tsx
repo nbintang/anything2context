@@ -16,6 +16,8 @@ const paths = {
   security: "/settings/security",
   backup: "/settings/backup",
   project: "/projects/$projectId",
+  instructions: "/projects/$projectId/instructions",
+  newInstruction: "/projects/$projectId/instructions/new",
   context: "/projects/$projectId/context",
   projectSkills: "/projects/$projectId/skills",
   projectSettings: "/projects/$projectId/settings",
@@ -49,7 +51,7 @@ function route<const TPath extends string>(
     validateSearch: (search: Record<string, unknown>): { skill?: string; file?: string; preview?: boolean } => ({
       preview: page === "skills" && search.preview === true ? true : undefined,
       skill: page === "skills" && typeof search.skill === "string" && search.skill ? search.skill : undefined,
-      file: (isContextPage(page) || page === "skills" && typeof search.skill === "string") && typeof search.file === "string" && search.file
+      file: (isContextPage(page) || page === "instructions" || page === "skills" && typeof search.skill === "string") && typeof search.file === "string" && search.file
         ? search.file
         : undefined,
     }),
@@ -66,6 +68,8 @@ export const router = createRouter({
     route(paths.security, "settings", "security"),
     route(paths.backup, "settings", "backup"),
     route(paths.project, "overview"),
+    route(paths.instructions, "instructions"),
+    route(paths.newInstruction, "instructions"),
     route(paths.context, "context"),
     route(paths.projectSkills, "skills"),
     route(paths.projectSettings, "settings"),
@@ -89,17 +93,18 @@ export function useWorkspaceLocation(): Location | undefined {
     id: "projectId" in match.params ? match.params.projectId : "",
     page,
     file: "file" in match.search ? match.search.file : undefined,
+    newInstruction: match.routeId === paths.newInstruction,
     skill: "skill" in match.search ? match.search.skill : undefined,
     preview: "preview" in match.search ? match.search.preview : undefined,
     settingsTab: match.staticData.settingsTab,
   };
 }
 
-export function workspaceLink({ id, page, file, skill, settingsTab, preview }: Location) {
+export function workspaceLink({ id, page, file, skill, settingsTab, preview, newInstruction }: Location) {
   const search = {
     skill: page === "skills" ? skill : undefined,
     preview: page === "skills" && skill && preview ? true : undefined,
-    file: isContextPage(page) || page === "skills" && skill ? file : undefined,
+    file: isContextPage(page) || page === "instructions" || page === "skills" && skill ? file : undefined,
   };
   if (!id) {
     const to = page === "settings"
@@ -109,7 +114,7 @@ export function workspaceLink({ id, page, file, skill, settingsTab, preview }: L
         : paths.overview;
     return { to, search };
   }
-  const to = isContextPage(page)
+  const to = page === "instructions" ? (newInstruction ? paths.newInstruction : paths.instructions) : isContextPage(page)
     ? paths[page]
     : page === "settings"
       ? (settingsTab === "ai" ? paths.projectAi : settingsTab === "backup" ? paths.projectBackup : paths.projectSettings)

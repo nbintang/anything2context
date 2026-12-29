@@ -21,7 +21,7 @@ export async function readRestoreOptions(
     );
   if (!input || typeof input !== "object" || Array.isArray(input))
     throw new Error("Restore plan options must be a JSON object.");
-  const { mode, destinations, conflicts } = input as Partial<RestoreOptions>;
+  const { mode, destinations, conflicts, includeInstructions } = input as Partial<RestoreOptions>;
   return restoreOptionsSchema.parse({
     mode: args.restoreMode ?? mode ?? "merge",
     destinations:
@@ -29,6 +29,7 @@ export async function readRestoreOptions(
         ? { ...destinations, [manifest.projects[0]!.id]: resolve(args.dir) }
         : (destinations ?? {}),
     conflicts,
+    includeInstructions,
   });
 }
 

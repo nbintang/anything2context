@@ -386,6 +386,10 @@ export function ProjectOverview({
               </Button>
             </ButtonGroup>
             <ButtonGroup aria-label="Manage project">
+              <Button variant="outline" onClick={() => open("instructions")}>
+                <BookOpen data-icon="inline-start" />
+                Manage Instructions
+              </Button>
               <Button variant="outline" onClick={() => open("skills")}>
                 <Boxes data-icon="inline-start" />
                 Manage Skills

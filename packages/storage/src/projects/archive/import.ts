@@ -23,6 +23,7 @@ export async function importProjectArchive(
   name: string,
   archive: Uint8Array,
   mode: ResourceMode = "context",
+  includeInstructions = false,
 ) {
   if (archive.byteLength > maxProjectImportBytes)
     throw new ContextStoreError(413, "The ZIP exceeds 72 MiB.");
@@ -40,6 +41,7 @@ export async function importProjectArchive(
   const { files, directories, modes, skillNames } = readLegacyProjectArchive(
     archive,
     mode,
+    includeInstructions,
   );
   const parent = await safePath(home, importedProjectsPath(home));
   await mkdir(parent, { recursive: true });
@@ -65,7 +67,7 @@ export async function importProjectArchive(
     const { canonical, legacy } = await projectContextSources(contextRoot);
     await initialize(contextRoot, "project", {
       inheritGlobal: false,
-      defaultContext: mode !== "skills" && !canonical.length && !legacy.length,
+      defaultContext: mode !== "instructions" && mode !== "skills" && !canonical.length && !legacy.length,
     });
     try {
       await loadLayer(contextRoot, "project");

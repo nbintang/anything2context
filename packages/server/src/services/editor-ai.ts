@@ -1,4 +1,5 @@
 import { scanSecrets } from "@anything2context/core";
+import { estimateContextTokens } from "@anything2context/core/project-context";
 import {
   ContextStoreError,
   createAIProvider,
@@ -135,7 +136,7 @@ export function createEditorAiService(
       endpoint: ai.provider?.endpoint,
       exclusions: ["Other documents"],
       payload,
-      estimatedTokens: Math.ceil(JSON.stringify(payload).length / 4),
+      estimatedTokens: estimateContextTokens(JSON.stringify(payload)),
       estimatedCost: null,
       secretFindings: 0,
     };

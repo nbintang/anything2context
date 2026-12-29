@@ -453,7 +453,7 @@ it("checks ZIP scope, archive contents and link-free destinations before writing
   expect(() =>
     inspectBackup(
       zipSync(
-        { "manifest.json": Buffer.from('{"schema_version":4}') },
+        { "manifest.json": Buffer.from('{"schema_version":99}') },
         { level: 0 },
       ),
     ),

@@ -364,6 +364,12 @@ export function BackupWorkspace({
                 </FieldDescription>
               </div>
             </Field>
+            <Field orientation="horizontal">
+              <Checkbox id="backup-instructions" disabled={Boolean(busy)}
+                checked={Boolean(options.includeInstructions)}
+                onCheckedChange={(value) => editBackup({ ...options, includeInstructions: value })} />
+              <FieldLabel htmlFor="backup-instructions">Include portable native instructions</FieldLabel>
+            </Field>
             {options.type === "project" && (
               <Field orientation="horizontal">
                 <Checkbox
@@ -494,6 +500,14 @@ export function BackupWorkspace({
                     </NativeSelectOption>
                   </NativeSelect>
                 </Field>
+                {inspection.manifest.categories.includes("instructions") && (
+                  <Field orientation="horizontal">
+                    <Checkbox id="restore-instructions" disabled={Boolean(busy)}
+                      checked={restore.includeInstructions !== false}
+                      onCheckedChange={(value) => editRestore({ ...restore, includeInstructions: value, conflicts: undefined })} />
+                    <FieldLabel htmlFor="restore-instructions">Restore native instructions</FieldLabel>
+                  </Field>
+                )}
                 {inspection.manifest.projects.length > 0 && (
                   <FieldSet>
                     <FieldLegend>Destination directories</FieldLegend>

@@ -72,6 +72,46 @@ JSON resources use `a2c://projects/{projectId}/overview`, `a2c://projects/{proje
 
 Context follows the saved profile, inheritance, overrides, and reusable block pins. Skill files are inert text. Packages containing detected credentials or restricted paths are refused. The server lists omitted binary paths. A text skill file or resolved context document can be up to 512 KiB. A logical tool or resource payload can be up to 2 MiB.
 
+Use get_project_instructions with a registered project ID to list native instructions. Add agent to filter, offset to page, or path to read a listed file. Instructions stay separate from resolved Context and Skills.
+
+## Project to Context
+
+Enable conversion for one absolute repository root. Add these arguments to the MCP client's launch configuration and reconnect.
+
+```sh
+a2c mcp --project-root /absolute/path/to/repository
+```
+
+Ask the agent “Convert this repository into Anything2Context context” or “Update its generated context using the current repository.” An unregistered repository is registered when you approve the first save. The connected agent does the synthesis using its own model. Anything2Context does not need a provider or an API key for this workflow.
+
+- `analyze_project` starts with the intended absolute repository path in projectRoot. The server checks it against the launch root before scanning. It returns a small inventory and the built-in instructions. The `structure` stage selects candidates using an optional topic or module. The `evidence` stage takes candidate IDs and optional topics or line numbers. Each follow-up uses the returned analysis ID.
+- `save_project_context` takes that analysis ID and named Markdown drafts. Factual and inferred sections cite evidence IDs delivered by the analysis. Use the read-only `get_project_context` tool to inspect saved context.
+- The built-in skill is also available at `a2c://builtins/skills/project-to-context` and as `dist/skills/project-to-context/SKILL.md` in the published package. Copy the package directory to your agent's skills folder if the agent supports native skills.
+
+### Review a save
+
+The default review opens locally. Run the command in your own interactive terminal while the MCP connection remains open.
+
+```sh
+a2c review <proposal-id>
+```
+
+If MCP was launched with a custom home, use the same `--home` for review. A pending review expires in five minutes. The command shows the complete diff and the project registration or initialization if needed. Declining ends the review without applying it.
+
+Enable `--client-review` only for an interactive host you have verified displays the entire form and requires your confirmation. Disable automatic approval settings and hooks for this workflow. Form support alone does not establish those guarantees. Small reviews use form elicitation on capable hosts. Large reviews and clients without form support use the terminal. The agent can request terminal review explicitly with `review: "local"`.
+
+Approved documents appear under `.a2c/generated/` and in the Dashboard after refresh. Existing user documents and edited generated files are preserved. If a generated destination contains manual edits, choose a new name or reconcile the edits in the editor. Obsolete generated documents remain available for review.
+
+After an interrupted write, run `a2c recover-context --dir /absolute/path/to/repository` and review the rollback diff. If a target changed after the interruption, recovery stops and keeps the journal under the project's private A2C directory.
+
+### Evidence and privacy
+
+Conversion uses the configured root and skips nested projects, sensitive paths, dependencies, build output, links, and files excluded by nested `.gitignore` rules. It does not execute repository code. The client may send disclosed evidence to its model provider. Known-secret scanning is heuristic. Keep undisclosable material outside the authorized tree or exclude it with repository ignore rules.
+
+Discovery is bounded separately from disclosure. The first response targets at most 2,000 estimated tokens and each follow-up at most 1,500. The session allowance is 12,000. These are model-independent estimates. The tool reports omitted coverage and truncation. A rebuildable private cache reuses sanitized facts and fingerprints. File metadata comparisons still require enumerating the eligible tree, and cited evidence is rechecked before saving.
+
+See [Project to Context benchmarks](20-project-to-context-benchmarks.md) for fixture measurements.
+
 ## Verify with MCP Inspector
 
 From the repository root, build the CLI and run the Inspector. Its UI lets you list tools and resources, invoke a tool, and read a resource. [Official MCP Inspector guide](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector)

@@ -29,6 +29,14 @@ The resolver loads global and project context and settings according to inherita
 
 Settings merge recursively, project values take precedence, and arrays replace. Documents with distinct IDs coexist. Project Context requires unique IDs. An identical legacy copy at the corresponding path is loaded once. Layout migration marks completed legacy paths inactive. Identical document content is deduplicated; repeated instruction lines and overlapping headings generate diagnostics. Context lint reports ambiguous conflicts and repeated instructions. Detection is lexical; arbitrary natural-language contradictions need user review. `inherit_global: false` and `--project-only` omit shared context and settings. Explicit reusable-block pins still resolve.
 
+## Agent Instructions
+
+The core classifies native instruction paths. Storage owns discovery, revision checks, reviewed writes and private recovery. The authenticated Dashboard and local CLI share the service. MCP delivers instructions separately from Context.
+
+## Project to Context
+
+The STDIO server exposes repository analysis and reviewed persistence when launched with one authorized project root. Storage owns bounded discovery, session state, evidence validation, project registration, and reviewed context batches. The built-in skill guides the connected agent's interpretation and writing. The existing Dashboard reads the generated Markdown through the normal Context store. See [the MCP guide](18-mcp.md#project-to-context).
+
 ## I/O and security
 
 Global configuration resides under `~/.a2c/`; projects optionally own `.a2c/`. Source and output directories are independent. Symbolic links/junctions are refused along existing path components. Project API identity must be registered and still initialized. The server binds to `127.0.0.1` by default, checks Host and Origin, and retains revision checks on editor saves.

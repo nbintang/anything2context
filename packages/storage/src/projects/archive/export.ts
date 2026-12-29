@@ -1,3 +1,4 @@
+import { portableInstructions } from "@/instructions/index";
 import { applicationFile } from "@/filesystem/application-file";
 import { projectContextSources } from "@/context/sources";
 import {
@@ -16,9 +17,12 @@ import {
   contextDirectory,
   legacyContextDirectory,
   projectContextHome,
+  resolveContextHome,
 } from "@/workspace/context-home";
 import {
   configurationHasSecrets,
+  nativeInstruction,
+  legacyPrivateMarkdown,
   convertYamlConfiguration,
   parseConfiguration,
   scanSecrets,
@@ -35,13 +39,15 @@ export function projectArchiveName(project: string): string {
   return `${name || "project"}-context.zip`;
 }
 
-export type ResourceMode = "context" | "skills" | "both";
+export type ResourceMode = "context" | "skills" | "both" | "instructions";
 
 export async function createProjectArchive(
   project: string,
   options: {
     exclude?: readonly string[];
     mode?: ResourceMode;
+    includeInstructions?: boolean;
+    home?: string;
     skillPaths?: unknown;
   } = {},
 ) {
@@ -123,8 +129,10 @@ export async function createProjectArchive(
         .toLowerCase()
         .startsWith(basename(contextRoot).toLowerCase() + "/");
       const config = configFile && path === configFile.sourcePath;
+      const native = !insideContext && nativeInstruction(relativeName);
       if (
         !entry.isFile() ||
+        (native && (native.local || Boolean(options.includeInstructions))) ||
         (!config && !/\.(?:md|markdown)$/i.test(entry.name)) ||
         (!contexts.has(path) && !config && (insideContext || options.mode)) ||
         entry.name.toLowerCase() === "skill.md"
@@ -194,6 +202,11 @@ export async function createProjectArchive(
           `Save this Markdown as UTF-8 or UTF-16 with a BOM before exporting: ${name}`,
         );
       }
+      if (native) {
+        try {
+          if (legacyPrivateMarkdown(source)) { skippedSecrets++; continue; }
+        } catch { skippedSecrets++; continue; }
+      }
       if (scanSecrets(source).length) {
         skippedSecrets++;
         continue;
@@ -225,7 +238,18 @@ export async function createProjectArchive(
     }
   }
 
-  if (options.mode !== "skills") await walk(options.mode ? contextRoot : root);
+  if (options.mode !== "skills" && options.mode !== "instructions")
+    await walk(options.mode ? contextRoot : root);
+  if (options.mode === "instructions" || options.includeInstructions) {
+    const instructions = await portableInstructions(options.home ?? resolveContextHome(), root);
+    skippedSecrets += instructions.omitted;
+    for (const file of instructions.documents) {
+      readBytes += file.bytes.length;
+      if (++scanned > maxArchiveFiles || readBytes > maxArchiveBytes) throw limit();
+      rememberArchivePath(paths, file.path.split("/"));
+      files[file.path] = file.bytes;
+    }
+  }
   if (options.mode === "skills" || options.mode === "both") {
     const { resources, skipped } = await exportSkillPackages(
       project,

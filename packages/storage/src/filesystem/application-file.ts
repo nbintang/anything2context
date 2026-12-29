@@ -1,3 +1,4 @@
+import { readBoundedFile } from "@/filesystem/file-operations";
 import { exists, safePath } from "@/filesystem/paths";
 import { readFile } from "node:fs/promises";
 
@@ -15,12 +16,23 @@ export async function applicationFile(root: string, destination: string) {
   return { path, sourcePath: undefined, format: "toml" as const };
 }
 
-export async function readApplicationFile(root: string, path: string) {
+export async function readApplicationFile(
+  root: string,
+  path: string,
+  limit?: number,
+) {
   const file = await applicationFile(root, path);
   const source =
     file.sourcePath === undefined
       ? undefined
-      : await readFile(file.sourcePath, "utf8");
+      : limit === undefined
+        ? await readFile(file.sourcePath, "utf8")
+        : (
+            await readBoundedFile(file.sourcePath, limit, {
+              tooLarge: "Application configuration exceeds conversion limits.",
+              changed: "Application configuration changed during analysis.",
+            })
+          ).toString("utf8");
   return { ...file, source };
 }
 

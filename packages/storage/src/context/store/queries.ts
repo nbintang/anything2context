@@ -10,6 +10,7 @@ import {
   validatePath,
 } from "@/context/store/access";
 import { ContextStoreError } from "@/filesystem/errors";
+import { safePath } from "@/filesystem/paths";
 import { readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
@@ -29,7 +30,7 @@ export function contextQueries(
         throw new ContextStoreError(404, "Folder konteks tidak ditemukan.");
       }
     }
-    const path = join(parent, file);
+    const path = await safePath(root, join(parent, file));
     const info = await inspect(path);
     if (!info.isFile())
       throw new ContextStoreError(404, "File konteks tidak ditemukan.");

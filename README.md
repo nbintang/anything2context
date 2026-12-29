@@ -22,7 +22,8 @@ Bring your own AI. Own your context. Use any agent.
 - **Ask AI** — Revise Context in your editor using your preferred AI provider, with request approval and a diff before saving.
 - **Backup & Restore** — Move one project or an entire portable A2C installation with a reviewed ZIP restore.
 - **Offline Handoff** — Generate a Markdown handoff from approved text and local Git status.
-- **MCP Server** — Give local MCP clients read access to registered projects, resolved context, and project skills. See the [MCP setup guide](docs/18-mcp.md).
+- **Agent Instructions** — Discover and edit native project guidance such as AGENTS.md and CLAUDE.md. Review changes before applying them. See the [Instructions guide](docs/22-agent-instructions.md).
+- **MCP Server** — Give local MCP clients read access to registered projects, resolved context, and project skills. Enable [Project to Context](docs/18-mcp.md#project-to-context) for one repository and review the generated Markdown before saving.
 - **Privacy & Security** — Keep context local, protect credentials, and review what AI providers receive.
 
 ## Getting Started

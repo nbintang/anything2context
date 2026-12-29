@@ -6,6 +6,7 @@ import {
   Boxes,
   ChevronRight,
   Upload,
+  FileText,
   Folder,
   FolderOpen,
   LayoutDashboard,
@@ -324,6 +325,7 @@ export function WorkspaceNav(
                         >
                           {link(record.id, "overview", "Overview", LayoutDashboard, true)}
                           {record.available && <>
+                            {link(record.id, "instructions", "Instructions", FileText, true)}
                             <ContextFiles projectId={record.id} refresh={props.contextRefresh}
                               active={location.id === record.id && location.page === "context"}
                               file={location.file}

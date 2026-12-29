@@ -72,6 +72,11 @@ export const backupManifestSchema = z
       schema_version: z.literal(3),
       compatibility: z.literal("anything2context-backup/3"),
     }),
+    backupManifestFields.extend({
+      format: z.literal("anything2context-backup"),
+      schema_version: z.literal(4),
+      compatibility: z.literal("anything2context-backup/4"),
+    }),
   ])
   .refine(
     ({ format, compatibility, schema_version }) =>
@@ -83,10 +88,12 @@ export const backupOptionsSchema = z.strictObject({
   project: projectId.optional(),
   includeEnhancementHistory: z.boolean().optional(),
   includeDependencies: z.boolean().optional(),
+  includeInstructions: z.boolean().optional(),
   allowPartial: z.boolean().optional(),
 });
 export const restoreOptionsSchema = z.strictObject({
   mode: z.enum(["new", "fresh", "merge", "replace"]),
+  includeInstructions: z.boolean().optional(),
   destinations: z.record(projectId, z.string().min(1).max(4096).nullable()),
   conflicts: z
     .record(z.string().max(1024), z.enum(["keep", "replace"]))

@@ -20,6 +20,11 @@ test("edits in both modes and only writes after diff confirmation", async ({
   const original = prefix + "# Original heading\n\n**Bold text**\n";
   await mkdir(folder);
   await writeFile(path, original);
+  await mkdir(join(folder, "generated"));
+  await writeFile(
+    join(folder, "generated", "overview.md"),
+    "---\nschema_version: 2\nid: generated/overview\ntype: context\nscope: project\nupdated_at: 2026-12-07\n---\n# Generated project overview\n",
+  );
   await writeFile(
     join(folder, "notes.md"),
     prefix.replace("id: demo", "id: notes") + "# Notes heading\n",
@@ -78,6 +83,10 @@ test("edits in both modes and only writes after diff confirmation", async ({
       await context.click();
     };
     await openContext();
+    await files.getByRole("button", { name: "generated", exact: true }).click();
+    await files.getByRole("link", { name: "generated/overview.md", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Generated project overview" })).toBeVisible();
+    await context.click();
     await expect(
       page.getByRole("heading", { name: "Original heading" }),
     ).toBeVisible();

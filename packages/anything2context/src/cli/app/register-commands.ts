@@ -10,9 +10,14 @@ import { runLint } from "@/cli/commands/context/lint";
 import { runResolve } from "@/cli/commands/context/resolve";
 import { runStatus } from "@/cli/commands/context/status";
 import { runExport } from "@/cli/commands/export";
+import { runInstructions } from "@/cli/commands/instructions";
 import { runHandoff } from "@/cli/commands/handoff";
 import { runInit, runSetup } from "@/cli/commands/init";
-import { runMcp } from "@/cli/commands/mcp";
+import {
+  runMcp,
+  runContextReview,
+  runContextRecovery,
+} from "@/cli/commands/mcp";
 import { runMigrate } from "@/cli/commands/migrate";
 import { runProfile } from "@/cli/commands/profile";
 import { runProjects } from "@/cli/commands/projects";
@@ -44,6 +49,7 @@ interface CliOptions extends Omit<
   yes?: boolean;
   contextOnly?: boolean;
   skillsOnly?: boolean;
+  instructionsOnly?: boolean;
   includeSkills?: boolean;
 }
 
@@ -52,6 +58,13 @@ export function registerCommands(
   context: CommandContext,
   setExitCode: (code: number) => void,
 ) {
+  bind(
+    program
+      .command("instructions [action] [path] [source]")
+      .description("List, lint, show, edit, sync, trash, or recover native instructions")
+      .option("--dry-run", "Preview changes without writing"),
+    runInstructions,
+  );
   const restoreOptions = restoreModes.map(([flag, mode, description]) => ({
     option: new Option(flag, description),
     mode,
@@ -62,7 +75,7 @@ export function registerCommands(
     run: CommandHandler<Operands>,
   ) {
     command.action(async () => {
-      const { yes, contextOnly, skillsOnly, includeSkills, ...options } =
+      const { yes, contextOnly, skillsOnly, includeSkills, instructionsOnly, ...options } =
         command.optsWithGlobals<CliOptions>();
       const restoreMode =
         command === restore
@@ -75,7 +88,7 @@ export function registerCommands(
           {
             ...options,
             assumeYes: yes,
-            mode: contextOnly
+            mode: instructionsOnly ? "instructions" : contextOnly
               ? "context"
               : skillsOnly
                 ? "skills"
@@ -275,7 +288,27 @@ export function registerCommands(
   bind(
     program
       .command("mcp")
-      .description("Serve registered project context and skills over STDIO"),
+      .description("Serve registered project context and skills over STDIO")
+      .option(
+        "--project-root <path>",
+        "Authorize Project to Context for one absolute repository root",
+      )
+      .option(
+        "--client-review",
+        "Enable in-client review for a verified interactive MCP host",
+      ),
     runMcp,
+  );
+  bind(
+    program
+      .command("review <proposal-id>")
+      .description("Review a pending Project to Context proposal locally"),
+    runContextReview,
+  );
+  bind(
+    program
+      .command("recover-context")
+      .description("Review recovery of an interrupted Project to Context save"),
+    runContextRecovery,
   );
 }

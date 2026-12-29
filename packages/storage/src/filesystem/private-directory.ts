@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -28,7 +29,13 @@ $acl.SetAccessRule($rule)
 export async function restrictPrivateDirectory(directory: string) {
   if (process.platform === "win32") {
     await run(
-      "powershell.exe",
+      join(
+        process.env.SystemRoot ?? "C:\\Windows",
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      ),
       ["-NoProfile", "-NonInteractive", "-Command", windowsPermissions],
       {
         windowsHide: true,

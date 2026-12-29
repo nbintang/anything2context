@@ -12,6 +12,8 @@
     "@anything2context/core": "workspace:*",
     "ai": "7.1.15",
     "fflate": "^0.8.4",
-    "minisearch": "^7.2.0"
+    "ignore": "5.3.2",
+    "minisearch": "^7.2.0",
+    "zod": "^4.6.7"
   }
 }

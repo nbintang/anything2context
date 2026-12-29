@@ -50,6 +50,8 @@ import {
   legacyPrivateMarkdown,
 } from "@anything2context/core";
 import { unzipSync, type Zippable, zipSync } from "fflate";
+import { portableInstruction } from "@anything2context/core";
+import { portableInstructions } from "@/instructions/index";
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
@@ -110,7 +112,10 @@ export function archiveFile(
 
 export function backupFileCategory(file: ReturnType<typeof archiveFile>) {
   const category =
-    file.scope === "project" && file.name === "enhancement-history.json"
+    file.scope === "project" && file.name.startsWith(".native-instructions/") &&
+    portableInstruction(file.name.slice(".native-instructions/".length))
+      ? "instructions"
+      : file.scope === "project" && file.name === "enhancement-history.json"
       ? "enhancement-history"
       : portableCategory(file.scope, file.name);
   if (!category || (file.dependency && category !== "blocks"))
@@ -147,13 +152,14 @@ export async function collectBackup(
     throw new ContextStoreError(404, "Unknown project.");
   const manifest: BackupManifest = {
     format: "anything2context-backup",
-    schema_version: 3,
+    ...(input.includeInstructions
+      ? { schema_version: 4 as const, compatibility: "anything2context-backup/4" as const }
+      : { schema_version: 3 as const, compatibility: "anything2context-backup/3" as const }),
     app_version: version,
     backup_type: input.type,
     created_at: new Date().toISOString(),
     complete: true,
     includes_credentials: false,
-    compatibility: "anything2context-backup/3",
     projects: [],
     unavailable: [],
     categories: [],
@@ -444,6 +450,15 @@ export async function collectBackup(
         row.id,
       );
       await collectProjectSkills(row.path, row.id, prefix);
+      if (input.includeInstructions) {
+        const selected = await portableInstructions(home, row.path);
+        for (const file of selected.documents) {
+          const path = prefix + ".native-instructions/" + file.path;
+          validatePortableFile("project", path, "instructions", file.bytes, true, 0);
+          add(path, file.bytes, "instructions", 0, 0);
+        }
+        if (selected.omitted) warning(row.id + " · Restricted native instructions were omitted.");
+      }
     } catch (error) {
       if (error instanceof ContextStoreError && error.status === 413)
         throw error;
@@ -661,7 +676,7 @@ export function inspectBackup(archive: Uint8Array) {
     if (!manifested) return adaptLegacy(archive);
 
     const raw: unknown = JSON.parse(decodeMarkdown(header[manifestName]!));
-    if (![1, 2, 3].includes(objectVersion(raw) as number))
+    if (![1, 2, 3, 4].includes(objectVersion(raw) as number))
       throw invalidBackup("Unsupported backup schema version.");
     const parsed = backupManifestSchema.safeParse(raw);
     if (!parsed.success)
@@ -705,7 +720,8 @@ export function inspectBackup(archive: Uint8Array) {
         canonical.normalize("NFC").toLowerCase();
       if (
         canonicalFiles.has(destination) ||
-        (manifest.schema_version === 3 && canonical !== mapped.name)
+        (manifest.schema_version >= 3 && canonical !== mapped.name) ||
+        (category === "instructions" && manifest.schema_version !== 4)
       )
         throw invalidBackup(
           "Conflicting or obsolete configuration path: " + file.path,

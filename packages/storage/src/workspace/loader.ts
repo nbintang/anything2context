@@ -1,4 +1,6 @@
 import { readApplicationFile } from "@/filesystem/application-file";
+import { readBoundedFile } from "@/filesystem/file-operations";
+import { ContextStoreError } from "@/filesystem/errors";
 import { expandBlocks } from "@/context/blocks";
 import {
   projectContextSources,
@@ -17,6 +19,7 @@ import {
 import { discoverProject } from "@/workspace/discovery";
 import {
   type ContextLayer,
+  legacyPrivateMarkdown,
   object,
   parseConfiguration,
   parseProfile,
@@ -31,25 +34,50 @@ import { join, relative, sep } from "node:path";
 export async function loadLayer(
   home: string,
   scope: ContextLayer["scope"],
+  budget?: { bytes: number; entries: number; privateSources?: Set<string> },
 ): Promise<ContextLayer> {
-  const file = await readApplicationFile(home, join(home, "config.toml"));
+  const file = await readApplicationFile(
+    home,
+    join(home, "config.toml"),
+    budget && 512 * 1024,
+  );
   const config = parseConfiguration(file.source, file.format);
   const entries: ContextLayer["entries"] = [];
-  const { canonical, legacy } = await projectContextSources(home);
+  const { canonical, legacy } = await projectContextSources(
+    home,
+    true,
+    budget?.entries,
+  );
   const slots = new Map<string, Buffer>();
   for (const source of [...canonical, ...legacy]) {
     const name = relative(home, source).split(sep).join("/");
 
     await safePath(home, source);
-    const { mtime } = await lstat(source);
-    const bytes = await readFile(source);
+    const info = await lstat(source);
+    if (budget && (!info.isFile() || info.nlink !== 1))
+      throw new ContextStoreError(412, "Context inventory changed.");
+    const bytes = budget
+      ? await readBoundedFile(source, Math.min(512 * 1024, budget.bytes), {
+          tooLarge: "Existing context exceeds conversion limits.",
+          changed: "Context inventory changed.",
+        })
+      : await readFile(source);
+    if (budget) budget.bytes -= bytes.length;
     if (
       name.startsWith("context/") &&
       slots.get(name.slice("context/".length))?.equals(bytes)
     )
       continue;
-    const { document } = readProjectContextSource(bytes, name, mtime, scope);
-    entries.push({ source, scope, document });
+    const parsed = readProjectContextSource(bytes, name, info.mtime, scope);
+    if (budget?.privateSources) {
+      try {
+        if (legacyPrivateMarkdown(parsed.source))
+          budget.privateSources.add(source);
+      } catch {
+        budget.privateSources.add(source);
+      }
+    }
+    entries.push({ source, scope, document: parsed.document });
     slots.set(name, bytes);
   }
   return { scope, config, entries };

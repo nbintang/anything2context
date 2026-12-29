@@ -14,6 +14,7 @@ import { registerProjects } from "@/routes/projects";
 import { registerAi } from "@/routes/ai";
 import { registerSettings } from "@/routes/settings";
 import { registerProjectSkills } from "@/routes/project-skills";
+import { registerInstructions } from "@/routes/instructions";
 import { registerContext } from "@/routes/context";
 import { registerMediaPreview } from "@/routes/media-preview";
 import { projectRequest } from "@/shared/project-request";
@@ -60,6 +61,7 @@ export function createApp(
     createProjectSkillService(contextHome, settings),
   );
   registerContext(app, projects, context);
+  registerInstructions(app, contextHome, projects);
   registerMediaPreview(app);
   const serveUi = serveStatic({ root: uiRoot, path: "index.html" });
   app.get("/", serveUi);

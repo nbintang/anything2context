@@ -1,3 +1,4 @@
+import { instructionStore } from "@/instructions/index";
 import {
   applicationFile,
   globalPortableApplicationFiles,
@@ -458,7 +459,12 @@ async function planRestore(
     }
     if (!file.project && file.name.startsWith("skills/"))
       await writableManagedRoot(home);
-    if (project && category === "enhancement-history") {
+    if (project && category === "instructions") {
+      if (options.includeInstructions === false) continue;
+      const path = canonical.slice(".native-instructions/".length);
+      await (await instructionStore(home, project.root)).check(path);
+      await change(entry.path, project.root, path, archiveData(bytes, 0o600, entry.mtime));
+    } else if (project && category === "enhancement-history") {
       const name = "ai-history-" + project.id + ".json";
       const data = JSON.parse(decodeMarkdown(bytes)) as {
         entries: { projectId: string }[];

@@ -72,6 +72,7 @@ test("bundled CLI serves registered projects, context, skills and resources over
     ).toEqual([
       "get_project",
       "get_project_context",
+      "get_project_instructions",
       "list_projects",
       "list_skills",
       "read_skill",
